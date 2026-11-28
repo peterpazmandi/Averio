@@ -9,11 +9,16 @@ namespace Averio.Infrastructure.Persistence.Repositories;
 
 internal sealed class MoneyBackRepository(AverioDbContext db) : IMoneyBackRepository
 {
-    public async Task<IReadOnlyList<MoneyBackRow>> ListAsync(Guid householdId, Guid memberId, int offset, int take, string? status, CancellationToken ct)
+    public async Task<IReadOnlyList<MoneyBackRow>> ListAsync(Guid householdId, Guid memberId, int offset, int take, string? status, CancellationToken ct, Guid? claimId = null)
     {
         var visibleTransactions = db.VisibleTransactions(householdId, memberId).AsNoTracking();
         var claims = ReimbursementRepository.Visible(db, householdId, memberId).AsNoTracking();
         var refunds = db.Set<ItemRefund>().AsNoTracking().Where(r => r.HouseholdId == householdId);
+        if (claimId is Guid target)
+        {
+            claims = claims.Where(c => c.Id == target);
+            refunds = refunds.Where(_ => false);
+        }
         if (status is not null)
         {
             if (!Enum.TryParse<ReimbursementStatus>(status, true, out var parsed) || !Enum.IsDefined(parsed))

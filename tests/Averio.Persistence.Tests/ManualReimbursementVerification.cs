@@ -27,6 +27,8 @@ internal static class ManualReimbursementVerification
         var overview = await MoneyBack("NeedsSubmission");
         var initialRow = overview.Items.Single(x => x.Id == initial.Id);
         Check(initialRow.Description == "Manual reimbursement source" && initialRow.Amount == 30 && initialRow.Outstanding == 0, "Overview must show the potential estimate, not expected amount");
+        Check((await MoneyBack(null, initial.Id)).Items.Single().Id == initial.Id, "Claim deep link did not select its exact record");
+        Check((await MoneyBack(null, Guid.NewGuid())).Items.Count == 0, "Unknown claim deep link returned other records");
         await MoneyBackSnapshotVerification.RunAsync(provider, f, initial.Id);
         Check((await MoneyBack("Submitted")).Items.All(x => x.Id != initial.Id), "Overview status filter included an unsubmitted claim");
         var before = await Totals();
@@ -76,6 +78,7 @@ internal static class ManualReimbursementVerification
         user.UserId = f.MemberUserId;
         Check((await List(expense)).Count == 0, "Shared expense leaked private claim");
         Check((await MoneyBack(null)).Items.All(x => x.Id != claim.Id && x.Id != initial.Id), "Money-back overview leaked another member's claim");
+        Check((await MoneyBack(null, initial.Id)).Items.Count == 0, "Claim deep link bypassed member visibility");
         Check(await DetailStatus(expense) == null && await OverviewStatus(expense) == null, "Shared expense badge leaked private claim");
         Check(await PrivacyCode(() => Create(expense, payment.UpdatedAt, config)) == "reimbursement_privacy_restricted",
             "Another member could probe the existing private claim");
@@ -178,13 +181,13 @@ internal static class ManualReimbursementVerification
         async Task<Guid> Post(CreateTransactionCommand command) { await using var scope = provider.CreateAsyncScope(); return await scope.ServiceProvider.GetRequiredService<CreateTransactionHandler>().HandleAsync(command, ct); }
         async Task<Guid> Create(Guid id, DateTimeOffset version, RecurringReimbursementRule configuration) { await using var scope = provider.CreateAsyncScope(); return await scope.ServiceProvider.GetRequiredService<ReimbursementHandler>().CreateAsync(f.HouseholdId, id, version, configuration, ct); }
         async Task<IReadOnlyList<ReimbursementResult>> List(Guid id) { await using var scope = provider.CreateAsyncScope(); return await scope.ServiceProvider.GetRequiredService<ReimbursementHandler>().ListAsync(f.HouseholdId, id, ct); }
-        async Task<(IReadOnlyList<MoneyBackRow> Items, bool HasMore)> MoneyBack(string? status)
+        async Task<(IReadOnlyList<MoneyBackRow> Items, bool HasMore)> MoneyBack(string? status, Guid? claimId = null)
         {
             await using var scope = provider.CreateAsyncScope();
             var handler = scope.ServiceProvider.GetRequiredService<MoneyBackHandler>();
             var items = new List<MoneyBackRow>();
             (IReadOnlyList<MoneyBackRow> Items, bool HasMore) page;
-            do { page = await handler.ListAsync(f.HouseholdId, items.Count, 100, status, ct); items.AddRange(page.Items); }
+            do { page = await handler.ListAsync(f.HouseholdId, items.Count, 100, status, ct, claimId); items.AddRange(page.Items); }
             while (page.HasMore);
             return (items, false);
         }
