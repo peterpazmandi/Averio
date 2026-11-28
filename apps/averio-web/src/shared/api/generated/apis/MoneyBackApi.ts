@@ -37,7 +37,7 @@ export interface ApiV1HouseholdsHouseholdIdMoneyBackGetRequest {
      */
     limit?: number;
     /**
-     *
+     * 
      */
     claimId?: string;
 }
