@@ -78,7 +78,10 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
         foreach (var scope in memberships)
         {
             var claims = await ReimbursementRepository.Visible(db, scope.HouseholdId, scope.MemberId)
-                .AsNoTracking().Include(c => c.Payments).Where(c => c.Status != ReimbursementStatus.Cancelled
+                .AsNoTracking().Include(c => c.Payments).Where(c =>
+                    (c.Status == ReimbursementStatus.NeedsSubmission && c.SubmissionReminderOn <= today
+                     || (c.Status == ReimbursementStatus.Submitted || c.Status == ReimbursementStatus.PartiallyReceived)
+                        && c.ExpectedOn < today)
                     && db.Transactions.Any(t => t.Id == c.TransactionId && t.Status == TransactionStatus.Posted
                         && t.Kind == TransactionKind.Expense))
                 .ToArrayAsync(ct);
@@ -94,7 +97,8 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
             }
             var rules = await db.Set<RecurringRule>().AsNoTracking()
                 .Where(r => r.HouseholdId == scope.HouseholdId && r.HouseholdMemberId == scope.MemberId
-                    && !r.IsStopped && !r.IsPaused).ToArrayAsync(ct);
+                    && !r.IsStopped && !r.IsPaused && (r.IsBlocked || !r.Automatic && r.NextDueOn <= today))
+                .ToArrayAsync(ct);
             foreach (var rule in rules)
             {
                 if (rule.IsBlocked)
@@ -108,39 +112,80 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
         var existing = await db.UserNotifications.Where(n => n.RecipientUserId == userId && n.ResolvedAt == null).ToArrayAsync(ct);
         var keys = due.Select(n => (n.Type, n.TargetId, n.OccurrenceKey)).ToHashSet();
         foreach (var row in existing.Where(n => !keys.Contains((n.Type, n.TargetId, n.OccurrenceKey)))) row.Resolve(now);
-        var known = await db.UserNotifications.AsNoTracking().Where(n => n.RecipientUserId == userId)
-            .Select(n => new { n.Type, n.TargetId, n.OccurrenceKey }).ToArrayAsync(ct);
-        var knownKeys = known.Select(n => (n.Type, n.TargetId, n.OccurrenceKey)).ToHashSet();
+        // Look up only candidate occurrences. Historical read/dismissed rows still prevent
+        // recreation, but years of unrelated history are never loaded into the inbox.
+        var knownKeys = existing.Select(n => (n.Type, n.TargetId, n.OccurrenceKey)).ToHashSet();
+        foreach (var group in due.GroupBy(n => n.Type))
+        {
+            foreach (var ids in group.Select(n => n.TargetId).Distinct().Chunk(PageSize))
+            {
+                var type = group.Key;
+                var known = await db.UserNotifications.AsNoTracking()
+                    .Where(n => n.RecipientUserId == userId && n.Type == type && ids.Contains(n.TargetId))
+                    .Select(n => new { n.Type, n.TargetId, n.OccurrenceKey }).ToArrayAsync(ct);
+                knownKeys.UnionWith(known.Select(n => (n.Type, n.TargetId, n.OccurrenceKey)));
+            }
+        }
         db.UserNotifications.AddRange(due.Where(n => !knownKeys.Contains((n.Type, n.TargetId, n.OccurrenceKey))));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
 
     private async Task<List<UserNotification>> AuthorizedAsync(Guid userId, CancellationToken ct,
-        bool reconcile = true, Guid? householdId = null, bool unreadOnly = false)
+        bool reconcile = true, Guid? householdId = null, bool unreadOnly = false,
+        bool readOnly = false, int? limit = null, bool readEntriesOnly = false)
     {
         if (reconcile) await ReconcileAsync(userId, ct);
-        var query = (reconcile ? db.UserNotifications.AsQueryable() : db.UserNotifications.AsNoTracking())
+        var query = (readOnly ? db.UserNotifications.AsNoTracking() : db.UserNotifications.AsQueryable())
             .Where(n => n.RecipientUserId == userId
             && n.ResolvedAt == null && n.DismissedAt == null);
         if (householdId is Guid household) query = query.Where(n => n.HouseholdId == household);
         if (unreadOnly) query = query.Where(n => n.ReadAt == null);
-        var rows = await query.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).ToListAsync(ct);
-        var scopes = await ScopesAsync(userId, rows, ct);
-        return rows.Where(n => Allowed(n, scopes)).ToList();
+        if (readEntriesOnly) query = query.Where(n => n.ReadAt != null);
+        var result = new List<UserNotification>();
+        DateTimeOffset? before = null;
+        Guid beforeId = Guid.Empty;
+        while (true)
+        {
+            var page = query;
+            if (before is DateTimeOffset timestamp)
+                page = page.Where(n => n.CreatedAt < timestamp || (n.CreatedAt == timestamp && n.Id.CompareTo(beforeId) < 0));
+            var rows = await page.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id)
+                .Take(limit is int ? PageSize : 1000).ToArrayAsync(ct);
+            if (rows.Length == 0) break;
+            var scopes = await ScopesAsync(userId, rows, ct);
+            result.AddRange(rows.Where(n => Allowed(n, scopes)).Take(limit is int max ? max - result.Count : rows.Length));
+            if (limit is int count && result.Count >= count) break;
+            if (rows.Length < (limit is int ? PageSize : 1000)) break;
+            before = rows[^1].CreatedAt;
+            beforeId = rows[^1].Id;
+        }
+        return result;
     }
 
     public async Task<IReadOnlyList<NotificationItem>> ListAsync(Guid userId, Guid householdId, bool unreadOnly, CancellationToken ct)
-        => (await AuthorizedAsync(userId, ct, householdId: householdId, unreadOnly: unreadOnly)).Take(PageSize)
-            .Select(n => new NotificationItem(n.Id, n.HouseholdId, n.Type, n.TargetId, n.CreatedAt, n.ReadAt)).ToArray();
+    {
+        await ReconcileAsync(userId, ct);
+        var unread = await AuthorizedAsync(userId, ct, reconcile: false, householdId: householdId,
+            unreadOnly: true, readOnly: true, limit: PageSize);
+        var rows = new List<UserNotification>(unread);
+        if (!unreadOnly && rows.Count < PageSize)
+        {
+            // Unread work stays reachable even when read history fills the inbox.
+            var read = await AuthorizedAsync(userId, ct, reconcile: false, householdId: householdId,
+                readOnly: true, limit: PageSize - rows.Count, readEntriesOnly: true);
+            rows.AddRange(read);
+        }
+        return rows.Select(n => new NotificationItem(n.Id, n.HouseholdId, n.Type, n.TargetId, n.CreatedAt, n.ReadAt)).ToArray();
+    }
 
     public async Task<int> UnreadCountAsync(Guid userId, Guid householdId, CancellationToken ct)
-        => (await AuthorizedAsync(userId, ct, reconcile: false, householdId: householdId, unreadOnly: true))
-            .Take(PageSize).Count();
+        => (await AuthorizedAsync(userId, ct, reconcile: false, householdId: householdId,
+            unreadOnly: true, readOnly: true, limit: PageSize)).Count;
 
     public async Task<bool> MarkReadAsync(Guid userId, Guid id, CancellationToken ct)
     {
-        var row = (await AuthorizedAsync(userId, ct)).SingleOrDefault(n => n.Id == id);
+        var row = await AuthorizedEntryAsync(userId, id, ct);
         if (row is null) return false;
         row.MarkRead(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
@@ -157,11 +202,20 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
 
     public async Task<bool> DismissAsync(Guid userId, Guid id, CancellationToken ct)
     {
-        var row = (await AuthorizedAsync(userId, ct)).SingleOrDefault(n => n.Id == id);
+        var row = await AuthorizedEntryAsync(userId, id, ct);
         if (row is null) return false;
         row.Dismiss(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    private async Task<UserNotification?> AuthorizedEntryAsync(Guid userId, Guid id, CancellationToken ct)
+    {
+        await ReconcileAsync(userId, ct);
+        var row = await db.UserNotifications.SingleOrDefaultAsync(n => n.Id == id && n.RecipientUserId == userId
+            && n.ResolvedAt == null && n.DismissedAt == null, ct);
+        if (row is null) return null;
+        return Allowed(row, await ScopesAsync(userId, [row], ct)) ? row : null;
     }
 
     public async Task ReconcileAllAsync(CancellationToken ct)
@@ -172,7 +226,24 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
         {
             var users = await db.HouseholdMembers.IgnoreQueryFilters().AsNoTracking()
                 .Where(m => m.LeftAtUtc == null && m.UserId.CompareTo(after) > 0)
-                .OrderBy(m => m.UserId).Select(m => m.UserId).Distinct().Take(100).ToArrayAsync(ct);
+                .Select(m => m.UserId).Distinct().OrderBy(id => id).Take(PageSize).ToArrayAsync(ct);
+            if (users.Length == 0) break;
+            foreach (var user in users)
+            {
+                await ReconcileAsync(user, ct);
+                db.ChangeTracker.Clear();
+            }
+            after = users[^1];
+        }
+        // Someone who left their last household is absent from the active-member scan.
+        // Sweep their unresolved entries as well, without materializing all recipients.
+        after = Guid.Empty;
+        while (true)
+        {
+            var users = await db.UserNotifications.AsNoTracking()
+                .Where(n => n.ResolvedAt == null && n.RecipientUserId.CompareTo(after) > 0
+                    && !db.HouseholdMembers.IgnoreQueryFilters().Any(m => m.UserId == n.RecipientUserId && m.LeftAtUtc == null))
+                .Select(n => n.RecipientUserId).Distinct().OrderBy(id => id).Take(PageSize).ToArrayAsync(ct);
             if (users.Length == 0) break;
             foreach (var user in users)
             {

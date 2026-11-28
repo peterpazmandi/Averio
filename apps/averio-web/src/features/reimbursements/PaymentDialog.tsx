@@ -13,6 +13,7 @@ import { formatDecimalAmount, normalizeBalanceInput, subtractDecimalAmounts } fr
 import { reimbursementKeys, reimbursementsApi } from './reimbursementQueries';
 import { transactionQueryKeys } from '../transactions/api/transactionQueries';
 import { moneyBackQueryKeys } from '../money-back/moneyBackQueryKeys';
+import { notificationKeys } from '../notifications/notificationsApi';
 import { itemRefundKeys } from '../transactions/refunds/itemRefundQueries';
 
 const MetaSeparator = () => <span aria-hidden="true" className="mx-1">·</span>;
@@ -47,6 +48,7 @@ export function PaymentDialog({ userId, householdId, claim, payment, onClose, on
             client.invalidateQueries({ queryKey: transactionQueryKeys.all(userId, householdId) }),
             client.invalidateQueries({ queryKey: moneyBackQueryKeys.household(userId, householdId) }),
             client.invalidateQueries({ queryKey: itemRefundKeys.all(userId, householdId) })]);
+        await client.invalidateQueries({ queryKey: notificationKeys.household(userId, householdId) });
         onClose();
     };
     const link = useMutation({

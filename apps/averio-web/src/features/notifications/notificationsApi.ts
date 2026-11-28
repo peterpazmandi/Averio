@@ -5,8 +5,9 @@ export type { NotificationItem } from '../../shared/api/generated';
 const api = new NotificationsApi(generatedApiConfiguration);
 
 export const notificationKeys = {
-    list: (userId: string, householdId: string) => ['notifications', userId, householdId, 'list'] as const,
-    count: (userId: string, householdId: string) => ['notifications', userId, householdId, 'count'] as const,
+    household: (userId: string, householdId: string) => ['notifications', userId, householdId] as const,
+    list: (userId: string, householdId: string) => [...notificationKeys.household(userId, householdId), 'list'] as const,
+    count: (userId: string, householdId: string) => [...notificationKeys.household(userId, householdId), 'count'] as const,
 };
 
 export const notificationsApi = {

@@ -166,14 +166,19 @@ internal static class NotificationVerification
                 var member = await db.HouseholdMembers.SingleAsync(m => m.Id == f.MemberId, ct);
                 member.Leave(clock.GetUtcNow());
                 await db.SaveChangesAsync(ct);
+                // Nightly maintenance must resolve a departed user's entry even if
+                // that user never opens the inbox again.
+                await inbox.ReconcileAllAsync(ct);
+                if (!await db.UserNotifications.AnyAsync(n => n.Id == reminder.Id && n.ResolvedAt != null, ct))
+                    throw new Exception("Nightly maintenance skipped a member who left their last household.");
                 if (await inbox.UnreadCountAsync(f.MemberUserId, f.HouseholdId, ct) != 0
                     || (await inbox.ListAsync(f.MemberUserId, f.HouseholdId, false, ct)).Any(n => n.Id == reminder.Id)
                     || await inbox.MarkReadAsync(f.MemberUserId, reminder.Id, ct))
                     throw new Exception("Departed member retained a private notification.");
                 if (!await db.UserNotifications.AnyAsync(n => n.Id == reminder.Id && n.ResolvedAt != null, ct))
                     throw new Exception("Departed member's reminder was not resolved.");
-                db.Entry(member).Property(m => m.LeftAtUtc).CurrentValue = null;
-                await db.SaveChangesAsync(ct);
+                await db.HouseholdMembers.IgnoreQueryFilters().Where(m => m.Id == f.MemberId)
+                    .ExecuteUpdateAsync(set => set.SetProperty(m => m.LeftAtUtc, (DateTimeOffset?)null), ct);
             }
         }
 
@@ -197,6 +202,19 @@ internal static class NotificationVerification
                 var count = await inbox.UnreadCountAsync(f.OwnerUserId, f.HouseholdId, ct);
                 if (list.Count != 100 || count != 100)
                     throw new Exception("Bell count and inbox limit disagreed with the 100-row presentation limit.");
+
+                var ids = rules.Select(r => r.Id).ToArray();
+                var entries = await db.UserNotifications.Where(n => n.RecipientUserId == f.OwnerUserId
+                        && n.Type == "RecurringConfirmationDue" && ids.Contains(n.TargetId))
+                    .OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).ToArrayAsync(ct);
+                if (entries.Length != 101) throw new Exception("Expected one notification per due rule.");
+                foreach (var entry in entries.Take(100)) entry.MarkRead(clock.GetUtcNow());
+                await db.SaveChangesAsync(ct);
+                var olderUnread = entries[^1];
+                var mixed = await inbox.ListAsync(f.OwnerUserId, f.HouseholdId, false, ct);
+                if (await inbox.UnreadCountAsync(f.OwnerUserId, f.HouseholdId, ct) != 1
+                    || mixed.Count != 100 || mixed[0].Id != olderUnread.Id)
+                    throw new Exception("An older unread reminder was hidden behind 100 newer read entries.");
 
                 foreach (var rule in rules)
                     rule.Update(rule.CategoryId, rule.Name, rule.Amount, rule.Visibility, rule.EndsOn,
