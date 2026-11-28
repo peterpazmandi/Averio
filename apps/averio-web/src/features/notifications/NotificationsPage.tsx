@@ -9,7 +9,7 @@ export function NotificationsPage({ userId, householdId }: { userId: string; hou
     const { t, i18n } = useTranslation();
     const client = useQueryClient();
     const list = useQuery({ queryKey: notificationKeys.list(userId, householdId), queryFn: () => notificationsApi.list(householdId),
-        refetchInterval: 60_000, refetchOnWindowFocus: true });
+        staleTime: 30_000, refetchOnWindowFocus: true });
     const refresh = () => client.invalidateQueries({ queryKey: ['notifications', userId] });
     const read = useMutation({ mutationFn: notificationsApi.read, onSuccess: refresh });
     const dismiss = useMutation({ mutationFn: notificationsApi.dismiss, onSuccess: refresh });
