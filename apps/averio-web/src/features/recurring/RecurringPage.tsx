@@ -28,7 +28,7 @@ const statusStyles = {
     blocked: 'border-orange-500 bg-orange-500/10 text-orange-800 dark:text-orange-300',
 };
 
-export function RecurringPage({ userId, householdId }: { userId: string; householdId: string }) {
+export function RecurringPage({ userId, householdId, ruleId, onClearRule }: { userId: string; householdId: string; ruleId?: string; onClearRule: () => void }) {
     const { t, i18n } = useTranslation();
     const client = useQueryClient();
     const list = useQuery(recurringQueries.list(userId, householdId));
@@ -49,23 +49,24 @@ export function RecurringPage({ userId, householdId }: { userId: string; househo
         else await recurringApi.apiV1HouseholdsHouseholdIdRecurringPost({ householdId, saveRecurringRuleRequest: request });
     }, onSuccess: refresh });
     const today = new Date().toISOString().slice(0, 10);
-    const rows = (list.data ?? []).filter(r => status === 'all' || scheduleStatus(r) === status);
+    const rows = (list.data ?? []).filter(r => ruleId ? r.id === ruleId : status === 'all' || scheduleStatus(r) === status);
     const date = (value: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value + 'T00:00:00Z'));
     return <section className="grid min-w-0 gap-5">
         <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-2xl font-bold" aria-label={t('recurring.title')}>{t('recurring.title')} <InfoPopover label={t('recurring.title')}>{t('recurring.intro')}</InfoPopover></h2></div>
             <AverioButton variant="primary" disabled={!canCreate} onClick={() => setChoosingType(true)}>{t('recurring.add')}</AverioButton></div>
         {notice && <p role="status">{notice}</p>}
         {mutation.isError && <p role="alert">{mutation.error.message}</p>}
-        <div className="flex flex-wrap items-end gap-3"><AverioField>{t('recurring.status')}<AverioSelect aria-label={t('recurring.status')} value={status} onChange={e => setStatus(e.target.value)}>
-            {['all', 'active', 'paused', 'stopped', 'completed', 'blocked'].map(value => <option key={value} value={value}>{t('recurring.' + value)}</option>)}</AverioSelect></AverioField>
+        {ruleId && <AverioCard className="flex flex-wrap items-center justify-between gap-3"><p className="font-semibold">{t('inbox.focused')}</p><AverioButton onClick={onClearRule}>{t('inbox.showAll')}</AverioButton></AverioCard>}
+        <div className="flex flex-wrap items-end gap-3">{!ruleId && <AverioField>{t('recurring.status')}<AverioSelect aria-label={t('recurring.status')} value={status} onChange={e => setStatus(e.target.value)}>
+            {['all', 'active', 'paused', 'stopped', 'completed', 'blocked'].map(value => <option key={value} value={value}>{t('recurring.' + value)}</option>)}</AverioSelect></AverioField>}
             <AverioButton disabled={list.isFetching} onClick={() => { void refresh(); }}>{t('recurring.refresh')}</AverioButton></div>
         {(list.isPending || accounts.isPending || owners.isPending) && <p role="status">{t('recurring.loading')}</p>}
         {(list.isError || accounts.isError || owners.isError) && <div role="alert">{t('recurring.error')} <AverioButton onClick={() => { void refresh(); }}>{t('recurring.retry')}</AverioButton></div>}
         {list.isSuccess && accounts.isSuccess && owners.isSuccess && rows.length === 0 && <AverioCard className="py-10 text-center">
             <div aria-hidden="true" className="mx-auto mb-6 flex h-28 w-40 items-center justify-center gap-3 rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/10"><span className="text-4xl text-emerald-500">↻</span><AverioLogo className="h-16 w-12" /></div>
-            <h3 className="text-xl font-bold">{t(status !== 'all' ? 'recurring.noMatches' : 'recurring.emptyTitle')}</h3>
-            <p className="mx-auto my-4 max-w-md">{t(canCreate ? 'recurring.emptyHelp' : 'recurring.noAccounts')}</p>
-            {status !== 'all' ? <AverioButton onClick={() => setStatus('all')}>{t('recurring.reset')}</AverioButton> : canCreate ? <AverioButton variant="primary" onClick={() => setChoosingType(true)}>{t('recurring.add')}</AverioButton> :
+            <h3 className="text-xl font-bold">{t(ruleId ? 'inbox.unavailable' : status !== 'all' ? 'recurring.noMatches' : 'recurring.emptyTitle')}</h3>
+            {!ruleId && <p className="mx-auto my-4 max-w-md">{t(canCreate ? 'recurring.emptyHelp' : 'recurring.noAccounts')}</p>}
+            {ruleId ? <AverioButton className="mt-4" onClick={onClearRule}>{t('inbox.showAll')}</AverioButton> : status !== 'all' ? <AverioButton onClick={() => setStatus('all')}>{t('recurring.reset')}</AverioButton> : canCreate ? <AverioButton variant="primary" onClick={() => setChoosingType(true)}>{t('recurring.add')}</AverioButton> :
                 <Link to="/app/accounts/new" className="font-semibold text-emerald-700 underline dark:text-emerald-300">{t('recurring.createAccount')}</Link>}
         </AverioCard>}
         <div className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">

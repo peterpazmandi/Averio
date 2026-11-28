@@ -36,6 +36,10 @@ export interface ApiV1HouseholdsHouseholdIdMoneyBackGetRequest {
      * 
      */
     limit?: number;
+    /**
+     *
+     */
+    claimId?: string;
 }
 
 /**
@@ -66,6 +70,10 @@ export class MoneyBackApi extends runtime.BaseAPI {
 
         if (requestParameters['limit'] != null) {
             queryParameters['limit'] = requestParameters['limit'];
+        }
+
+        if (requestParameters['claimId'] != null) {
+            queryParameters['claimId'] = requestParameters['claimId'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};

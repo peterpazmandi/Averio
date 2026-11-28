@@ -4,6 +4,8 @@ export const de = {
         empty: 'Alles erledigt', emptyHelp: 'Aufgaben, die deine Aufmerksamkeit brauchen, erscheinen hier.',
         readAll: 'Alle als gelesen markieren', markRead: 'Als gelesen markieren', dismiss: 'Ausblenden', review: 'Prüfen',
         unread: 'Ungelesen', generic: 'Ein Eintrag braucht deine Aufmerksamkeit',
+        focused: 'Eintrag aus deiner Mitteilung', showAll: 'Alle anzeigen',
+        unavailable: 'Dieser Eintrag ist für dich nicht mehr verfügbar.',
         types: {
             ReimbursementSubmissionDue: 'Reiche deine Kostenerstattung ein',
             ReimbursementPaymentOverdue: 'Prüfe eine überfällige Kostenerstattung',

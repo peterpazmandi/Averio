@@ -3,11 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { AverioButton } from '../../shared/components/ui/AverioButton';
 import { AverioCard } from '../../shared/components/ui/AverioCard';
-import { notificationsApi, notificationKeys, type NotificationItem } from './notificationsApi';
-
-function notificationDestination(row: NotificationItem): '/app/money-back' | '/app/recurring' {
-    return row.type.startsWith('Reimbursement') ? '/app/money-back' : '/app/recurring';
-}
+import { notificationsApi, notificationKeys } from './notificationsApi';
 
 export function NotificationsPage({ userId, householdId }: { userId: string; householdId: string }) {
     const { t, i18n } = useTranslation();
@@ -43,10 +39,11 @@ export function NotificationsPage({ userId, householdId }: { userId: string; hou
                 </time>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-                <Link to={notificationDestination(row)} onClick={() => { if (!row.readAt) read.mutate(row.id); }}
-                    className="inline-flex min-h-11 items-center rounded-xl px-3 font-semibold text-emerald-700 focus-visible:outline-2 dark:text-emerald-300">
-                    {t('inbox.review')}
-                </Link>
+                {row.type.startsWith('Reimbursement')
+                    ? <Link to="/app/money-back" search={{ claim: row.targetId }} onClick={() => { if (!row.readAt) read.mutate(row.id); }}
+                        className="inline-flex min-h-11 items-center rounded-xl px-3 font-semibold text-emerald-700 focus-visible:outline-2 dark:text-emerald-300">{t('inbox.review')}</Link>
+                    : <Link to="/app/recurring" search={{ rule: row.targetId }} onClick={() => { if (!row.readAt) read.mutate(row.id); }}
+                        className="inline-flex min-h-11 items-center rounded-xl px-3 font-semibold text-emerald-700 focus-visible:outline-2 dark:text-emerald-300">{t('inbox.review')}</Link>}
                 {!row.readAt && <AverioButton disabled={read.isPending} onClick={() => read.mutate(row.id)}>{t('inbox.markRead')}</AverioButton>}
                 <AverioButton disabled={dismiss.isPending} onClick={() => dismiss.mutate(row.id)}>{t('inbox.dismiss')}</AverioButton>
             </div>
