@@ -8,6 +8,7 @@ namespace Averio.Infrastructure.Persistence.Repositories;
 
 public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : INotificationInbox
 {
+    private const int PageSize = 100;
     private const string Submission = "ReimbursementSubmissionDue";
     private const string Overdue = "ReimbursementPaymentOverdue";
     private const string Confirmation = "RecurringConfirmationDue";
@@ -130,11 +131,12 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
     }
 
     public async Task<IReadOnlyList<NotificationItem>> ListAsync(Guid userId, Guid householdId, bool unreadOnly, CancellationToken ct)
-        => (await AuthorizedAsync(userId, ct, householdId: householdId, unreadOnly: unreadOnly)).Take(100)
+        => (await AuthorizedAsync(userId, ct, householdId: householdId, unreadOnly: unreadOnly)).Take(PageSize)
             .Select(n => new NotificationItem(n.Id, n.HouseholdId, n.Type, n.TargetId, n.CreatedAt, n.ReadAt)).ToArray();
 
     public async Task<int> UnreadCountAsync(Guid userId, Guid householdId, CancellationToken ct)
-        => (await AuthorizedAsync(userId, ct, reconcile: false, householdId: householdId, unreadOnly: true)).Count;
+        => (await AuthorizedAsync(userId, ct, reconcile: false, householdId: householdId, unreadOnly: true))
+            .Take(PageSize).Count();
 
     public async Task<bool> MarkReadAsync(Guid userId, Guid id, CancellationToken ct)
     {

@@ -93,6 +93,7 @@ internal static class NotificationVerification
                 throw new Exception("Another member changed a private reminder.");
         }
         await VerifyDeparture();
+        await VerifyInboxLimit();
         user.UserId = f.OwnerUserId;
 
         async Task VerifyClaimVisibility()
@@ -173,6 +174,35 @@ internal static class NotificationVerification
                     throw new Exception("Departed member's reminder was not resolved.");
                 db.Entry(member).Property(m => m.LeftAtUtc).CurrentValue = null;
                 await db.SaveChangesAsync(ct);
+            }
+        }
+
+        async Task VerifyInboxLimit()
+        {
+            user.UserId = f.OwnerUserId;
+            await using (var scope = provider.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+                var category = await db.Categories.FirstAsync(c => c.IsBase && c.Kind == CategoryKind.Expense, ct);
+                var rules = Enumerable.Range(0, 101).Select(index =>
+                    RecurringRule.Create(f.HouseholdId, f.OwnerMemberId, f.HouseholdAccountId, category.Id,
+                        $"Inbox limit verification {index}", 10m, TransactionKind.Expense,
+                        TransactionVisibility.Household, RecurringFrequency.Monthly, today, null, false,
+                        clock.GetUtcNow())).ToArray();
+                db.AddRange(rules);
+                await db.SaveChangesAsync(ct);
+
+                var inbox = scope.ServiceProvider.GetRequiredService<INotificationInbox>();
+                var list = await inbox.ListAsync(f.OwnerUserId, f.HouseholdId, true, ct);
+                var count = await inbox.UnreadCountAsync(f.OwnerUserId, f.HouseholdId, ct);
+                if (list.Count != 100 || count != 100)
+                    throw new Exception("Bell count and inbox limit disagreed with the 100-row presentation limit.");
+
+                foreach (var rule in rules)
+                    rule.Update(rule.CategoryId, rule.Name, rule.Amount, rule.Visibility, rule.EndsOn,
+                        rule.Automatic, false, true, clock.GetUtcNow());
+                await db.SaveChangesAsync(ct);
+                await inbox.ReconcileAllAsync(ct);
             }
         }
 
