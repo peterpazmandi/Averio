@@ -36,7 +36,7 @@ export function AppShell({ children }: PropsWithChildren) {
     const notificationCount = useQuery({
         queryKey: notificationKeys.count(userId, currentHouseholdId), queryFn: () => notificationsApi.count(currentHouseholdId),
         enabled: auth.status === 'authenticated' && !!userId && !!currentHouseholdId,
-        refetchInterval: 60_000, refetchOnWindowFocus: true,
+        staleTime: 30_000, refetchOnWindowFocus: true,
     });
 
     const logoutMutation = useMutation({
