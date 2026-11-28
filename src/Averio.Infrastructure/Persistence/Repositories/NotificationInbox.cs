@@ -117,11 +117,14 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
         var knownKeys = existing.Select(n => (n.Type, n.TargetId, n.OccurrenceKey)).ToHashSet();
         foreach (var group in due.GroupBy(n => n.Type))
         {
-            foreach (var ids in group.Select(n => n.TargetId).Distinct().Chunk(PageSize))
+            foreach (var batch in group.Chunk(PageSize))
             {
                 var type = group.Key;
+                var ids = batch.Select(n => n.TargetId).ToArray();
+                var occurrences = batch.Select(n => n.OccurrenceKey).ToArray();
                 var known = await db.UserNotifications.AsNoTracking()
-                    .Where(n => n.RecipientUserId == userId && n.Type == type && ids.Contains(n.TargetId))
+                    .Where(n => n.RecipientUserId == userId && n.Type == type
+                        && ids.Contains(n.TargetId) && occurrences.Contains(n.OccurrenceKey))
                     .Select(n => new { n.Type, n.TargetId, n.OccurrenceKey }).ToArrayAsync(ct);
                 knownKeys.UnionWith(known.Select(n => (n.Type, n.TargetId, n.OccurrenceKey)));
             }
