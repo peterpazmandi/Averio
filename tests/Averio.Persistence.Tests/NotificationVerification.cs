@@ -180,7 +180,8 @@ internal static class NotificationVerification
         {
             await using var scope = provider.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
-            return await db.UserNotifications.Where(n => n.TargetId == ruleId && n.RecipientUserId == f.OwnerUserId)
+            return await db.UserNotifications.Where(n => n.TargetId == ruleId && n.RecipientUserId == f.OwnerUserId
+                && n.Type == "RecurringConfirmationDue")
                 .Select(n => (Guid?)n.Id).SingleAsync(ct);
         }
     }
