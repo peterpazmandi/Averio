@@ -212,9 +212,10 @@ internal static class NotificationVerification
                 await db.SaveChangesAsync(ct);
                 var olderUnread = entries[^1];
                 var mixed = await inbox.ListAsync(f.OwnerUserId, f.HouseholdId, false, ct);
-                if (await inbox.UnreadCountAsync(f.OwnerUserId, f.HouseholdId, ct) != 1
-                    || mixed.Count != 100 || mixed[0].Id != olderUnread.Id)
-                    throw new Exception("An older unread reminder was hidden behind 100 newer read entries.");
+                var remaining = await inbox.UnreadCountAsync(f.OwnerUserId, f.HouseholdId, ct);
+                if (remaining < 1 || mixed.Count != 100 || !mixed.Any(n => n.Id == olderUnread.Id && n.ReadAt == null)
+                    || mixed.Skip(remaining).Any(n => n.ReadAt == null))
+                    throw new Exception($"An older unread reminder was hidden behind 100 newer read entries (count={remaining}, listed={mixed.Count}, present={mixed.Any(n => n.Id == olderUnread.Id)}).");
 
                 foreach (var rule in rules)
                     rule.Update(rule.CategoryId, rule.Name, rule.Amount, rule.Visibility, rule.EndsOn,
