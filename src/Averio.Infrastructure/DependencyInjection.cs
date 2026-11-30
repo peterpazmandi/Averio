@@ -84,6 +84,9 @@ public static class DependencyInjection
         services.AddMemoryCache();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<Averio.Application.Notifications.INotificationInbox, NotificationInbox>();
+        services.AddScoped<NotificationEmailDelivery>();
+        services.AddScoped<Averio.Application.Notifications.INotificationEmailDelivery>(sp => sp.GetRequiredService<NotificationEmailDelivery>());
+        services.AddScoped<Averio.Application.Notifications.INotificationPreferences>(sp => sp.GetRequiredService<NotificationEmailDelivery>());
         services.AddScoped<Averio.Application.PersonalMoney.IPersonalMoneyRepository, PersonalMoneyRepository>();
         services.AddScoped<Averio.Application.PersonalMoney.IRecurringAllowanceRepository, RecurringAllowanceRepository>();
         services.AddScoped<Averio.Application.Recurring.IRecurringRepository, RecurringRepository>();

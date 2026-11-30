@@ -6,5 +6,6 @@ internal interface ITransactionalEmailSender
         string recipient,
         string subject,
         string htmlContent,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        string tag = "email-verification");
 }

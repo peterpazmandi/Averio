@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
+import { useState } from 'react';
 import { AverioButton } from '../../shared/components/ui/AverioButton';
 import { AverioCard } from '../../shared/components/ui/AverioCard';
 import { notificationsApi, notificationKeys } from './notificationsApi';
+import { NotificationPreferencesPanel } from './NotificationPreferencesPanel';
 
 export function NotificationsPage({ userId, householdId }: { userId: string; householdId: string }) {
     const { t, i18n } = useTranslation();
     const client = useQueryClient();
+    const [preferencesOpen, setPreferencesOpen] = useState(false);
     const list = useQuery({ queryKey: notificationKeys.list(userId, householdId), queryFn: () => notificationsApi.list(householdId),
         staleTime: 30_000, refetchOnWindowFocus: true });
     const refresh = () => client.invalidateQueries({ queryKey: ['notifications', userId] });
@@ -20,6 +23,8 @@ export function NotificationsPage({ userId, householdId }: { userId: string; hou
             <AverioButton disabled={!list.data?.some(n => !n.readAt) || readAll.isPending}
                 onClick={() => readAll.mutate()}>{t('inbox.readAll')}</AverioButton>
         </div>
+        <div><AverioButton aria-expanded={preferencesOpen} onClick={() => setPreferencesOpen(open => !open)}>{t('inbox.preferences.title')}</AverioButton></div>
+        {preferencesOpen && <NotificationPreferencesPanel userId={userId} />}
         {list.isPending && <p role="status">{t('common.status.loading')}</p>}
         {list.isError && <p role="alert">{t('inbox.error')} <AverioButton onClick={() => void list.refetch()}>{t('common.actions.retry')}</AverioButton></p>}
         {(read.isError || dismiss.isError || readAll.isError) && <p role="alert">{t('inbox.error')}</p>}

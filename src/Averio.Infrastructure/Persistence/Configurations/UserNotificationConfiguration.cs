@@ -23,9 +23,13 @@ public sealed class UserNotificationConfiguration : IEntityTypeConfiguration<Use
         b.Property(x => x.ReadAt).HasColumnName("read_at");
         b.Property(x => x.DismissedAt).HasColumnName("dismissed_at");
         b.Property(x => x.ResolvedAt).HasColumnName("resolved_at");
+        b.Property(x => x.EmailSentAt).HasColumnName("email_sent_at");
         b.HasIndex(x => new { x.RecipientUserId, x.Type, x.TargetId, x.OccurrenceKey }).IsUnique()
             .HasDatabaseName("ux_user_notifications_recipient_event");
         b.HasIndex(x => new { x.RecipientUserId, x.CreatedAt, x.Id });
+        b.HasIndex(x => new { x.RecipientUserId, x.CreatedAt, x.Id }, "PendingEmail")
+            .HasDatabaseName("ix_user_notifications_pending_email")
+            .HasFilter("email_sent_at IS NULL AND resolved_at IS NULL AND dismissed_at IS NULL AND read_at IS NULL");
         b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.RecipientUserId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<HouseholdMember>().WithMany().HasForeignKey(x => new { x.HouseholdId, x.HouseholdMemberId })
             .HasPrincipalKey(x => new { x.HouseholdId, x.Id }).OnDelete(DeleteBehavior.Restrict);

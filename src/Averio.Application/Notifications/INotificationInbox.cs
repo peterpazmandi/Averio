@@ -11,4 +11,10 @@ public interface INotificationInbox
     Task<int> MarkAllReadAsync(Guid userId, Guid householdId, CancellationToken ct);
     Task<bool> DismissAsync(Guid userId, Guid id, CancellationToken ct);
     Task ReconcileAllAsync(CancellationToken ct);
+    Task<IReadOnlyList<NotificationItem>> EmailCandidatesAsync(Guid userId, CancellationToken ct);
+}
+
+public interface INotificationEmailDelivery
+{
+    Task SendDueDigestsAsync(CancellationToken ct);
 }

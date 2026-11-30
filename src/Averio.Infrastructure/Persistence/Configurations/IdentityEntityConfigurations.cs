@@ -29,6 +29,9 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
         builder.Property(x => x.LockoutEnabled).HasColumnName("lockout_enabled");
         builder.Property(x => x.AccessFailedCount).HasColumnName("access_failed_count");
         builder.Property(x => x.PreferredCulture).HasColumnName("preferred_culture").HasMaxLength(10).IsRequired();
+        builder.Property(x => x.NotificationEmailEnabled).HasColumnName("notification_email_enabled").HasDefaultValue(false);
+        builder.Property(x => x.NotificationEmailReimbursements).HasColumnName("notification_email_reimbursements").HasDefaultValue(true);
+        builder.Property(x => x.NotificationEmailRecurring).HasColumnName("notification_email_recurring").HasDefaultValue(true);
         builder.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
         builder.Property(x => x.LastLoginAtUtc).HasColumnName("last_login_at_utc");
         builder.Property(x => x.DisplayName).HasColumnName("display_name").HasMaxLength(80);

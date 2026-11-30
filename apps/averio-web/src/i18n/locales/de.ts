@@ -1,5 +1,14 @@
 export const de = {
     inbox: {
+        preferences: {
+            title: 'E-Mail-Erinnerungen',
+            help: 'E-Mails sind freiwillig und standardmäßig aus. An Tagen mit offenen Aufgaben erhältst du um 9:00 Uhr Budapester Zeit eine allgemeine Übersicht ohne Finanzdetails. Mitteilungen in der App bleiben aktiv.',
+            emailEnabled: 'E-Mail-Erinnerungen erhalten',
+            reimbursements: 'Kostenerstattungen',
+            recurring: 'Wiederkehrende Transaktionen',
+            saved: 'Einstellungen gespeichert.',
+            saveError: 'Einstellungen konnten nicht gespeichert werden.',
+        },
         title: 'Mitteilungen', bell: 'Mitteilungen, {{count}} ungelesen', error: 'Mitteilungen konnten nicht geladen werden.',
         empty: 'Alles erledigt', emptyHelp: 'Aufgaben, die deine Aufmerksamkeit brauchen, erscheinen hier.',
         readAll: 'Alle als gelesen markieren', markRead: 'Als gelesen markieren', dismiss: 'Ausblenden', review: 'Prüfen',

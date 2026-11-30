@@ -217,7 +217,28 @@ internal static class NotificationVerification
                     || mixed.Skip(remaining).Any(n => n.ReadAt == null))
                     throw new Exception($"An older unread reminder was hidden behind 100 newer read entries (count={remaining}, listed={mixed.Count}, present={mixed.Any(n => n.Id == olderUnread.Id)}).");
 
-                foreach (var rule in rules)
+                await using (var deliveryScope = provider.CreateAsyncScope())
+                {
+                    var preferences = deliveryScope.ServiceProvider.GetRequiredService<INotificationPreferences>();
+                    if ((await preferences.GetAsync(f.OwnerUserId, ct)).EmailEnabled)
+                        throw new Exception("Email reminders were enabled without consent.");
+                    await deliveryScope.ServiceProvider.GetRequiredService<INotificationEmailDelivery>()
+                        .SendDueDigestsAsync(ct);
+                    if (await db.UserNotifications.AsNoTracking().AnyAsync(n => n.Id == olderUnread.Id && n.EmailSentAt != null, ct))
+                        throw new Exception("Default-off email preferences sent a reminder.");
+                    await preferences.UpdateAsync(f.OwnerUserId, new(true, false, true), ct);
+                    var delivery = deliveryScope.ServiceProvider.GetRequiredService<INotificationEmailDelivery>();
+                    await delivery.SendDueDigestsAsync(ct);
+                    if (!await db.UserNotifications.AsNoTracking().AnyAsync(n => n.Id == olderUnread.Id && n.EmailSentAt != null, ct))
+                        throw new Exception("Opted-in recurring email digest did not mark the eligible occurrence.");
+                    await delivery.SendDueDigestsAsync(ct);
+                    var digests = await db.Database.SqlQueryRaw<int>(
+                        "SELECT COUNT(*)::integer AS \"Value\" FROM notification_email_digests WHERE recipient_user_id = {0}", f.OwnerUserId).SingleAsync(ct);
+                    if (digests != 1) throw new Exception("The same day's email digest was duplicated.");
+                    await preferences.UpdateAsync(f.OwnerUserId, new(false, false, true), ct);
+                }
+
+                foreach (var rule in await db.Set<RecurringRule>().Where(r => ids.Contains(r.Id)).ToArrayAsync(ct))
                     rule.Update(rule.CategoryId, rule.Name, rule.Amount, rule.Visibility, rule.EndsOn,
                         rule.Automatic, false, true, clock.GetUtcNow());
                 await db.SaveChangesAsync(ct);

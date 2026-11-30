@@ -16,6 +16,7 @@ builder.Services.AddScoped<ICurrentUser, WorkerCurrentUser>();
 builder.Services.AddSingleton<RecurringBatch>();
 builder.Services.AddSingleton<RecurringAllowanceBatch>();
 builder.Services.AddHostedService<NightlyMaintenanceWorker>();
+builder.Services.AddHostedService<MorningNotificationEmailWorker>();
 builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true }));
 using var host = builder.Build();
 if (args.Contains("--verify-services"))
@@ -24,6 +25,7 @@ if (args.Contains("--verify-services"))
     _ = scope.ServiceProvider.GetRequiredService<RecurringHandler>();
     _ = scope.ServiceProvider.GetRequiredService<Averio.Application.PersonalMoney.RecurringAllowanceHandler>();
     _ = scope.ServiceProvider.GetRequiredService<Averio.Application.Receipts.ReceiptProcessor>();
+    _ = scope.ServiceProvider.GetRequiredService<Averio.Application.Notifications.INotificationEmailDelivery>();
     Console.WriteLine("PASS worker dependency graph");
     return;
 }

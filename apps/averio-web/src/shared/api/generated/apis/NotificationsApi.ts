@@ -19,6 +19,11 @@ import {
     NotificationItemToJSON,
 } from '../models/NotificationItem';
 import {
+    type NotificationPreferences,
+    NotificationPreferencesFromJSON,
+    NotificationPreferencesToJSON,
+} from '../models/NotificationPreferences';
+import {
     type UnreadNotificationCount,
     UnreadNotificationCountFromJSON,
     UnreadNotificationCountToJSON,
@@ -47,6 +52,13 @@ export interface ApiV1NotificationsIdReadPutRequest {
      * 
      */
     id: string;
+}
+
+export interface ApiV1NotificationsPreferencesPutRequest {
+    /**
+     *
+     */
+    notificationPreferences: NotificationPreferences;
 }
 
 export interface ApiV1NotificationsReadAllPutRequest {
@@ -193,6 +205,85 @@ export class NotificationsApi extends runtime.BaseAPI {
      */
     async apiV1NotificationsIdReadPut(requestParameters: ApiV1NotificationsIdReadPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.apiV1NotificationsIdReadPutRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for apiV1NotificationsPreferencesGet without sending the request
+     */
+    async apiV1NotificationsPreferencesGetRequestOpts(): Promise<runtime.RequestOpts> {
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/api/v1/notifications/preferences`;
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async apiV1NotificationsPreferencesGetRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<NotificationPreferences>> {
+        const requestOptions = await this.apiV1NotificationsPreferencesGetRequestOpts();
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => NotificationPreferencesFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async apiV1NotificationsPreferencesGet(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<NotificationPreferences> {
+        const response = await this.apiV1NotificationsPreferencesGetRaw(initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for apiV1NotificationsPreferencesPut without sending the request
+     */
+    async apiV1NotificationsPreferencesPutRequestOpts(requestParameters: ApiV1NotificationsPreferencesPutRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['notificationPreferences'] == null) {
+            throw new runtime.RequiredError(
+                'notificationPreferences',
+                'Required parameter "notificationPreferences" was null or undefined when calling apiV1NotificationsPreferencesPut().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/api/v1/notifications/preferences`;
+
+        return {
+            path: urlPath,
+            method: 'PUT',
+            headers: headerParameters,
+            query: queryParameters,
+            body: NotificationPreferencesToJSON(requestParameters['notificationPreferences']),
+        };
+    }
+
+    /**
+     */
+    async apiV1NotificationsPreferencesPutRaw(requestParameters: ApiV1NotificationsPreferencesPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.apiV1NotificationsPreferencesPutRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async apiV1NotificationsPreferencesPut(requestParameters: ApiV1NotificationsPreferencesPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.apiV1NotificationsPreferencesPutRaw(requestParameters, initOverrides);
     }
 
     /**
