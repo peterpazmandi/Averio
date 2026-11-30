@@ -44,6 +44,8 @@ internal static class ReceiptChecks
         Check(ReceiptDraftValidation.Validate(input with { Date = "10/11/26" }).Date == null, "ambiguous date");
         foreach (var amount in new[] { "1,000", "1e3", "1.234" })
             await Reject<ReceiptExtractionException>(() => Task.FromResult(ReceiptDraftValidation.Validate(input with { Total = amount })));
+        Check(await RejectDiagnostic(() => Task.FromResult(ReceiptDraftValidation.Validate(input with { Total = "1,234" })))
+            == "total_amount_format_invalid", "amount diagnostics expose a safe reason code");
         await Reject<ReceiptExtractionException>(() => Task.FromResult(ReceiptDraftValidation.Validate(input with { Lines = [new("X", "1", "Account")] })));
         await Reject<ReceiptExtractionException>(() => Task.FromResult(ReceiptDraftValidation.Validate(new(null, null, null, null, [], []))));
         await Reject<ReceiptExtractionException>(() => Task.FromResult(ReceiptDraftValidation.Validate(input with { Lines = Enumerable.Repeat(new ReceiptLine("X", "1", "Item"), 301).ToArray() })));
@@ -113,9 +115,11 @@ internal static class ReceiptChecks
         try { await extractor.ExtractAsync(jpeg, default); throw new Exception("429 accepted"); }
         catch (ReceiptExtractionException e) { Check(e.Transient, "429 retryable"); }
         handler.Status = HttpStatusCode.OK; handler.Finish = "MAX_TOKENS";
-        await Reject<ReceiptExtractionException>(() => extractor.ExtractAsync(jpeg, default));
+        Check(await RejectDiagnostic(() => extractor.ExtractAsync(jpeg, default)) == "provider_finish_reason_not_stop",
+            "provider finish reason has a safe diagnostic");
         handler.Finish = "STOP"; handler.Text = "```json {} ```";
-        await Reject<ReceiptExtractionException>(() => extractor.ExtractAsync(jpeg, default));
+        Check(await RejectDiagnostic(() => extractor.ExtractAsync(jpeg, default)) == "draft_json_invalid",
+            "malformed model JSON has a safe diagnostic");
         var now = DateTimeOffset.UtcNow;
         var scan = ReceiptScan.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), new string('a', 64), jpeg.Length, now);
         Check(scan.Status == ReceiptScanStatus.Uploading && scan.ExpiresAt == now.AddDays(7) && scan.Attempts == 0, "initial lifecycle");
@@ -123,6 +127,12 @@ internal static class ReceiptChecks
     private static void Check(bool ok, string label) { if (!ok) throw new Exception(label); }
     private static async Task Reject<T>(Func<Task> action) where T : Exception
     { try { await action(); } catch (T) { return; } throw new Exception($"Expected {typeof(T).Name}"); }
+    private static async Task<string?> RejectDiagnostic(Func<Task> action)
+    {
+        try { await action(); }
+        catch (ReceiptExtractionException ex) { return ex.DiagnosticReason; }
+        throw new Exception("Expected ReceiptExtractionException");
+    }
     private sealed class StubHttp(ReceiptDraft draft) : HttpMessageHandler
     {
         public HttpStatusCode Status = HttpStatusCode.OK;
