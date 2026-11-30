@@ -56,7 +56,7 @@ export interface ApiV1NotificationsIdReadPutRequest {
 
 export interface ApiV1NotificationsPreferencesPutRequest {
     /**
-     *
+     * 
      */
     notificationPreferences: NotificationPreferences;
 }
