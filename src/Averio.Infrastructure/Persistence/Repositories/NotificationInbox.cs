@@ -136,7 +136,8 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
 
     private async Task<List<UserNotification>> AuthorizedAsync(Guid userId, CancellationToken ct,
         bool reconcile = true, Guid? householdId = null, bool unreadOnly = false,
-        bool readOnly = false, int? limit = null, bool readEntriesOnly = false, bool emailPendingOnly = false)
+        bool readOnly = false, int? limit = null, bool readEntriesOnly = false, bool emailPendingOnly = false,
+        bool emailReimbursements = true, bool emailRecurring = true)
     {
         if (reconcile) await ReconcileAsync(userId, ct);
         var query = (readOnly ? db.UserNotifications.AsNoTracking() : db.UserNotifications.AsQueryable())
@@ -145,7 +146,9 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
         if (householdId is Guid household) query = query.Where(n => n.HouseholdId == household);
         if (unreadOnly) query = query.Where(n => n.ReadAt == null);
         if (readEntriesOnly) query = query.Where(n => n.ReadAt != null);
-        if (emailPendingOnly) query = query.Where(n => n.EmailSentAt == null);
+        if (emailPendingOnly) query = query.Where(n => n.EmailSentAt == null
+            && (emailReimbursements && (n.Type == Submission || n.Type == Overdue)
+                || emailRecurring && (n.Type == Confirmation || n.Type == Review)));
         var result = new List<UserNotification>();
         DateTimeOffset? before = null;
         Guid beforeId = Guid.Empty;
@@ -189,9 +192,10 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
 
     // Delivery checks the same live membership and target authorization as the inbox.
     // It never reconciles from the morning email job or scans all claim/rule history.
-    public async Task<IReadOnlyList<NotificationItem>> EmailCandidatesAsync(Guid userId, CancellationToken ct)
+    public async Task<IReadOnlyList<NotificationItem>> EmailCandidatesAsync(Guid userId, bool reimbursements, bool recurring, CancellationToken ct)
         => (await AuthorizedAsync(userId, ct, reconcile: false, unreadOnly: true,
-                readOnly: true, limit: PageSize, emailPendingOnly: true))
+                readOnly: true, limit: PageSize, emailPendingOnly: true,
+                emailReimbursements: reimbursements, emailRecurring: recurring))
             .Select(n => new NotificationItem(n.Id, n.HouseholdId, n.Type, n.TargetId, n.CreatedAt, n.ReadAt)).ToArray();
 
     public async Task<bool> MarkReadAsync(Guid userId, Guid id, CancellationToken ct)

@@ -4,13 +4,14 @@ using Averio.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Hosting;
 
 namespace Averio.Infrastructure.Email;
 
 internal sealed class NotificationEmailDelivery(
     AverioDbContext db, INotificationInbox inbox, ITransactionalEmailSender sender,
     IOptions<EmailOptions> options,
-    TimeProvider clock, ILogger<NotificationEmailDelivery> logger)
+    TimeProvider clock, ILogger<NotificationEmailDelivery> logger, IHostEnvironment? environment = null)
     : INotificationEmailDelivery, INotificationPreferences
 {
     private static readonly TimeZoneInfo Budapest = TimeZoneInfo.FindSystemTimeZoneById("Europe/Budapest");
@@ -36,7 +37,7 @@ internal sealed class NotificationEmailDelivery(
 
     public async Task SendDueDigestsAsync(CancellationToken ct)
     {
-        if (string.Equals(Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"), "Production", StringComparison.OrdinalIgnoreCase)
+        if (environment?.IsProduction() == true
             && (!string.Equals(options.Value.Provider, "Brevo", StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrWhiteSpace(options.Value.BrevoApiKey) || string.IsNullOrWhiteSpace(options.Value.SenderEmail)))
         {
@@ -76,10 +77,9 @@ internal sealed class NotificationEmailDelivery(
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, ct);
         if (user is null || !user.EmailConfirmed || !user.NotificationEmailEnabled || string.IsNullOrWhiteSpace(user.Email)) return;
 
-        var candidates = (await inbox.EmailCandidatesAsync(userId, ct))
-            .Where(n => n.Type is Submission or Overdue ? user.NotificationEmailReimbursements
-                : (n.Type is Confirmation or Review) && user.NotificationEmailRecurring).ToArray();
-        if (candidates.Length == 0) return;
+        var candidates = await inbox.EmailCandidatesAsync(userId,
+            user.NotificationEmailReimbursements, user.NotificationEmailRecurring, ct);
+        if (candidates.Count == 0) return;
 
         // The unique daily claim prevents repeat sends on a normal restart or
         // two simultaneous Worker instances. A failed send waits until tomorrow.
@@ -89,7 +89,7 @@ internal sealed class NotificationEmailDelivery(
             """, ct);
         if (claimed == 0) return;
 
-        var (subject, body, action) = Copy(user.PreferredCulture, candidates.Length);
+        var (subject, body, action) = Copy(user.PreferredCulture, candidates.Count);
         var href = HtmlEncoder.Default.Encode(options.Value.FrontendBaseUrl.TrimEnd('/') + "/app/notifications");
         var logo = HtmlEncoder.Default.Encode(options.Value.LogoUrl);
         var html = $"""
