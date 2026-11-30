@@ -42,10 +42,12 @@ public interface IReceiptExtractor
     Task<ReceiptDraft> ExtractAsync(byte[] jpeg, IReadOnlyList<ReceiptCategoryOption> categories, CancellationToken ct)
         => ExtractAsync(jpeg, ct);
 }
-public sealed class ReceiptExtractionException(string code, bool transient) : Exception(code)
+public sealed class ReceiptExtractionException(string code, bool transient, string? diagnosticReason = null) : Exception(code)
 {
     public string Code { get; } = code;
     public bool Transient { get; } = transient;
+    // Fixed, non-sensitive operational reason; never include provider or receipt content.
+    public string? DiagnosticReason { get; } = diagnosticReason;
 }
 public interface IReceiptProcessingSignal
 {
