@@ -42,7 +42,7 @@ public static class ReceiptDraftValidation
         // rows. Even a matching sum cannot establish that each pairing is correct.
         var purchases = lines.Where(x => x.Kind is "Item" or "Deposit" or "Discount").ToArray();
         if (total > 0 && purchases.Length > 0 && purchases.All(x => x.Amount is not null)
-            && purchases.Sum(x => Amount(x.Amount)!.Value) != total)
+            && purchases.Sum(x => Amount(x.Amount, "line_amount")!.Value) != total)
             warnings.Add("items_total_mismatch");
         // Keep discounts, taxes and payments as evidence, not additional ledger items.
         warnings.Add("review_required");
