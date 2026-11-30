@@ -20,6 +20,7 @@ The API stores each upload before signaling its receipt extraction service. The 
 | `Receipt queue recovery failed` | Check database availability and the API's connection settings. The receipt service backs off for 30 seconds before retrying this operation. |
 | Claimed, then storage failure | Check the API credentials, bucket/region and private read permissions. `AccessDenied`, `NoSuchBucket`, `NoSuchKey`, `ExpiredToken` and signature errors are distinguished. |
 | Provider HTTP error / timeout | Inspect status, stage and retry outcome. The HTTP budget is 50 seconds and overall processing budget 60 seconds. Retry logs give the next attempt time; the durable queue owns the three-attempt limit. |
+| `invalid_extraction` | Search for `Receipt extraction rejected` by ScanId. Its fixed `DiagnosticReason` distinguishes provider response shape/finish reason, draft JSON, field validation and normalized-size failures. Reasons never include receipt text, values or raw provider content. |
 | Result persistence failed / fenced | Check database health or concurrent discard/expiry. A stopped API can leave a lease. The extraction service checks its deadline after startup. |
 | Backend logs `ready`, browser remains queued | Inspect `inbox.poll.failed`, browser network/visibility state and the API/database deployment being queried. Refresh the inbox. |
 

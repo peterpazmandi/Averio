@@ -40,11 +40,18 @@ public sealed class ReceiptProcessor(IReceiptRepository receipts, IReceiptDocume
                 CategorySuggestionSource = null
             }).ToArray() };
             draft = JsonSerializer.Serialize(result);
-            if (draft.Length > 262144) throw new ReceiptExtractionException("invalid_extraction", false);
+            if (draft.Length > 262144) throw new ReceiptExtractionException("invalid_extraction", false, "normalized_draft_too_large");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { log.LogInformation("Receipt processing interrupted by shutdown/cancellation: ScanId={ScanId}, Stage={Stage}; lease recovery will handle unfinished work", scan.Id, stage); throw; }
         catch (OperationCanceledException) { failure = "timeout"; transient = true; }
-        catch (ReceiptExtractionException ex) { failure = ex.Code; transient = ex.Transient; }
+        catch (ReceiptExtractionException ex)
+        {
+            failure = ex.Code;
+            transient = ex.Transient;
+            if (ex.DiagnosticReason is not null)
+                log.LogWarning("Receipt extraction rejected: ScanId={ScanId}, Stage={Stage}, FailureCode={FailureCode}, DiagnosticReason={DiagnosticReason}",
+                    scan.Id, stage, ex.Code, ex.DiagnosticReason);
+        }
         catch (Exception ex) { failure = "processing_failed"; transient = true; log.LogWarning("Receipt processing exception: ScanId={ScanId}, Stage={Stage}, ExceptionType={ExceptionType}, HResult={HResult}", scan.Id, stage, ex.GetType().Name, ex.HResult); }
         if (failure is not null)
         {

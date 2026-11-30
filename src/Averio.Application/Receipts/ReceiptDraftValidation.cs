@@ -6,9 +6,18 @@ public static class ReceiptDraftValidation
     private static readonly string[] Kinds = ["Item", "Discount", "Deposit", "Tax", "Subtotal", "Payment", "Other"];
     public static ReceiptDraft Validate(ReceiptDraft draft)
     {
-        if (draft is null || draft.Merchant?.Length > 200 || draft.Lines is null || draft.Lines.Length > 300
-            || draft.Lines.Any(x => x is null || string.IsNullOrWhiteSpace(x.Description)
-                || x.Description.Length > 500 || !Kinds.Contains(x.Kind))) throw Invalid();
+        if (draft is null) throw Invalid("draft_null");
+        if (draft.Merchant?.Length > 200) throw Invalid("merchant_too_long");
+        if (draft.Lines is null) throw Invalid("lines_null");
+        if (draft.Lines.Length > 300) throw Invalid("line_count_exceeded");
+        for (var index = 0; index < draft.Lines.Length; index++)
+        {
+            var line = draft.Lines[index];
+            if (line is null) throw Invalid("line_null");
+            if (string.IsNullOrWhiteSpace(line.Description)) throw Invalid("line_description_empty");
+            if (line.Description.Length > 500) throw Invalid("line_description_too_long");
+            if (!Kinds.Contains(line.Kind)) throw Invalid("line_kind_unsupported");
+        }
         if (draft.Total is null && draft.Lines.Length == 0) throw new ReceiptExtractionException("receipt_not_found", false);
         var warnings = new List<string>();
         string? date = draft.Date;
@@ -16,12 +25,13 @@ public static class ReceiptDraftValidation
                 DateTimeStyles.None, out _)) { date = null; warnings.Add("date_uncertain"); }
         if (date is null) warnings.Add("date_missing");
         var currency = draft.Currency?.ToUpperInvariant();
-        if (currency is not null && (currency.Length != 3 || currency.Any(c => c < 'A' || c > 'Z'))) throw Invalid();
+        if (currency is not null && (currency.Length != 3 || currency.Any(c => c < 'A' || c > 'Z')))
+            throw Invalid("currency_format_invalid");
         if (currency is not "EUR" and not "USD" and not "HUF") warnings.Add("currency_needs_review");
-        var total = Amount(draft.Total);
+        var total = Amount(draft.Total, "total_amount");
         if (total is null || total <= 0) warnings.Add("total_needs_review");
         var lines = draft.Lines.Select(x => x with {
-            Amount = Format(Amount(x.Amount)),
+            Amount = Format(Amount(x.Amount, "line_amount")),
             // Optional AI wording is a suggestion, never a replacement for source evidence.
             SuggestedDescription = x.Kind == "Item" && !string.IsNullOrWhiteSpace(x.SuggestedDescription)
                 && x.SuggestedDescription.Trim().Length <= 160
@@ -32,20 +42,22 @@ public static class ReceiptDraftValidation
         // rows. Even a matching sum cannot establish that each pairing is correct.
         var purchases = lines.Where(x => x.Kind is "Item" or "Deposit" or "Discount").ToArray();
         if (total > 0 && purchases.Length > 0 && purchases.All(x => x.Amount is not null)
-            && purchases.Sum(x => Amount(x.Amount)!.Value) != total)
+            && purchases.Sum(x => Amount(x.Amount, "line_amount")!.Value) != total)
             warnings.Add("items_total_mismatch");
         // Keep discounts, taxes and payments as evidence, not additional ledger items.
         warnings.Add("review_required");
         return new(draft.Merchant?.Trim(), date, currency, Format(total), lines, warnings.ToArray());
     }
-    private static decimal? Amount(string? text)
+    private static decimal? Amount(string? text, string field)
     {
         if (text is null) return null;
-        if (text.Length > 24 || !decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture, out var amount) || Math.Abs(amount) > 999999999999.99m
-            || decimal.Round(amount, 2) != amount) throw Invalid();
+        if (text.Length > 24) throw Invalid($"{field}_text_too_long");
+        if (!decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture, out var amount)) throw Invalid($"{field}_format_invalid");
+        if (Math.Abs(amount) > 999999999999.99m) throw Invalid($"{field}_out_of_range");
+        if (decimal.Round(amount, 2) != amount) throw Invalid($"{field}_precision_exceeded");
         return amount;
     }
     private static string? Format(decimal? amount) => amount?.ToString("0.00", CultureInfo.InvariantCulture);
-    private static ReceiptExtractionException Invalid() => new("invalid_extraction", false);
+    private static ReceiptExtractionException Invalid(string reason) => new("invalid_extraction", false, reason);
 }
