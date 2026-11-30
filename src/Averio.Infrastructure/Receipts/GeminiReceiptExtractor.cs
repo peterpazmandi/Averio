@@ -114,32 +114,62 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
         int read;
         while ((read = await body.ReadAsync(buffer, ct)) > 0)
         {
-            if (limited.Length + read > 512 * 1024) throw Invalid();
+            if (limited.Length + read > 512 * 1024) throw Invalid("provider_response_too_large");
             await limited.WriteAsync(buffer.AsMemory(0, read), ct);
         }
-        try
+        JsonDocument json;
+        try { json = JsonDocument.Parse(limited.ToArray()); }
+        catch (JsonException) { throw Invalid("provider_response_json_invalid"); }
+
+        using (json)
         {
-            using var json = JsonDocument.Parse(limited.ToArray());
             if (json.RootElement.TryGetProperty("usageMetadata", out var usage) && usage.ValueKind == JsonValueKind.Object)
                 foreach (var field in new[] { "promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount" })
                     if (usage.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.Number
                         && value.TryGetInt64(out var count) && count >= 0)
                         ReceiptMetrics.Tokens.Add(count, new KeyValuePair<string, object?>("kind", field));
-            var candidate = json.RootElement.GetProperty("candidates")[0];
-            if (candidate.GetProperty("finishReason").GetString() != "STOP") throw Invalid();
-            var text = string.Concat(candidate.GetProperty("content").GetProperty("parts").EnumerateArray()
-                .Where(x => !x.TryGetProperty("thought", out var thought) || !thought.GetBoolean())
-                .Select(x => x.TryGetProperty("text", out var t) ? t.GetString() : ""));
-            var draft = JsonSerializer.Deserialize<ReceiptDraft>(text, JsonOptions) ?? throw Invalid();
+
+            JsonElement candidate;
+            try
+            {
+                var candidates = json.RootElement.GetProperty("candidates");
+                if (candidates.ValueKind != JsonValueKind.Array || candidates.GetArrayLength() == 0)
+                    throw Invalid("provider_candidates_missing");
+                candidate = candidates[0];
+            }
+            catch (ReceiptExtractionException) { throw; }
+            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
+            { throw Invalid("provider_candidate_shape_invalid"); }
+
+            string? finishReason;
+            try { finishReason = candidate.GetProperty("finishReason").GetString(); }
+            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
+            { throw Invalid("provider_finish_reason_missing"); }
+            if (finishReason != "STOP") throw Invalid("provider_finish_reason_not_stop");
+
+            string text;
+            try
+            {
+                text = string.Concat(candidate.GetProperty("content").GetProperty("parts").EnumerateArray()
+                    .Where(x => !x.TryGetProperty("thought", out var thought) || !thought.GetBoolean())
+                    .Select(x => x.TryGetProperty("text", out var t) ? t.GetString() : ""));
+            }
+            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
+            { throw Invalid("provider_content_shape_invalid"); }
+            if (string.IsNullOrWhiteSpace(text)) throw Invalid("provider_candidate_text_empty");
+
+            ReceiptDraft? draft;
+            try { draft = JsonSerializer.Deserialize<ReceiptDraft>(text, JsonOptions); }
+            catch (JsonException) { throw Invalid("draft_json_invalid"); }
+            if (draft is null) throw Invalid("draft_deserialized_null");
+
             // Normalize once in ReceiptProcessor, where every extraction provider
             // crosses the same trust boundary. Revalidating normalized observations
             // would erase evidence such as the date_uncertain warning.
             log.LogInformation("Receipt provider response parsed: ResponseBytes={ResponseBytes}, ElapsedMs={ElapsedMs}", limited.Length, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             return draft;
         }
-        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
-        { throw Invalid(); }
     }
-    private static ReceiptExtractionException Invalid() => new("invalid_extraction", false);
+    private static ReceiptExtractionException Invalid(string reason) => new("invalid_extraction", false, reason);
 }
 
