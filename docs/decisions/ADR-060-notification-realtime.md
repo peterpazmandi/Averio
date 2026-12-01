@@ -14,7 +14,7 @@ Use an authenticated ASP.NET Core SignalR hub at `/hubs/notifications`. A server
 
 Publish only after a committed inbox reconciliation actually creates or resolves rows, or after a read or dismiss operation changes them. The Worker sends a best-effort HTTP wakeup to the API for each changed recipient using a long shared secret. The internal endpoint relays the same per-user hint; it never includes financial details. The Worker and API share `Notifications__WorkerSignalKey`, and the Worker sets `Notifications__ApiBaseUrl` to the private Docker service address. Without those settings, nightly updates still appear on the next authorized HTTP read. No periodic notification database read, persistent PostgreSQL listener or SignalR backplane is introduced.
 
-The initial count request and normal focus refresh remain to recover hints missed during disconnection, process restart or deployment. SignalR reconnect triggers a query invalidation. The client retries a failed initial connection without making database requests. The backend treats sending failures as nonfatal; the inbox commit is never rolled back because a client is offline.
+Only WebSockets are allowed; long polling would generate repeated HTTP and authentication traffic. If WebSockets are unavailable, the initial count request and normal focus refresh still recover missed hints. SignalR reconnect triggers a query invalidation. The client retries a failed initial connection without making database requests. The backend treats sending failures as nonfatal; the inbox commit is never rolled back because a client is offline.
 
 ## Security and operations
 

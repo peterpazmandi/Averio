@@ -1,4 +1,4 @@
-import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
+import { HttpTransportType, HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { API_BASE_URL } from '../../shared/api/apiConfiguration';
@@ -9,7 +9,9 @@ export function useNotificationLiveUpdates(userId: string, householdId: string) 
     useEffect(() => {
         if (!userId || !householdId) return;
         const connection = new HubConnectionBuilder()
-            .withUrl(`${API_BASE_URL}/hubs/notifications`, { withCredentials: true })
+            .withUrl(`${API_BASE_URL}/hubs/notifications`, {
+                withCredentials: true, transport: HttpTransportType.WebSockets,
+            })
             .withAutomaticReconnect([0, 2_000, 10_000, 30_000])
             .configureLogging(LogLevel.Warning)
             .build();

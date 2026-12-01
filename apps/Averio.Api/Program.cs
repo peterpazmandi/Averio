@@ -360,7 +360,11 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapControllers();
-app.MapHub<NotificationHub>("/hubs/notifications", options => options.CloseOnAuthenticationExpiration = true);
+app.MapHub<NotificationHub>("/hubs/notifications", options =>
+{
+    options.CloseOnAuthenticationExpiration = true;
+    options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.WebSockets;
+});
 
 // The Worker sends a private refresh hint after a committed nightly change.
 // The endpoint has no browser credential path and exposes no notification details.
