@@ -6,6 +6,7 @@ import { AverioButton } from '../../shared/components/ui/AverioButton';
 import { AverioCard } from '../../shared/components/ui/AverioCard';
 import { notificationsApi, notificationKeys } from './notificationsApi';
 import { NotificationPreferencesPanel } from './NotificationPreferencesPanel';
+import { ConceptIcon } from '../../shared/components/concept/ConceptIcon';
 
 export function NotificationsPage({ userId, householdId }: { userId: string; householdId: string }) {
     const { t, i18n } = useTranslation();
@@ -20,11 +21,18 @@ export function NotificationsPage({ userId, householdId }: { userId: string; hou
     return <section className="grid gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-2xl font-bold">{t('inbox.title')}</h2>
-            <AverioButton disabled={!list.data?.some(n => !n.readAt) || readAll.isPending}
-                onClick={() => readAll.mutate()}>{t('inbox.readAll')}</AverioButton>
+            <div className="flex items-center gap-2">
+                <AverioButton aria-label={t('inbox.preferences.trigger')}
+                    aria-controls={preferencesOpen ? 'notification-preferences' : undefined}
+                    aria-expanded={preferencesOpen} className="max-sm:w-11 max-sm:px-0"
+                    onClick={() => setPreferencesOpen(open => !open)}>
+                    <ConceptIcon name="settings" /><span className="hidden sm:inline">{t('inbox.preferences.trigger')}</span>
+                </AverioButton>
+                <AverioButton disabled={!list.data?.some(n => !n.readAt) || readAll.isPending}
+                    onClick={() => readAll.mutate()}>{t('inbox.readAll')}</AverioButton>
+            </div>
         </div>
-        <div><AverioButton aria-expanded={preferencesOpen} onClick={() => setPreferencesOpen(open => !open)}>{t('inbox.preferences.title')}</AverioButton></div>
-        {preferencesOpen && <NotificationPreferencesPanel userId={userId} />}
+        {preferencesOpen && <div id="notification-preferences"><NotificationPreferencesPanel userId={userId} /></div>}
         {list.isPending && <p role="status">{t('common.status.loading')}</p>}
         {list.isError && <p role="alert">{t('inbox.error')} <AverioButton onClick={() => void list.refetch()}>{t('common.actions.retry')}</AverioButton></p>}
         {(read.isError || dismiss.isError || readAll.isError) && <p role="alert">{t('inbox.error')}</p>}

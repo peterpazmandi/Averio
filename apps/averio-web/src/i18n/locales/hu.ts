@@ -1,6 +1,7 @@
 export const hu = {
     inbox: {
         preferences: {
+            trigger: 'Emlékeztetők',
             title: 'E-mailes emlékeztetők',
             help: 'Az e-mailes értesítés opcionális, alapból ki van kapcsolva. Ha van olvasatlan teendőd, budapesti idő szerint reggel 9-kor egy általános összefoglalót kapsz pénzügyi adatok nélkül. Az alkalmazáson belüli értesítések továbbra is működnek.',
             emailEnabled: 'Kérek e-mailes emlékeztetőket',

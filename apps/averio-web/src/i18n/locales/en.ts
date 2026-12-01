@@ -1,6 +1,7 @@
 export const en = {
     inbox: {
         preferences: {
+            trigger: 'Reminders',
             title: 'Email reminders',
             help: 'Email is optional and off by default. One generic reminder digest is sent at 9:00 AM Budapest time on days with eligible unread tasks. It contains no financial details. In-app notifications stay on.',
             emailEnabled: 'Send me email reminders',

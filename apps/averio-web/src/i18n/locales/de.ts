@@ -1,6 +1,7 @@
 export const de = {
     inbox: {
         preferences: {
+            trigger: 'Erinnerungen',
             title: 'E-Mail-Erinnerungen',
             help: 'E-Mails sind freiwillig und standardmäßig aus. An Tagen mit offenen Aufgaben erhältst du um 9:00 Uhr Budapester Zeit eine allgemeine Übersicht ohne Finanzdetails. Mitteilungen in der App bleiben aktiv.',
             emailEnabled: 'E-Mail-Erinnerungen erhalten',
