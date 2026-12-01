@@ -1,13 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
+import { useEffect, useState } from 'react';
 import { AverioButton } from '../../shared/components/ui/AverioButton';
 import { AverioCard } from '../../shared/components/ui/AverioCard';
 import { notificationsApi, notificationKeys } from './notificationsApi';
+import { NotificationPreferencesPanel } from './NotificationPreferencesPanel';
+import { ConceptIcon } from '../../shared/components/concept/ConceptIcon';
 
 export function NotificationsPage({ userId, householdId }: { userId: string; householdId: string }) {
     const { t, i18n } = useTranslation();
     const client = useQueryClient();
+    const [preferencesOpen, setPreferencesOpen] = useState(false);
+    const [preferencesMounted, setPreferencesMounted] = useState(false);
+    useEffect(() => {
+        if (!preferencesMounted) return;
+        let secondFrame: number | undefined;
+        const firstFrame = requestAnimationFrame(() => {
+            secondFrame = requestAnimationFrame(() => setPreferencesOpen(true));
+        });
+        return () => { cancelAnimationFrame(firstFrame); if (secondFrame !== undefined) cancelAnimationFrame(secondFrame); };
+    }, [preferencesMounted]);
+    useEffect(() => {
+        if (!preferencesMounted || preferencesOpen) return;
+        const timeout = window.setTimeout(() => setPreferencesMounted(false), 220);
+        return () => window.clearTimeout(timeout);
+    }, [preferencesMounted, preferencesOpen]);
     const list = useQuery({ queryKey: notificationKeys.list(userId, householdId), queryFn: () => notificationsApi.list(householdId),
         staleTime: 30_000, refetchOnWindowFocus: true });
     const refresh = () => client.invalidateQueries({ queryKey: ['notifications', userId] });
@@ -17,9 +35,25 @@ export function NotificationsPage({ userId, householdId }: { userId: string; hou
     return <section className="grid gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-2xl font-bold">{t('inbox.title')}</h2>
-            <AverioButton disabled={!list.data?.some(n => !n.readAt) || readAll.isPending}
-                onClick={() => readAll.mutate()}>{t('inbox.readAll')}</AverioButton>
+            <div className="flex items-center gap-2">
+                <AverioButton aria-label={t('inbox.preferences.trigger')}
+                    aria-controls={preferencesMounted ? 'notification-preferences' : undefined}
+                    aria-expanded={preferencesOpen} className="max-sm:w-11 max-sm:px-0"
+                    onClick={() => {
+                        if (preferencesOpen) setPreferencesOpen(false);
+                        else if (preferencesMounted) setPreferencesOpen(true);
+                        else setPreferencesMounted(true);
+                    }}>
+                    <ConceptIcon name="settings" /><span className="hidden sm:inline">{t('inbox.preferences.trigger')}</span>
+                </AverioButton>
+                <AverioButton disabled={!list.data?.some(n => !n.readAt) || readAll.isPending}
+                    onClick={() => readAll.mutate()}>{t('inbox.readAll')}</AverioButton>
+            </div>
         </div>
+        {preferencesMounted && <div id="notification-preferences" aria-hidden={!preferencesOpen} inert={!preferencesOpen}
+            className={`grid min-w-0 transition-[grid-template-rows,opacity,transform] duration-200 ease-out motion-reduce:transition-none ${preferencesOpen ? 'grid-rows-[1fr] translate-y-0 opacity-100' : 'grid-rows-[0fr] -translate-y-2 opacity-0'}`}>
+            <div className="min-h-0 overflow-hidden"><NotificationPreferencesPanel userId={userId} /></div>
+        </div>}
         {list.isPending && <p role="status">{t('common.status.loading')}</p>}
         {list.isError && <p role="alert">{t('inbox.error')} <AverioButton onClick={() => void list.refetch()}>{t('common.actions.retry')}</AverioButton></p>}
         {(read.isError || dismiss.isError || readAll.isError) && <p role="alert">{t('inbox.error')}</p>}

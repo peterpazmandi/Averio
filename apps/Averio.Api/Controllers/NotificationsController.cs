@@ -6,9 +6,24 @@ using Microsoft.AspNetCore.Mvc;
 namespace Averio.Api.Controllers;
 
 [Authorize, ApiController, Route("api/v1/notifications")]
-public sealed class NotificationsController(INotificationInbox inbox) : ControllerBase
+public sealed class NotificationsController(INotificationInbox inbox, INotificationPreferences preferences) : ControllerBase
 {
     private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+    /// <summary>Gets the signed-in user's email reminder preferences. Email is off by default.</summary>
+    [HttpGet("preferences")]
+    [ProducesResponseType<NotificationPreferences>(StatusCodes.Status200OK)]
+    public Task<NotificationPreferences> GetPreferences(CancellationToken ct)
+        => preferences.GetAsync(UserId, ct);
+
+    /// <summary>Updates the signed-in user's email reminder preferences.</summary>
+    [HttpPut("preferences")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdatePreferences(NotificationPreferences request, CancellationToken ct)
+    {
+        await preferences.UpdateAsync(UserId, request, ct);
+        return NoContent();
+    }
 
     /// <summary>Lists the signed-in user's currently authorized active notifications.</summary>
     [HttpGet]

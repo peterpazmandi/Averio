@@ -1,5 +1,15 @@
 export const hu = {
     inbox: {
+        preferences: {
+            trigger: 'Emlékeztetők',
+            title: 'E-mailes emlékeztetők',
+            help: 'Az e-mailes értesítés opcionális, alapból ki van kapcsolva. Ha van olvasatlan teendőd, budapesti idő szerint reggel 9-kor egy általános összefoglalót kapsz pénzügyi adatok nélkül. Az alkalmazáson belüli értesítések továbbra is működnek.',
+            emailEnabled: 'Kérek e-mailes emlékeztetőket',
+            reimbursements: 'Költségtérítési igények',
+            recurring: 'Ismétlődő tranzakciók',
+            saved: 'Beállítások mentve.',
+            saveError: 'Nem sikerült menteni a beállításokat.',
+        },
         title: 'Értesítések', bell: 'Értesítések, {{count}} olvasatlan', error: 'Nem sikerült betölteni az értesítéseket.',
         empty: 'Minden rendben', emptyHelp: 'Itt látod majd a figyelmedet igénylő teendőket.',
         readAll: 'Összes megjelölése olvasottként', markRead: 'Megjelölés olvasottként', dismiss: 'Eltüntetés', review: 'Megnézem',

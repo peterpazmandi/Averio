@@ -9,7 +9,8 @@ internal sealed class DevelopmentTransactionalEmailSender(
         string recipient,
         string subject,
         string htmlContent,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string tag = "email-verification")
     {
         logger.LogInformation(
             """

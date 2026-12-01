@@ -112,6 +112,7 @@ export * from './LoginUserRequest';
 export * from './MoneyBackItemResponse';
 export * from './MoneyBackPageResponse';
 export * from './NotificationItem';
+export * from './NotificationPreferences';
 export * from './OnboardingStatusResponse';
 export * from './PasskeyCreationOptionsRequest';
 export * from './PasskeyResponse';

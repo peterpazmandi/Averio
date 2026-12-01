@@ -16,6 +16,7 @@ public sealed class UserNotification
     public DateTimeOffset? ReadAt { get; private set; }
     public DateTimeOffset? DismissedAt { get; private set; }
     public DateTimeOffset? ResolvedAt { get; private set; }
+    public DateTimeOffset? EmailSentAt { get; private set; }
 
     public static UserNotification Create(Guid user, Guid household, Guid member, string type,
         Guid target, string occurrenceKey, DateTimeOffset now) => new()
@@ -28,4 +29,5 @@ public sealed class UserNotification
     public void MarkRead(DateTimeOffset now) => ReadAt ??= now;
     public void Dismiss(DateTimeOffset now) { MarkRead(now); DismissedAt ??= now; }
     public void Resolve(DateTimeOffset now) => ResolvedAt ??= now;
+    public void MarkEmailSent(DateTimeOffset now) => EmailSentAt ??= now;
 }

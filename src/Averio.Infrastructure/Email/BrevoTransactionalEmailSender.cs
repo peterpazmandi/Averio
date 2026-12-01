@@ -13,7 +13,8 @@ internal sealed class BrevoTransactionalEmailSender(
         string recipient,
         string subject,
         string htmlContent,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string tag = "email-verification")
     {
         if (string.IsNullOrWhiteSpace(_options.BrevoApiKey))
             throw new InvalidOperationException("Brevo API key is not configured.");
@@ -42,7 +43,7 @@ internal sealed class BrevoTransactionalEmailSender(
             },
             subject,
             htmlContent,
-            tags = new[] { "email-verification" }
+            tags = new[] { tag }
         });
 
         using var response = await httpClient.SendAsync(request, cancellationToken);

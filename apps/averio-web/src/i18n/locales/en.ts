@@ -1,5 +1,15 @@
 export const en = {
     inbox: {
+        preferences: {
+            trigger: 'Reminders',
+            title: 'Email reminders',
+            help: 'Email is optional and off by default. One generic reminder digest is sent at 9:00 AM Budapest time on days with eligible unread tasks. It contains no financial details. In-app notifications stay on.',
+            emailEnabled: 'Send me email reminders',
+            reimbursements: 'Reimbursement claims',
+            recurring: 'Recurring transactions',
+            saved: 'Preferences saved.',
+            saveError: 'Could not save preferences.',
+        },
         title: 'Notifications', bell: 'Notifications, {{count}} unread', error: 'Could not load notifications.',
         empty: 'You’re all caught up', emptyHelp: 'Tasks that need your attention will appear here.',
         readAll: 'Mark all as read', markRead: 'Mark as read', dismiss: 'Dismiss', review: 'Review',
