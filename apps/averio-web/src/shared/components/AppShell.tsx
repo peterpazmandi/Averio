@@ -34,7 +34,7 @@ export function AppShell({ children }: PropsWithChildren) {
         enabled: auth.status === 'authenticated' && !!userId,
     });
     const currentHouseholdId = auth.user?.household.householdId ?? '';
-    useNotificationLiveUpdates(userId, currentHouseholdId);
+    useNotificationLiveUpdates(userId);
     const notificationCount = useQuery({
         queryKey: notificationKeys.count(userId, currentHouseholdId), queryFn: () => notificationsApi.count(currentHouseholdId),
         enabled: auth.status === 'authenticated' && !!userId && !!currentHouseholdId,

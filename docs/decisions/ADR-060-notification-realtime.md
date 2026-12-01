@@ -10,7 +10,7 @@ ADR-058's authorized HTTP inbox is durable, but a second browser tab and a conne
 
 ## Decision
 
-Use an authenticated ASP.NET Core SignalR hub at `/hubs/notifications`. A server event named `NotificationChanged` has no payload. Send it only to the authenticated recipient's normalized user ID, never a household group. The browser invalidates the selected household's count and list queries and fetches the authorized HTTP resources. A hub connection cannot read or change notifications; existing server authorization remains authoritative.
+Use an authenticated ASP.NET Core SignalR hub at `/hubs/notifications`. A server event named `NotificationChanged` has no payload. Send it only to the authenticated recipient's normalized user ID, never a household group. The browser invalidates that user's cached household count and list queries and fetches the active authorized HTTP resources. One connection remains open as the user switches households. A hub connection cannot read or change notifications; existing server authorization remains authoritative.
 
 Publish only after a committed inbox reconciliation actually creates or resolves rows, or after a read or dismiss operation changes them. The Worker sends a best-effort HTTP wakeup to the API for each changed recipient using a long shared secret. The internal endpoint relays the same per-user hint; it never includes financial details. The Worker and API share `Notifications__WorkerSignalKey`, and the Worker sets `Notifications__ApiBaseUrl` to the private Docker service address. Without those settings, nightly updates still appear on the next authorized HTTP read. No periodic notification database read, persistent PostgreSQL listener or SignalR backplane is introduced.
 

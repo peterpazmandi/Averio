@@ -2,12 +2,11 @@ import { HttpTransportType, HubConnectionBuilder, LogLevel } from '@microsoft/si
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { API_BASE_URL } from '../../shared/api/apiConfiguration';
-import { notificationKeys } from './notificationsApi';
 
-export function useNotificationLiveUpdates(userId: string, householdId: string) {
+export function useNotificationLiveUpdates(userId: string) {
     const queryClient = useQueryClient();
     useEffect(() => {
-        if (!userId || !householdId) return;
+        if (!userId) return;
         const connection = new HubConnectionBuilder()
             .withUrl(`${API_BASE_URL}/hubs/notifications`, {
                 withCredentials: true, transport: HttpTransportType.WebSockets,
@@ -18,7 +17,10 @@ export function useNotificationLiveUpdates(userId: string, householdId: string) 
         let disposed = false;
         let retry: ReturnType<typeof setTimeout> | undefined;
         const refresh = () => {
-            void queryClient.invalidateQueries({ queryKey: notificationKeys.household(userId, householdId) });
+            void queryClient.invalidateQueries({
+                predicate: query => query.queryKey[0] === 'notifications' && query.queryKey[1] === userId
+                    && query.queryKey[2] !== 'preferences',
+            });
         };
         const start = () => {
             if (disposed) return;
@@ -38,5 +40,5 @@ export function useNotificationLiveUpdates(userId: string, householdId: string) 
             if (retry) clearTimeout(retry);
             void connection.stop();
         };
-    }, [userId, householdId, queryClient]);
+    }, [userId, queryClient]);
 }
