@@ -12,6 +12,8 @@ builder.Services.AddAuthentication();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddSingleton<HttpClient>();
+builder.Services.AddScoped<Averio.Application.Notifications.INotificationChangePublisher, WorkerNotificationChangePublisher>();
 builder.Services.AddScoped<ICurrentUser, WorkerCurrentUser>();
 builder.Services.AddSingleton<RecurringBatch>();
 builder.Services.AddSingleton<RecurringAllowanceBatch>();

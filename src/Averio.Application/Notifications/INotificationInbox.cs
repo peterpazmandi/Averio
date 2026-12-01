@@ -18,3 +18,9 @@ public interface INotificationEmailDelivery
 {
     Task SendDueDigestsAsync(CancellationToken ct);
 }
+
+// A signal contains no inbox data; the client must fetch its authorized view.
+public interface INotificationChangePublisher
+{
+    Task ChangedAsync(Guid recipientUserId, CancellationToken ct);
+}

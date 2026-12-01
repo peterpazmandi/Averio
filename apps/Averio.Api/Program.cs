@@ -7,6 +7,7 @@ using System.Threading.RateLimiting;
 using Averio.Api.Authentication;
 using Averio.Api.ErrorHandling;
 using Averio.Api.Receipts;
+using Averio.Api.Notifications;
 using Averio.Api.Security;
 using Averio.Application;
 using Averio.Application.Common.Abstractions;
@@ -18,8 +19,14 @@ using Microsoft.AspNetCore.Localization;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+var workerSignalKey = builder.Configuration["Notifications:WorkerSignalKey"];
+if (!string.IsNullOrEmpty(workerSignalKey) && workerSignalKey.Length < 32)
+    throw new InvalidOperationException("Notifications:WorkerSignalKey must be at least 32 characters.");
 
 builder.Services.AddControllers();
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, NotificationUserIdProvider>();
+builder.Services.AddScoped<Averio.Application.Notifications.INotificationChangePublisher, SignalRNotificationChangePublisher>();
 
 builder.Services.AddProblemDetails(
     options =>
@@ -353,6 +360,25 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapControllers();
+app.MapHub<NotificationHub>("/hubs/notifications", options => options.CloseOnAuthenticationExpiration = true);
+
+// The Worker sends a private refresh hint after a committed nightly change.
+// The endpoint has no browser credential path and exposes no notification details.
+app.MapPost("/internal/notifications/{recipient:guid}/changed", async (Guid recipient,
+    HttpContext context, IConfiguration configuration,
+    Averio.Application.Notifications.INotificationChangePublisher changes, CancellationToken ct) =>
+{
+    var secret = configuration["Notifications:WorkerSignalKey"];
+    var supplied = context.Request.Headers["X-Averio-Notification-Key"].ToString();
+    if (string.IsNullOrWhiteSpace(secret) || string.IsNullOrEmpty(supplied)) return Results.NotFound();
+    var expectedBytes = System.Text.Encoding.UTF8.GetBytes(secret);
+    var suppliedBytes = System.Text.Encoding.UTF8.GetBytes(supplied);
+    if (expectedBytes.Length != suppliedBytes.Length ||
+        !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expectedBytes, suppliedBytes))
+        return Results.NotFound();
+    await changes.ChangedAsync(recipient, ct);
+    return Results.NoContent();
+}).ExcludeFromDescription();
 
 app.Run();
 

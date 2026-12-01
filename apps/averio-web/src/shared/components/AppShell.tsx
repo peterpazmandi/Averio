@@ -17,6 +17,7 @@ import { InfoPopover } from './ui/InfoPopover';
 import '../styles/concept.css';
 import { ProfileAvatar } from '../../features/profile/ProfileAvatar';
 import { notificationsApi, notificationKeys } from '../../features/notifications/notificationsApi';
+import { useNotificationLiveUpdates } from '../../features/notifications/useNotificationLiveUpdates';
 
 export function AppShell({ children }: PropsWithChildren) {
     const auth = useAuth();
@@ -33,6 +34,7 @@ export function AppShell({ children }: PropsWithChildren) {
         enabled: auth.status === 'authenticated' && !!userId,
     });
     const currentHouseholdId = auth.user?.household.householdId ?? '';
+    useNotificationLiveUpdates(userId, currentHouseholdId);
     const notificationCount = useQuery({
         queryKey: notificationKeys.count(userId, currentHouseholdId), queryFn: () => notificationsApi.count(currentHouseholdId),
         enabled: auth.status === 'authenticated' && !!userId && !!currentHouseholdId,

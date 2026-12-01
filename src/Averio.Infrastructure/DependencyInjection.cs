@@ -84,6 +84,7 @@ public static class DependencyInjection
         services.AddMemoryCache();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<Averio.Application.Notifications.INotificationInbox, NotificationInbox>();
+        services.AddScoped<Averio.Application.Notifications.INotificationChangePublisher, NoOpNotificationChangePublisher>();
         services.AddScoped<NotificationEmailDelivery>();
         services.AddScoped<Averio.Application.Notifications.INotificationEmailDelivery>(sp => sp.GetRequiredService<NotificationEmailDelivery>());
         services.AddScoped<Averio.Application.Notifications.INotificationPreferences>(sp => sp.GetRequiredService<NotificationEmailDelivery>());
@@ -160,6 +161,11 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordResetEmailQueue>(sp => sp.GetRequiredService<PasswordResetEmailQueue>());
         services.AddHostedService(sp => sp.GetRequiredService<PasswordResetEmailQueue>());
     }
+}
+
+internal sealed class NoOpNotificationChangePublisher : Averio.Application.Notifications.INotificationChangePublisher
+{
+    public Task ChangedAsync(Guid recipientUserId, CancellationToken ct) => Task.CompletedTask;
 }
 
 
