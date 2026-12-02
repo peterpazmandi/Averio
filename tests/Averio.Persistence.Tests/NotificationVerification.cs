@@ -92,9 +92,9 @@ internal static class NotificationVerification
                 throw new Exception("Corrected blocked rule still has an actionable notification.");
         }
 
-        await VerifyClaimVisibility();
         if (signals.Recipients.Contains(f.MemberUserId))
             throw new Exception("A private owner reminder signaled another household member.");
+        await VerifyClaimVisibility();
         await VerifyHouseholdEvents();
         user.UserId = f.MemberUserId;
         await using (var scope = provider.CreateAsyncScope())
