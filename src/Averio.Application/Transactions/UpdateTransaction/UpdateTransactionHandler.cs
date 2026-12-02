@@ -32,6 +32,7 @@ public sealed class UpdateTransactionHandler(
     TransactionAggregateWriter aggregateWriter,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
+    Averio.Application.Notifications.IHouseholdActivityNotifications householdNotifications,
     Averio.Application.Activities.ActivityHandler activities,
     PersonalMoneyHandler personalMoney,
     Averio.Application.Recurring.IReimbursementRepository reimbursementClaims)
@@ -160,6 +161,7 @@ public sealed class UpdateTransactionHandler(
             command.LabelIds,
             cancellationToken);
 
+        IReadOnlyList<Guid> recipients;
         try
         {
             await personalMoney.ReconcileItemSourceChangesAsync(household.Id, transaction,
@@ -189,6 +191,8 @@ public sealed class UpdateTransactionHandler(
             await personalMoney.ApplyItemChargesWithinTransactionAsync(household.Id, transaction.Id,
                 command.Items, cancellationToken);
             await aggregateWriter.ApplyAsync(transaction, 1, cancellationToken);
+            recipients = await householdNotifications.StageTransactionAsync(household.Id, userId, transaction.Id, true, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             await databaseTransaction.CommitAsync(cancellationToken);
         }
         catch
@@ -196,6 +200,7 @@ public sealed class UpdateTransactionHandler(
             await databaseTransaction.RollbackAsync(cancellationToken);
             throw;
         }
+        await householdNotifications.PublishAsync(recipients, cancellationToken);
     }
 }
 

@@ -30,6 +30,7 @@ public sealed class CreateTransactionHandler(
     TransactionAggregateWriter aggregateWriter,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
+    Averio.Application.Notifications.IHouseholdActivityNotifications householdNotifications,
     Averio.Application.Activities.ActivityHandler activities,
     Averio.Application.PersonalMoney.PersonalMoneyHandler personalMoney, Averio.Application.Recurring.ReimbursementHandler reimbursements)
 {
@@ -40,7 +41,10 @@ public sealed class CreateTransactionHandler(
         var userId = currentUser.UserId ?? throw new AuthenticationFailedException();
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         var id = await CreateWithinTransactionAsync(command, userId, cancellationToken);
+        var recipients = await householdNotifications.StageTransactionAsync(command.HouseholdId, userId, id, false, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await householdNotifications.PublishAsync(recipients, cancellationToken);
         return id;
     }
 

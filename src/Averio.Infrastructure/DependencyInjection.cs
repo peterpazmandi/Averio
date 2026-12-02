@@ -84,6 +84,7 @@ public static class DependencyInjection
         services.AddMemoryCache();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<Averio.Application.Notifications.INotificationInbox, NotificationInbox>();
+        services.AddScoped<Averio.Application.Notifications.IHouseholdActivityNotifications, HouseholdActivityNotifications>();
         services.AddScoped<Averio.Application.Notifications.INotificationChangePublisher, NoOpNotificationChangePublisher>();
         services.AddScoped<NotificationEmailDelivery>();
         services.AddScoped<Averio.Application.Notifications.INotificationEmailDelivery>(sp => sp.GetRequiredService<NotificationEmailDelivery>());
