@@ -26,7 +26,6 @@ if (!string.IsNullOrEmpty(workerSignalKey) && workerSignalKey.Length < 32)
 builder.Services.AddControllers();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, NotificationUserIdProvider>();
-builder.Services.AddScoped<Averio.Application.Notifications.INotificationChangePublisher, SignalRNotificationChangePublisher>();
 
 builder.Services.AddProblemDetails(
     options =>
@@ -75,6 +74,7 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
 builder.Services.AddApplication();
 
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddScoped<Averio.Application.Notifications.INotificationChangePublisher, SignalRNotificationChangePublisher>();
 builder.Services.AddSingleton<ReceiptProcessingSignal>();
 builder.Services.AddSingleton<IReceiptProcessingSignal>(sp => sp.GetRequiredService<ReceiptProcessingSignal>());
 builder.Services.AddHostedService<ReceiptProcessingService>();
