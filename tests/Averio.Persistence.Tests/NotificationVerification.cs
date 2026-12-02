@@ -15,6 +15,8 @@ internal static class NotificationVerification
     public static async Task RunAsync(IServiceProvider provider, MutableCurrentUser user, Fixture f, MutableTimeProvider clock)
     {
         var ct = CancellationToken.None;
+        var signals = provider.GetRequiredService<RecordingNotificationChangePublisher>();
+        signals.Recipients.Clear();
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         user.UserId = f.OwnerUserId;
         int countBefore;
@@ -43,12 +45,18 @@ internal static class NotificationVerification
                 throw new Exception("Bell count reconciled a newly due rule instead of reading existing entries.");
             var first = (await inbox.ListAsync(f.OwnerUserId, f.HouseholdId, false, ct))
                 .Single(n => n.TargetId == ruleId && n.Type == "RecurringConfirmationDue");
+            if (signals.Recipients.Count(id => id == f.OwnerUserId) != 1)
+                throw new Exception("A newly due reminder did not emit exactly one owner-only refresh.");
             if (await inbox.UnreadCountAsync(f.OwnerUserId, f.HouseholdId, ct)
                 != (await inbox.ListAsync(f.OwnerUserId, f.HouseholdId, false, ct)).Count(n => n.ReadAt == null))
                 throw new Exception("Bell count disagreed with authorized unread entries.");
             var second = await inbox.ListAsync(f.OwnerUserId, f.HouseholdId, false, ct);
             if (second.Count(n => n.TargetId == ruleId) != 1) throw new Exception("Reminder reconciliation duplicated an occurrence.");
+            if (signals.Recipients.Count(id => id == f.OwnerUserId) != 1)
+                throw new Exception("Unchanged reconciliation emitted another refresh.");
             if (!await inbox.MarkReadAsync(f.OwnerUserId, first.Id, ct)) throw new Exception("Owner could not read reminder.");
+            if (signals.Recipients.Count(id => id == f.OwnerUserId) != 2)
+                throw new Exception("Reading a reminder did not refresh the owner's other tabs.");
             if ((await inbox.ListAsync(f.OwnerUserId, f.HouseholdId, false, ct)).Single(n => n.Id == first.Id).ReadAt is null)
                 throw new Exception("Read state did not persist.");
             if (!await inbox.DismissAsync(f.OwnerUserId, first.Id, ct) ||
@@ -83,6 +91,8 @@ internal static class NotificationVerification
         }
 
         await VerifyClaimVisibility();
+        if (signals.Recipients.Contains(f.MemberUserId))
+            throw new Exception("A private owner reminder signaled another household member.");
         user.UserId = f.MemberUserId;
         await using (var scope = provider.CreateAsyncScope())
         {

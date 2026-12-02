@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Averio.Infrastructure.Persistence.Repositories;
 
-public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : INotificationInbox
+public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, INotificationChangePublisher changes) : INotificationInbox
 {
     private const int PageSize = 100;
     private const string Submission = "ReimbursementSubmissionDue";
@@ -111,7 +111,8 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
         }
         var existing = await db.UserNotifications.Where(n => n.RecipientUserId == userId && n.ResolvedAt == null).ToArrayAsync(ct);
         var keys = due.Select(n => (n.Type, n.TargetId, n.OccurrenceKey)).ToHashSet();
-        foreach (var row in existing.Where(n => !keys.Contains((n.Type, n.TargetId, n.OccurrenceKey)))) row.Resolve(now);
+        var stale = existing.Where(n => !keys.Contains((n.Type, n.TargetId, n.OccurrenceKey))).ToArray();
+        foreach (var row in stale) row.Resolve(now);
         // Look up only candidate occurrences. Historical read/dismissed rows still prevent
         // recreation, but years of unrelated history are never loaded into the inbox.
         var knownKeys = existing.Select(n => (n.Type, n.TargetId, n.OccurrenceKey)).ToHashSet();
@@ -129,9 +130,12 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
                 knownKeys.UnionWith(known.Select(n => (n.Type, n.TargetId, n.OccurrenceKey)));
             }
         }
-        db.UserNotifications.AddRange(due.Where(n => !knownKeys.Contains((n.Type, n.TargetId, n.OccurrenceKey))));
+        var newlyDue = due.Where(n => !knownKeys.Contains((n.Type, n.TargetId, n.OccurrenceKey))).ToArray();
+        db.UserNotifications.AddRange(newlyDue);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        if (stale.Length > 0 || newlyDue.Length > 0)
+            await changes.ChangedAsync(userId, ct);
     }
 
     private async Task<List<UserNotification>> AuthorizedAsync(Guid userId, CancellationToken ct,
@@ -202,8 +206,10 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
     {
         var row = await AuthorizedEntryAsync(userId, id, ct);
         if (row is null) return false;
+        if (row.ReadAt is not null) return true;
         row.MarkRead(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
+        await changes.ChangedAsync(userId, ct);
         return true;
     }
 
@@ -212,6 +218,7 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
         var rows = (await AuthorizedAsync(userId, ct, householdId: householdId, unreadOnly: true)).ToArray();
         foreach (var row in rows) row.MarkRead(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
+        if (rows.Length > 0) await changes.ChangedAsync(userId, ct);
         return rows.Length;
     }
 
@@ -221,6 +228,7 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock) : 
         if (row is null) return false;
         row.Dismiss(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
+        await changes.ChangedAsync(userId, ct);
         return true;
     }
 

@@ -135,6 +135,9 @@ static async Task RunVerificationAsync(string connectionString)
     services.AddLogging();
     services.AddApplication();
     services.AddInfrastructure(configuration);
+    services.AddSingleton<RecordingNotificationChangePublisher>();
+    services.AddScoped<Averio.Application.Notifications.INotificationChangePublisher>(sp =>
+        sp.GetRequiredService<RecordingNotificationChangePublisher>());
     services.AddSingleton<CapturingInvitationSender>();
     services.AddSingleton<Averio.Application.Households.Invitations.IInvitationEmailSender>(sp => sp.GetRequiredService<CapturingInvitationSender>());
     services.AddSingleton<TransferReadInterceptor>();
