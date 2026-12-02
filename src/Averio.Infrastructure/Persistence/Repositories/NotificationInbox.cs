@@ -133,11 +133,14 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
                         next.ToString("yyyy-MM-dd"), now));
             }
         }
-        var existing = await db.UserNotifications.Where(n => n.RecipientUserId == userId && n.ResolvedAt == null).ToArrayAsync(ct);
+        var activeHouseholds = memberships.Select(m => m.HouseholdId).ToArray();
+        var existing = await db.UserNotifications.Where(n => n.RecipientUserId == userId && n.ResolvedAt == null
+            && (n.Type == Submission || n.Type == Overdue || n.Type == Confirmation || n.Type == Review
+                || !activeHouseholds.Contains(n.HouseholdId))).ToArrayAsync(ct);
         var keys = due.Select(n => (n.Type, n.TargetId, n.OccurrenceKey)).ToHashSet();
         var stale = existing.Where(n =>
-            IsReminder(n.Type) && !keys.Contains((n.Type, n.TargetId, n.OccurrenceKey))
-            || !memberships.Any(m => m.HouseholdId == n.HouseholdId)).ToArray();
+            !activeHouseholds.Contains(n.HouseholdId)
+            || IsReminder(n.Type) && !keys.Contains((n.Type, n.TargetId, n.OccurrenceKey))).ToArray();
         foreach (var row in stale) row.Resolve(now);
         // Look up only candidate occurrences. Historical read/dismissed rows still prevent
         // recreation, but years of unrelated history are never loaded into the inbox.
