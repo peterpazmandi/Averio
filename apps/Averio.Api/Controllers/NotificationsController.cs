@@ -26,14 +26,13 @@ public sealed class NotificationsController(INotificationInbox inbox, INotificat
         return NoContent();
     }
 
-    /// <summary>Returns the public VAPID key used by this environment, or no content when push is not configured.</summary>
+    /// <summary>Returns the public VAPID key used by this environment, or an empty key when push is not configured.</summary>
     [HttpGet("web-push/public-key")]
     [ProducesResponseType<WebPushPublicKey>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public IActionResult GetWebPushPublicKey()
     {
         var key = configuration["Notifications:WebPush:PublicKey"];
-        return string.IsNullOrWhiteSpace(key) ? NoContent() : Ok(new WebPushPublicKey(key));
+        return Ok(new WebPushPublicKey(key ?? string.Empty));
     }
 
     /// <summary>Registers or renews this browser's subscription for the signed-in user.</summary>
