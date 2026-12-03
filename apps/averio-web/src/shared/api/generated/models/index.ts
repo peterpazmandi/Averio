@@ -189,4 +189,3 @@ export * from './UpdateTransferRequest';
 export * from './VerifyEmailRequest';
 export * from './WebPushPublicKey';
 export * from './WebPushSubscriptionRequest';
-
