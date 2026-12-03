@@ -54,3 +54,8 @@ Run against an isolated integration database with two household members (A and B
 8. **Revocation and invalid endpoints:** unsubscribe from a device and confirm the server subscription is removed. Revoke permission or use an expired endpoint; verify 404/410 removes only that endpoint and does not retry indefinitely.
 9. **Restart and duplicate safety:** stop the Worker after it claims a row, restart after the lease expires, and verify recovery. For a multi-device partial failure, verify duplicate suppression by notification tag where supported and that the failed endpoint receives its retry.
 10. **iPhone/iPad:** on iOS/iPadOS 16.4+, verify a normal browser tab gets the Home Screen install guidance; add Averio to the Home Screen, open its icon, tap enable, allow the permission prompt, then test lock-screen delivery and tap-through.
+
+## Platform references
+
+- [Apple: Sending web push notifications in web apps and browsers](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers)
+- [WebKit: Web Push for Web Apps on iOS and iPadOS](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
