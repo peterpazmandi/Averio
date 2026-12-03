@@ -23,7 +23,8 @@ internal sealed class NotificationEmailDelivery(
     public async Task<NotificationPreferences> GetAsync(Guid userId, CancellationToken ct)
     {
         var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == userId, ct);
-        return new(user.NotificationEmailEnabled, user.NotificationEmailReimbursements, user.NotificationEmailRecurring);
+        return new(user.NotificationEmailEnabled, user.NotificationEmailReimbursements,
+            user.NotificationEmailRecurring, user.NotificationPushReminders, user.NotificationPushHouseholdActivity);
     }
 
     public async Task UpdateAsync(Guid userId, NotificationPreferences preferences, CancellationToken ct)
@@ -32,6 +33,8 @@ internal sealed class NotificationEmailDelivery(
         user.NotificationEmailEnabled = preferences.EmailEnabled;
         user.NotificationEmailReimbursements = preferences.EmailReimbursements;
         user.NotificationEmailRecurring = preferences.EmailRecurring;
+        user.NotificationPushReminders = preferences.PushReminders;
+        user.NotificationPushHouseholdActivity = preferences.PushHouseholdActivity;
         await db.SaveChangesAsync(ct);
     }
 
@@ -116,8 +119,9 @@ internal sealed class NotificationEmailDelivery(
 
     private static (string Subject, string Body, string Action) Copy(string culture, int count) => culture switch
     {
-        "de-DE" => ("Averio: Erinnerungen", $"Du hast {count} offene Erinnerung(en) in Averio. Öffne deine Benachrichtigungen, um sie zu prüfen.", "Benachrichtigungen öffnen"),
-        "hu-HU" => ("Averio: emlékeztetők", $"{count} teendő vár rád az Averióban. Nyisd meg az értesítéseket az áttekintéshez.", "Értesítések megnyitása"),
+        "de-DE" => ("Averio: Erinnerungen", $"Du hast {count} offene Erinnerung(en) in Averio. �ffne deine Benachrichtigungen, um sie zu pr�fen.", "Benachrichtigungen �ffnen"),
+        "hu-HU" => ("Averio: eml�keztet�k", $"{count} teend� v�r r�d az Averi�ban. Nyisd meg az �rtes�t�seket az �ttekint�shez.", "�rtes�t�sek megnyit�sa"),
         _ => ("Averio: reminders", $"You have {count} reminder(s) awaiting review in Averio. Open your notifications to see them.", "Open notifications"),
     };
 }
+
