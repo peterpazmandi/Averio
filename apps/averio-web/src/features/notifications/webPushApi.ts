@@ -1,13 +1,24 @@
-import { apiFetch } from '../../shared/api/apiFetch';
+import { NotificationsApi } from '../../shared/api/generated';
+import { generatedApiConfiguration } from '../../shared/api/generatedApiConfiguration';
+
+const api = new NotificationsApi(generatedApiConfiguration);
 
 export const webPushApi = {
-    publicKey: () => apiFetch<{ publicKey: string }>('/api/v1/notifications/web-push/public-key'),
-    saveSubscription: (subscription: PushSubscriptionJSON) => apiFetch<void>('/api/v1/notifications/web-push/subscriptions', {
-        method: 'PUT',
-        body: JSON.stringify({ endpoint: subscription.endpoint, p256dh: subscription.keys?.p256dh, auth: subscription.keys?.auth }),
-    }),
-    removeSubscription: (endpoint: string) => apiFetch<void>('/api/v1/notifications/web-push/subscriptions', {
-        method: 'DELETE', body: JSON.stringify({ endpoint }),
+    publicKey: () => api.apiV1NotificationsWebPushPublicKeyGet(),
+    saveSubscription: (subscription: PushSubscriptionJSON) => {
+        if (!subscription.endpoint || !subscription.keys?.p256dh || !subscription.keys.auth) {
+            throw new Error('The browser returned an incomplete Web Push subscription.');
+        }
+        return api.apiV1NotificationsWebPushSubscriptionsPut({
+            webPushSubscriptionRequest: {
+                endpoint: subscription.endpoint,
+                p256dh: subscription.keys.p256dh,
+                auth: subscription.keys.auth,
+            },
+        });
+    },
+    removeSubscription: (endpoint: string) => api.apiV1NotificationsWebPushSubscriptionsDelete({
+        removeWebPushSubscriptionRequest: { endpoint },
     }),
 };
 
