@@ -67,7 +67,7 @@ export function NotificationsPage({ userId, householdId, focusedNotificationId, 
             <AverioButton onClick={onClearFocus}>{t('inbox.showAll')}</AverioButton>
         </AverioCard>}
         {!focusedNotificationId && list.isSuccess && list.data.length === 0 && <AverioCard className="py-10 text-center">
-            <span aria-hidden="true" className="text-4xl text-emerald-500">?</span>
+            <span aria-hidden="true" className="text-4xl text-emerald-500">✓</span>
             <h3 className="mt-3 text-xl font-bold">{t('inbox.empty')}</h3>
             <p className="mt-2">{t('inbox.emptyHelp')}</p>
         </AverioCard>}
@@ -100,4 +100,3 @@ export function NotificationsPage({ userId, householdId, focusedNotificationId, 
         </AverioCard>)}
     </section>;
 }
-
