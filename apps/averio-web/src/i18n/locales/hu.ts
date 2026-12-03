@@ -1,200 +1,200 @@
 export const hu = {
     inbox: {
         preferences: {
-            trigger: 'Eml�keztet�k',
-            title: 'E-mailes eml�keztet�k',
-            help: 'Az e-mailes �rtes�t�s opcion�lis, alapb�l ki van kapcsolva. Ha van olvasatlan teend�d, budapesti id� szerint reggel 9-kor egy �ltal�nos �sszefoglal�t kapsz p�nz�gyi adatok n�lk�l. Az alkalmaz�son bel�li �rtes�t�sek tov�bbra is m�k�dnek.',
-            emailEnabled: 'K�rek e-mailes eml�keztet�ket',
-            reimbursements: 'K�lts�gt�r�t�si ig�nyek',
-            recurring: 'Ism�tl�d� tranzakci�k',
-              pushCategoriesTitle: 'Web Push kateg�ri�k',
-              pushCategoriesHelp: 'V�laszd ki, milyen �rtes�t�seket jelen�thet meg ez az eszk�z. Az e-mailes be�ll�t�sok k�l�n maradnak.',
-              pushReminders: 'Ism�tl�d� tranzakci�k �s k�lts�gt�r�t�sek eml�keztet�i',
-              pushHouseholdActivity: 'H�ztart�si tranzakci�k �s �tvezet�sek',
-              pushTitle: 'Ezen az eszk�z�n',
-              pushEnable: 'Bekapcsol�s ezen az eszk�z�n',
-              pushDisable: 'Kikapcsol�s ezen az eszk�z�n',
-              permissionDenied: 'A b�ng�sz� be�ll�t�saiban le van tiltva az Averio �rtes�t�se. Enged�lyezd ott, majd pr�b�ld �jra.',
-              iosInstall: 'iPhone-on vagy iPaden nyisd meg az Averi�t Safariban, koppints a Megoszt�s, majd a Hozz�ad�s a F�k�perny�h�z lehet�s�gre. Ezut�n az �j ikonr�l nyisd meg, �s itt enged�lyezd az �rtes�t�seket.',
+            trigger: 'Emlékeztetők',
+            title: 'E-mailes emlékeztetők',
+            help: 'Az e-mailes értesítés opcionális, alapból ki van kapcsolva. Ha van olvasatlan teendőd, budapesti idő szerint reggel 9-kor egy általános összefoglalót kapsz pénzügyi adatok nélkül. Az alkalmazáson belüli értesítések továbbra is működnek.',
+            emailEnabled: 'Kérek e-mailes emlékeztetőket',
+            reimbursements: 'Költségtérítési igények',
+            recurring: 'Ismétlődő tranzakciók',
+              pushCategoriesTitle: 'Web Push kategóriák',
+              pushCategoriesHelp: 'Válaszd ki, milyen értesítéseket jeleníthet meg ez az eszköz. Az e-mailes beállítások külön maradnak.',
+              pushReminders: 'Ismétlődő tranzakciók és költségtérítések emlékeztetői',
+              pushHouseholdActivity: 'Háztartási tranzakciók és átvezetések',
+              pushTitle: 'Ezen az eszközön',
+              pushEnable: 'Bekapcsolás ezen az eszközön',
+              pushDisable: 'Kikapcsolás ezen az eszközön',
+              permissionDenied: 'A böngésző beállításaiban le van tiltva az Averio értesítése. Engedélyezd ott, majd próbáld újra.',
+              iosInstall: 'iPhone-on vagy iPaden nyisd meg az Averiót Safariban, koppints a Megosztás, majd a Hozzáadás a Főképernyőhöz lehetőségre. Ezután az új ikonról nyisd meg, és itt engedélyezd az értesítéseket.',
               pushState: {
-                  checking: 'Az eszk�z ellen�rz�se', unsupported: 'Ez a b�ng�sz� vagy kapcsolat nem t�mogatja a Web Push �rtes�t�seket.',
-                  'not-configured': 'Ebben a k�rnyezetben m�g nincs be�ll�tva a Web Push �rtes�t�s.',
-                  'install-required': 'A Web Push haszn�lat�hoz add az Averi�t a F�k�perny�h�z, majd onnan nyisd meg.',
-                  denied: 'Az �rtes�t�sek enged�lyez�se le van tiltva a b�ng�sz� be�ll�t�saiban.', off: 'A Web Push ki van kapcsolva ezen az eszk�z�n.',
-                  on: 'A Web Push be van kapcsolva ezen az eszk�z�n.', busy: 'Az eszk�z friss�t�se', error: 'Nem siker�lt m�dos�tani a Web Push be�ll�t�s�t ezen az eszk�z�n.',
+                  checking: 'Az eszköz ellenőrzése…', unsupported: 'Ez a böngésző vagy kapcsolat nem támogatja a Web Push értesítéseket.',
+                  'not-configured': 'Ebben a környezetben még nincs beállítva a Web Push értesítés.',
+                  'install-required': 'A Web Push használatához add az Averiót a Főképernyőhöz, majd onnan nyisd meg.',
+                  denied: 'Az értesítések engedélyezése le van tiltva a böngésző beállításaiban.', off: 'A Web Push ki van kapcsolva ezen az eszközön.',
+                  on: 'A Web Push be van kapcsolva ezen az eszközön.', busy: 'Az eszköz frissítése…', error: 'Nem sikerült módosítani a Web Push beállítását ezen az eszközön.',
               },
-            saved: 'Be�ll�t�sok mentve.',
-            saveError: 'Nem siker�lt menteni a be�ll�t�sokat.',
+            saved: 'Beállítások mentve.',
+            saveError: 'Nem sikerült menteni a beállításokat.',
         },
-        title: '�rtes�t�sek', bell: '�rtes�t�sek, {{count}} olvasatlan', error: 'Nem siker�lt bet�lteni az �rtes�t�seket.',
-        empty: 'Minden rendben', emptyHelp: 'Itt l�tod majd a figyelmedet ig�nyl� teend�ket.',
-        readAll: '�sszes megjel�l�se olvasottk�nt', markRead: 'Megjel�l�s olvasottk�nt', dismiss: 'Elt�ntet�s', review: 'Megn�zem',
-        unread: 'Olvasatlan', generic: 'Egy teend� v�r r�d',
-        focused: 'Az �rtes�t�sedhez tartoz� t�tel', showAll: '�sszes megjelen�t�se',
-        unavailable: 'Ez a t�tel m�r nem �rhet� el sz�modra.',
+        title: 'Értesítések', bell: 'Értesítések, {{count}} olvasatlan', error: 'Nem sikerült betölteni az értesítéseket.',
+        empty: 'Minden rendben', emptyHelp: 'Itt látod majd a figyelmedet igénylő teendőket.',
+        readAll: 'Összes megjelölése olvasottként', markRead: 'Megjelölés olvasottként', dismiss: 'Eltüntetés', review: 'Megnézem',
+        unread: 'Olvasatlan', generic: 'Egy teendő vár rád',
+        focused: 'Az értesítésedhez tartozó tétel', showAll: 'Összes megjelenítése',
+        unavailable: 'Ez a tétel már nem érhető el számodra.',
         types: {
-            ReimbursementSubmissionDue: 'Add be a k�lts�gt�r�t�si ig�nyedet',
-            ReimbursementPaymentOverdue: 'N�zz r� a k�s� k�lts�gt�r�t�sre',
-            RecurringConfirmationDue: 'N�zd �t az ism�tl�d� tranzakci�t',
-            RecurringNeedsReview: 'Jav�tsd az ism�tl�d� szab�lyt',
-            HouseholdTransactionCreated: 'Valaki h�ztart�si tranzakci�t r�gz�tett',
-            HouseholdTransactionUpdated: 'Valaki m�dos�tott egy h�ztart�si tranzakci�t',
-            HouseholdTransferCreated: 'Valaki l�trehozott egy sz�modra l�that� �tvezet�st',
-            HouseholdTransferUpdated: 'Valaki m�dos�tott egy sz�modra l�that� �tvezet�st',
+            ReimbursementSubmissionDue: 'Add be a költségtérítési igényedet',
+            ReimbursementPaymentOverdue: 'Nézz rá a késő költségtérítésre',
+            RecurringConfirmationDue: 'Nézd át az ismétlődő tranzakciót',
+            RecurringNeedsReview: 'Javítsd az ismétlődő szabályt',
+            HouseholdTransactionCreated: 'Valaki háztartási tranzakciót rögzített',
+            HouseholdTransactionUpdated: 'Valaki módosított egy háztartási tranzakciót',
+            HouseholdTransferCreated: 'Valaki létrehozott egy számodra látható átvezetést',
+            HouseholdTransferUpdated: 'Valaki módosított egy számodra látható átvezetést',
         },
     },
     common: {
-        infoAbout: "Tudnival�k: {{subject}}",
+        infoAbout: "Tudnivalók: {{subject}}",
         appName: 'Averio',
-        requestFailed: 'A k�r�s sikertelen',
-        reference: 'Hivatkoz�s: {{reference}}',
-        unexpectedError: 'Valami hiba t�rt�nt',
+        requestFailed: 'A kérés sikertelen',
+        reference: 'Hivatkozás: {{reference}}',
+        unexpectedError: 'Valami hiba történt',
         actions: {
-            continue: 'Folytat�s',
+            continue: 'Folytatás',
             back: 'Vissza',
-            next: 'Tov�bb',
-            save: 'Ment�s',
-            saving: 'Ment�s...',
-            cancel: 'M�gse',
-            close: 'Bez�r�s',
-            done: 'K�sz',
-            edit: 'Szerkeszt�s',
-            delete: 'T�rl�s',
-            remove: 'Elt�vol�t�s',
-            retry: 'Pr�b�ld �jra',
-            confirm: 'Meger�s�t�s',
-            skip: 'Kihagy�s egyel�re',
-            signOut: 'Kijelentkez�s',
-            signingOut: 'Kijelentkez�s...',
+            next: 'Tovább',
+            save: 'Mentés',
+            saving: 'Mentés...',
+            cancel: 'Mégse',
+            close: 'Bezárás',
+            done: 'Kész',
+            edit: 'Szerkesztés',
+            delete: 'Törlés',
+            remove: 'Eltávolítás',
+            retry: 'Próbáld újra',
+            confirm: 'Megerősítés',
+            skip: 'Kihagyás egyelőre',
+            signOut: 'Kijelentkezés',
+            signingOut: 'Kijelentkezés...',
         },
 
         status: {
-            loading: 'Bet�lt�s...',
-            saving: 'Ment�s...',
+            loading: 'Betöltés...',
+            saving: 'Mentés...',
             success: 'Sikeres',
-            error: 'Valami hiba t�rt�nt',
+            error: 'Valami hiba történt',
         },
 
         yes: 'Igen',
         no: 'Nem',
-        optional: 'Opcion�lis',
-        required: 'K�telez�',
+        optional: 'Opcionális',
+        required: 'Kötelező',
 
         language: {
             label: 'Nyelv',
             english: 'Angol',
-            german: 'N�met',
+            german: 'Német',
             hungarian: 'Magyar',
         },
 
         theme: {
-            label: 'Megjelen�s',
-            light: 'Vil�gos',
-            dark: 'S�t�t',
+            label: 'Megjelenés',
+            light: 'Világos',
+            dark: 'Sötét',
             system: 'Rendszer',
-            switchToLight: 'V�lt�s vil�gos m�dra',
-            switchToDark: 'V�lt�s s�t�t m�dra',
+            switchToLight: 'Váltás világos módra',
+            switchToDark: 'Váltás sötét módra',
         },
     },
     app: {
         navigation: {
-            label: 'F� navig�ci�',
-            dashboard: '�ttekint�s',
-            accounts: 'Sz�ml�k',
+            label: 'Fő navigáció',
+            dashboard: 'Áttekintés',
+            accounts: 'Számlák',
         },
 
         dashboard: {
-            title: '�ttekint�s',
-            description: 'A h�ztart�sod p�nz�gyei egy helyen.',
-            viewAccounts: 'Sz�ml�k megtekint�se',
+            title: 'Áttekintés',
+            description: 'A háztartásod pénzügyei egy helyen.',
+            viewAccounts: 'Számlák megtekintése',
         },
 
         accounts: {
-            title: 'Sz�ml�k',
-            description: 'K�z�s �s szem�lyes sz�ml�id.',
-            empty: 'Nincsenek akt�v sz�ml�id.',
-            recordedBalance: 'R�gz�tett egyenleg',
+            title: 'Számlák',
+            description: 'Közös és személyes számláid.',
+            empty: 'Nincsenek aktív számláid.',
+            recordedBalance: 'Rögzített egyenleg',
         },
     },
     preferences: {
-        title: 'Nyelv �s megjelen�s',
+        title: 'Nyelv és megjelenés',
         language: {
             label: 'Nyelv',
         },
 
         theme: {
-            light: 'Vil�gos',
-            dark: 'S�t�t',
+            light: 'Világos',
+            dark: 'Sötét',
         },
     },
 
     authShell: {
-        backToHome: 'Vissza az Averi�hoz',
+        backToHome: 'Vissza az Averióhoz',
         eyebrow:
-            '�tl�that�bb h�ztart�si p�nz�gyek',
+            'Átláthatóbb háztartási pénzügyek',
 
         title:
-            'Egy hely a p�nz�gyekhez, amelyeket egy�tt kezeltek.',
+            'Egy hely a pénzügyekhez, amelyeket együtt kezeltek.',
 
         description:
-            'Az Averio seg�t �tl�that�an kezelni a sz�ml�kat, tranzakci�kat, c�lokat �s a h�ztart�s p�nz�gyeit �gy, hogy k�zben a szem�lyes p�nz�gyeid is elk�l�n�thet�k maradnak.',
+            'Az Averio segít átláthatóan kezelni a számlákat, tranzakciókat, célokat és a háztartás pénzügyeit úgy, hogy közben a személyes pénzügyeid is elkülöníthetők maradnak.',
 
         footer:
-            'A te p�nz�gyeid. A te h�ztart�sod. A te d�nt�sed.',
+            'A te pénzügyeid. A te háztartásod. A te döntésed.',
     },
 
     password: {
         mismatch:
-            'A k�t jelsz� nem egyezik.',
+            'A két jelszó nem egyezik.',
 
-        strengthLabel: 'Jelsz� er�ss�ge',
+        strengthLabel: 'Jelszó erőssége',
 
         strength: {
             empty:
-                'Nincs jelsz�',
+                'Nincs jelszó',
 
             weak:
                 'Gyenge',
 
             fair:
-                'Elfogadhat�',
+                'Elfogadható',
 
             strong:
-                'Er�s',
+                'Erős',
 
             veryStrong:
-                'Nagyon er�s',
+                'Nagyon erős',
         },
-        requirements: 'Haszn�lj legal�bb {{min}} karaktert, bet�k, sz�mok �s szimb�lumok kever�k�vel.',
-        show: 'Jelsz� megjelen�t�se',
-        hide: 'Jelsz� elrejt�se',
+        requirements: 'Használj legalább {{min}} karaktert, betűk, számok és szimbólumok keverékével.',
+        show: 'Jelszó megjelenítése',
+        hide: 'Jelszó elrejtése',
 
         validation: {
-            minimumLength: 'A jelsz�nak legal�bb {{min}} karakter hossz�nak kell lennie.',
-            confirmRequired: 'Er�s�tsd meg a jelszavad.',
-            rejected: 'V�lassz er�sebb jelsz�t.',
+            minimumLength: 'A jelszónak legalább {{min}} karakter hosszúnak kell lennie.',
+            confirmRequired: 'Erősítsd meg a jelszavad.',
+            rejected: 'Válassz erősebb jelszót.',
         },
     },
 
     auth: {
         email:
-            'E-mail-c�m',
+            'E-mail-cím',
 
         password:
-            'Jelsz�',
+            'Jelszó',
 
         confirmPassword:
-            'Jelsz� meger�s�t�se',
+            'Jelszó megerősítése',
 
         login: {
             eyebrow:
-                '�dv �jra',
+                'Üdv újra',
 
             title:
-                '�dv �jra',
+                'Üdv újra',
 
             description:
-                'Jelentkezz be, hogy tov�bb kezeld a h�ztart�sod p�nz�gyeit.',
+                'Jelentkezz be, hogy tovább kezeld a háztartásod pénzügyeit.',
 
             rememberMe:
                 'Maradjak bejelentkezve',
@@ -203,387 +203,387 @@ export const hu = {
                 'Elfelejtetted a jelszavad?',
 
             submit:
-                'Bejelentkez�s',
+                'Bejelentkezés',
 
             submitting:
-                'Bejelentkez�s...',
+                'Bejelentkezés...',
 
             noAccount:
-                'M�g nincs fi�kod?',
+                'Még nincs fiókod?',
 
             createAccount:
-                'Fi�k l�trehoz�sa',
+                'Fiók létrehozása',
 
             invalidCredentials:
-                'Az e-mail-c�m vagy a jelsz� nem megfelel�.',
+                'Az e-mail-cím vagy a jelszó nem megfelelő.',
 
             emailNotVerified:
-                'Az e-mail-c�med m�g nincs meger�s�tve.',
+                'Az e-mail-címed még nincs megerősítve.',
 
             success:
-                '�dv �jra.',
+                'Üdv újra.',
         },
 
         register: {
             eyebrow:
-                'Kezdj�k el',
+                'Kezdjük el',
 
             title:
-                'Hozd l�tre az Averio-fi�kodat',
+                'Hozd létre az Averio-fiókodat',
 
             description:
-                'Hozd l�tre a fi�kodat, �s kezdd el �tl�that�bban kezelni a h�ztart�sod p�nz�gyeit.',
+                'Hozd létre a fiókodat, és kezdd el átláthatóbban kezelni a háztartásod pénzügyeit.',
 
             passwordHint:
-                'V�lassz biztons�gos jelsz�t, amelyet m�shol nem haszn�lsz.',
+                'Válassz biztonságos jelszót, amelyet máshol nem használsz.',
 
             submit:
-                'Fi�k l�trehoz�sa',
+                'Fiók létrehozása',
 
             submitting:
-                'Fi�k l�trehoz�sa...',
+                'Fiók létrehozása...',
 
             hasAccount:
-                'M�r van fi�kod?',
+                'Már van fiókod?',
 
             signIn:
-                'Bejelentkez�s',
+                'Bejelentkezés',
 
             successTitle:
-                'A fi�kod elk�sz�lt',
+                'A fiókod elkészült',
 
             sentTitle:
-                'Ellen�rizd a postal�d�dat',
+                'Ellenőrizd a postaládádat',
 
             sentDescription:
-                'Ha l�tezik fi�k ezzel az e-mail-c�mmel, k�ldt�nk egy linket a jelsz� vissza�ll�t�s�hoz.',
+                'Ha létezik fiók ezzel az e-mail-címmel, küldtünk egy linket a jelszó visszaállításához.',
 
             termsPrefix:
-                'A fi�k l�trehoz�s�val elfogadod az Averio',
+                'A fiók létrehozásával elfogadod az Averio',
 
             terms:
-                'Felhaszn�l�si felt�teleit',
+                'Felhasználási feltételeit',
 
             privacy:
-                'Adatv�delmi szab�lyzat�t',
+                'Adatvédelmi szabályzatát',
 
             termsJoin:
-                '�s',
+                'és',
         },
 
         forgot: {
             eyebrow:
-                'Jelsz�-vissza�ll�t�s',
+                'Jelszó-visszaállítás',
 
             title:
                 'Elfelejtetted a jelszavad?',
 
             description:
-                'Add meg az e-mail-c�medet, �s k�ld�nk egy linket, amellyel �j jelsz�t �ll�thatsz be.',
+                'Add meg az e-mail-címedet, és küldünk egy linket, amellyel új jelszót állíthatsz be.',
 
             submit:
-                'Vissza�ll�t� link k�ld�se',
+                'Visszaállító link küldése',
 
             submitting:
-                'K�ld�s...',
+                'Küldés...',
 
             backToLogin:
-                'Vissza a bejelentkez�shez',
+                'Vissza a bejelentkezéshez',
 
             successTitle:
-                'Ellen�rizd a postal�d�dat',
+                'Ellenőrizd a postaládádat',
 
             successDescription:
-                'Ha l�tezik fi�k ezzel az e-mail-c�mmel, elk�ldt�k a jelsz� vissza�ll�t�s�hoz sz�ks�ges l�p�seket.',
+                'Ha létezik fiók ezzel az e-mail-címmel, elküldtük a jelszó visszaállításához szükséges lépéseket.',
         },
 
         reset: {
             eyebrow:
-                'Jelsz�-vissza�ll�t�s',
+                'Jelszó-visszaállítás',
 
             title:
-                '�j jelsz� l�trehoz�sa',
+                'Új jelszó létrehozása',
 
             description:
-                'Adj meg egy �j jelsz�t az Averio-fi�kodhoz.',
+                'Adj meg egy új jelszót az Averio-fiókodhoz.',
 
             newPassword:
-                '�j jelsz�',
+                'Új jelszó',
 
             confirmNewPassword:
-                '�j jelsz� meger�s�t�se',
+                'Új jelszó megerősítése',
 
             submit:
-                'Jelsz� vissza�ll�t�sa',
+                'Jelszó visszaállítása',
 
             submitting:
-                'Jelsz� vissza�ll�t�sa...',
+                'Jelszó visszaállítása...',
 
             successTitle:
-                'Jelsz� m�dos�tva',
+                'Jelszó módosítva',
 
             successDescription:
-                'A jelszavadat sikeresen vissza�ll�tottuk. Most m�r bejelentkezhetsz az �j jelszavaddal.',
+                'A jelszavadat sikeresen visszaállítottuk. Most már bejelentkezhetsz az új jelszavaddal.',
 
             backToLogin:
-                'Vissza a bejelentkez�shez',
+                'Vissza a bejelentkezéshez',
 
             continueToLogin:
-                'Tov�bb a bejelentkez�shez',
+                'Tovább a bejelentkezéshez',
 
             invalidLinkTitle:
-                '�rv�nytelen link',
+                'Érvénytelen link',
 
             invalidLinkDescription:
-                'Ez a jelsz�-vissza�ll�t� link �rv�nytelen vagy lej�rt. A folytat�shoz k�rj egy �j linket.',
+                'Ez a jelszó-visszaállító link érvénytelen vagy lejárt. A folytatáshoz kérj egy új linket.',
 
             requestNewLink:
-                '�j link k�r�se',
+                'Új link kérése',
 
-            invalidTitle: '�rv�nytelen link',
+            invalidTitle: 'Érvénytelen link',
             invalidDescription:
-                'Ez a jelsz�-vissza�ll�t� link �rv�nytelen vagy lej�rt. A folytat�shoz k�rj egy �j linket.',
-            requestAnother: '�j link k�r�se',
+                'Ez a jelszó-visszaállító link érvénytelen vagy lejárt. A folytatáshoz kérj egy új linket.',
+            requestAnother: 'Új link kérése',
         },
 
         verify: {
             checkEmailTitle:
-                'Ellen�rizd a postal�d�dat',
+                'Ellenőrizd a postaládádat',
 
             checkEmailDescription:
-                'Meger�s�t� e-mailt k�ldt�nk erre a c�mre: {{email}}. Nyisd meg az e-mailt, �s k�vesd a linket a fi�kod meger�s�t�s�hez.',
+                'Megerősítő e-mailt küldtünk erre a címre: {{email}}. Nyisd meg az e-mailt, és kövesd a linket a fiókod megerősítéséhez.',
 
             verifying:
-                'E-mail-c�m ellen�rz�se...',
+                'E-mail-cím ellenőrzése...',
 
             successTitle:
-                'E-mail-c�m meger�s�tve',
+                'E-mail-cím megerősítve',
 
             successDescription:
-                'Az e-mail-c�medet sikeresen meger�s�tett�k. Most m�r folytathatod az Averio haszn�lat�t.',
+                'Az e-mail-címedet sikeresen megerősítettük. Most már folytathatod az Averio használatát.',
 
             failureTitle:
-                'A meger�s�t�s sikertelen',
+                'A megerősítés sikertelen',
 
             failureDescription:
-                'Ez a meger�s�t� link �rv�nytelen vagy lej�rt.',
+                'Ez a megerősítő link érvénytelen vagy lejárt.',
 
             continue:
-                'Tov�bb az Averi�hoz',
+                'Tovább az Averióhoz',
 
             backToLogin:
-                'Vissza a bejelentkez�shez',
-            failedTitle: 'A meger�s�t�s sikertelen',
+                'Vissza a bejelentkezéshez',
+            failedTitle: 'A megerősítés sikertelen',
             failedDescription:
-                'Ez a meger�s�t� link �rv�nytelen vagy lej�rt.',
+                'Ez a megerősítő link érvénytelen vagy lejárt.',
             checkEmailDescriptionWithoutEmail:
-                'Elk�ldt�k az ellen�rz� e-mailt. Nyisd meg az e-mailt, �s k�vesd a linket a fi�kod meger�s�t�s�hez.',
+                'Elküldtük az ellenőrző e-mailt. Nyisd meg az e-mailt, és kövesd a linket a fiókod megerősítéséhez.',
         },
 
         resend: {
             eyebrow:
-                'E-mail-c�m meger�s�t�se',
+                'E-mail-cím megerősítése',
 
             title:
-                'Meger�s�t� e-mail �jrak�ld�se',
+                'Megerősítő e-mail újraküldése',
 
             description:
-                'Add meg azt az e-mail-c�met, amellyel l�trehoztad az Averio-fi�kodat, �s k�ld�nk egy �j meger�s�t� linket.',
+                'Add meg azt az e-mail-címet, amellyel létrehoztad az Averio-fiókodat, és küldünk egy új megerősítő linket.',
 
             submit:
-                'Meger�s�t� e-mail �jrak�ld�se',
+                'Megerősítő e-mail újraküldése',
 
             submitting:
-                'K�ld�s...',
+                'Küldés...',
 
             successTitle:
-                'Meger�s�t� e-mail elk�ldve',
+                'Megerősítő e-mail elküldve',
 
             successDescription:
-                'Ha l�tezik fi�k ezzel az e-mail-c�mmel, �s m�g meger�s�t�sre v�r, elk�ldt�nk egy �j meger�s�t� linket. Ellen�rizd a postal�d�dat.',
+                'Ha létezik fiók ezzel az e-mail-címmel, és még megerősítésre vár, elküldtünk egy új megerősítő linket. Ellenőrizd a postaládádat.',
 
             backToLogin:
-                'Vissza a bejelentkez�shez',
+                'Vissza a bejelentkezéshez',
 
             link:
-                'Meger�s�t� e-mail �jrak�ld�se',
+                'Megerősítő e-mail újraküldése',
         },
 
         logout: {
             success:
-                'Sikeresen kijelentkezt�l.',
+                'Sikeresen kijelentkeztél.',
         },
 
         session: {
             expiredTitle:
-                'A munkamenet lej�rt',
+                'A munkamenet lejárt',
 
             expiredDescription:
-                'A munkameneted lej�rt. A folytat�shoz jelentkezz be �jra.',
+                'A munkameneted lejárt. A folytatáshoz jelentkezz be újra.',
 
             unauthorizedTitle:
-                'Bejelentkez�s sz�ks�ges',
+                'Bejelentkezés szükséges',
 
             unauthorizedDescription:
-                'A folytat�shoz jelentkezz be.',
+                'A folytatáshoz jelentkezz be.',
         },
     },
 
     onboarding: {
-        eyebrow: '�dv az Averi�ban',
-        title: '�ll�tsd be a h�ztart�sodat',
+        eyebrow: 'Üdv az Averióban',
+        title: 'Állítsd be a háztartásodat',
         description:
-            'N�h�ny adat seg�ts�g�vel l�trehozzuk a p�nz�gyi otthonodat, �s szem�lyre szabjuk sz�modra az Averi�t.',
+            'Néhány adat segítségével létrehozzuk a pénzügyi otthonodat, és személyre szabjuk számodra az Averiót.',
         householdOfOne:
-            'A h�ztart�sod veled kezd�dik. K�s�bb megh�vhatsz valakit, amikor k�z�sen szeretn�tek kezelni a p�nz�gyeiteket.',
+            'A háztartásod veled kezdődik. Később meghívhatsz valakit, amikor közösen szeretnétek kezelni a pénzügyeiteket.',
         displayName: 'A neved',
-        householdName: 'H�ztart�s neve',
-        country: 'Orsz�g',
-        currency: 'Alap�rtelmezett p�nznem',
-        continue: 'Folytat�s',
+        householdName: 'Háztartás neve',
+        country: 'Ország',
+        currency: 'Alapértelmezett pénznem',
+        continue: 'Folytatás',
         firstAccountNext:
-            'A profilodat �s a h�ztart�sod p�nz�gyi be�ll�t�sait mentett�k. K�vetkez� l�p�s: add hozz� az els� sz�ml�dat.',
+            'A profilodat és a háztartásod pénzügyi beállításait mentettük. Következő lépés: add hozzá az első számládat.',
         common: {
             title:
-                'Tedd szem�lyess� az Averi�t',
+                'Tedd személyessé az Averiót',
             subtitle:
-                'N�h�ny gyors l�p�ssel az Averi�t ahhoz igaz�thatjuk, ahogyan a p�nz�gyeidet kezeled.',
+                'Néhány gyors lépéssel az Averiót ahhoz igazíthatjuk, ahogyan a pénzügyeidet kezeled.',
             step:
-                '{{current}}. l�p�s / {{total}}',
+                '{{current}}. lépés / {{total}}',
 
             continue:
-                'Folytat�s',
+                'Folytatás',
 
             saving:
-                'Ment�s...',
+                'Mentés...',
 
             saved:
                 'Mentve',
 
             skip:
-                'Kihagy�s egyel�re',
+                'Kihagyás egyelőre',
 
             finish:
-                'Be�ll�t�s befejez�se',
+                'Beállítás befejezése',
         },
 
         welcome: {
             eyebrow:
-                '�dv az Averi�ban',
+                'Üdv az Averióban',
 
             title:
-                '�ll�tsuk be a p�nz�gyi otthonodat',
+                'Állítsuk be a pénzügyi otthonodat',
 
             description:
-                'Az Averio a p�nz�gyeidet egy h�ztart�s k�r� szervezi. Ez a h�ztart�s kezdetben �llhat csak bel�led, k�s�bb pedig b�v�theted, ha valakivel k�z�sen szeretn�d kezelni a p�nz�gyeiteket.',
+                'Az Averio a pénzügyeidet egy háztartás köré szervezi. Ez a háztartás kezdetben állhat csak belőled, később pedig bővítheted, ha valakivel közösen szeretnéd kezelni a pénzügyeiteket.',
 
             start:
-                'Be�ll�t�s megkezd�se',
+                'Beállítás megkezdése',
         },
 
         profile: {
             title:
-                'Mes�lj egy kicsit magadr�l',
+                'Mesélj egy kicsit magadról',
 
             description:
-                'Ezekkel az adatokkal szem�lyre szabhatjuk az Averi�t. K�s�bb b�rmikor m�dos�thatod �ket.',
+                'Ezekkel az adatokkal személyre szabhatjuk az Averiót. Később bármikor módosíthatod őket.',
 
             fullNameLabel:
-                'Teljes n�v',
+                'Teljes név',
 
             fullNamePlaceholder:
                 'A neved',
 
             countryLabel:
-                'Orsz�g',
+                'Ország',
 
             countryPlaceholder:
-                'V�lassz orsz�got',
+                'Válassz országot',
 
             genderLabel:
                 'Nem',
 
             genderPlaceholder:
-                'V�lassz egy lehet�s�get',
+                'Válassz egy lehetőséget',
 
             genderMale:
-                'F�rfi',
+                'Férfi',
 
             genderFemale:
-                'N�',
+                'Nő',
 
             genderOther:
-                'Egy�b',
+                'Egyéb',
 
             genderPreferNotToSay:
-                'Nem szeretn�m megadni',
+                'Nem szeretném megadni',
         },
 
         household: {
             eyebrow:
-                'A h�ztart�sod',
+                'A háztartásod',
 
             title:
-                'Kezdd a h�ztart�soddal',
+                'Kezdd a háztartásoddal',
 
             description:
-                'Minden Averio-fi�k egy h�ztart�shoz tartozik. Kezdetben ez egyszer�en lehet a saj�t, szem�lyes h�ztart�sod.',
+                'Minden Averio-fiók egy háztartáshoz tartozik. Kezdetben ez egyszerűen lehet a saját, személyes háztartásod.',
 
             householdOfOneTitle:
-                'Kezdd egyed�l',
+                'Kezdd egyedül',
 
             householdOfOneDescription:
-                'Hozz l�tre egy h�ztart�st csak magadnak. K�s�bb megh�vhatsz valakit vagy csatlakozhatsz m�shoz an�lk�l, hogy �jra kellene �p�tened a p�nz�gyeidet.',
+                'Hozz létre egy háztartást csak magadnak. Később meghívhatsz valakit vagy csatlakozhatsz máshoz anélkül, hogy újra kellene építened a pénzügyeidet.',
 
             createTitle:
-                'Hozd l�tre a h�ztart�sodat',
+                'Hozd létre a háztartásodat',
 
             nameLabel:
-                'H�ztart�s neve',
+                'Háztartás neve',
 
             namePlaceholder:
-                'pl. Az �n h�ztart�som',
+                'pl. Az én háztartásom',
 
             defaultName:
-                'Az �n h�ztart�som',
+                'Az én háztartásom',
 
             helper:
-                'A n�v csak arra szolg�l, hogy k�nnyen azonos�thasd a h�ztart�st az Averi�n bel�l.',
+                'A név csak arra szolgál, hogy könnyen azonosíthasd a háztartást az Averión belül.',
 
             privacyTitle:
-                'Te d�nt�d el, mit osztasz meg',
+                'Te döntöd el, mit osztasz meg',
 
             privacyDescription:
-                'Egy k�z�s h�ztart�s nem jelenti automatikusan azt, hogy minden p�nz�gyi sz�ml�dnak vagy tranzakci�dnak k�z�snek kell lennie.',
+                'Egy közös háztartás nem jelenti automatikusan azt, hogy minden pénzügyi számládnak vagy tranzakciódnak közösnek kell lennie.',
         },
 
         firstAccount: {
             eyebrow:
-                'Az els� sz�ml�d',
+                'Az első számlád',
 
             title:
-                'Add hozz� a leggyakrabban haszn�lt sz�ml�dat',
+                'Add hozzá a leggyakrabban használt számládat',
 
             description:
-                'A sz�ml�k jelentik az Averio sz�m�ra a kiindul�pontot annak meg�rt�s�hez, hogy hol tal�lhat� a p�nzed.',
+                'A számlák jelentik az Averio számára a kiindulópontot annak megértéséhez, hogy hol található a pénzed.',
 
             nameLabel:
-                'Sz�mla neve',
+                'Számla neve',
 
             namePlaceholder:
-                'pl. F� banksz�mla',
+                'pl. Fő bankszámla',
 
             typeLabel:
-                'Sz�mla t�pusa',
+                'Számla típusa',
 
             typePlaceholder:
-                'V�lassz sz�mlat�pust',
+                'Válassz számlatípust',
 
             currencyLabel:
-                'P�nznem',
+                'Pénznem',
 
             currencyPlaceholder:
-                'V�lassz p�nznemet',
+                'Válassz pénznemet',
 
             balanceLabel:
                 'Jelenlegi egyenleg',
@@ -592,105 +592,105 @@ export const hu = {
                 '0,00',
 
             balanceHelper:
-                'Add meg a sz�ml�n jelenleg rendelkez�sre �ll� �sszeget.',
+                'Add meg a számlán jelenleg rendelkezésre álló összeget.',
 
             skipDescription:
-                'Ezt a l�p�st kihagyhatod, �s k�s�bb is l�trehozhatsz sz�ml�t.',
+                'Ezt a lépést kihagyhatod, és később is létrehozhatsz számlát.',
         },
 
         complete: {
             title:
-                'Az Averio haszn�latra k�sz',
+                'Az Averio használatra kész',
 
             description:
-                'A h�ztart�sod be van �ll�tva. Most m�r elkezdhetsz sz�ml�kat, tranzakci�kat �s c�lokat hozz�adni.',
+                'A háztartásod be van állítva. Most már elkezdhetsz számlákat, tranzakciókat és célokat hozzáadni.',
 
             action:
-                'Tov�bb az Averi�hoz',
+                'Tovább az Averióhoz',
         },
 
         resume: {
             title:
-                'Folytasd a be�ll�t�st',
+                'Folytasd a beállítást',
 
             description:
-                'Elmentett�k az eddigi l�p�seidet, �gy onnan folytathatod, ahol abbahagytad.',
+                'Elmentettük az eddigi lépéseidet, így onnan folytathatod, ahol abbahagytad.',
 
             action:
-                'Be�ll�t�s folytat�sa',
+                'Beállítás folytatása',
         },
 
-        stepProgress: '{{current}}. l�p�s / {{total}}',
-        finishSetup: 'Be�ll�t�s befejez�se',
-        setupCompleted: 'A be�ll�t�s befejez�d�tt.',
+        stepProgress: '{{current}}. lépés / {{total}}',
+        finishSetup: 'Beállítás befejezése',
+        setupCompleted: 'A beállítás befejeződött.',
 
         steps: {
-            profile: 'R�lad',
-            household: 'A h�ztart�sod p�nz�gyei',
-            firstAccount: 'Az els� sz�ml�d',
+            profile: 'Rólad',
+            household: 'A háztartásod pénzügyei',
+            firstAccount: 'Az első számlád',
         },
 
         account: {
-            name: 'Sz�mla neve',
-            type: 'Sz�mla t�pusa',
-            checking: 'Banksz�mla',
-            savings: 'Megtakar�t�s',
-            cash: 'K�szp�nz',
-            creditCard: 'Hitelk�rtya',
+            name: 'Számla neve',
+            type: 'Számla típusa',
+            checking: 'Bankszámla',
+            savings: 'Megtakarítás',
+            cash: 'Készpénz',
+            creditCard: 'Hitelkártya',
 
-            sharing: 'Kihez tartozik ez a sz�mla?',
-            shared: 'K�z�s h�ztart�si sz�mla',
-            personalVisible: 'Saj�t sz�ml�m, a h�ztart�s sz�m�ra l�that�',
-            private: 'Priv�t sz�ml�m',
+            sharing: 'Kihez tartozik ez a számla?',
+            shared: 'Közös háztartási számla',
+            personalVisible: 'Saját számlám, a háztartás számára látható',
+            private: 'Privát számlám',
 
             privateHelp:
-                'Ezt a sz�ml�t csak te l�thatod. Nem sz�m�t bele a h�ztart�s �sszes�tett egyenleg�be.',
+                'Ezt a számlát csak te láthatod. Nem számít bele a háztartás összesített egyenlegébe.',
             visibleHelp:
-                'A h�ztart�s tagjai l�thatj�k ezt a sz�ml�t, azok is, akiket k�s�bb h�vsz meg.',
-            includeInReports: 'Szerepeljen a h�ztart�s kimutat�saiban',
+                'A háztartás tagjai láthatják ezt a számlát, azok is, akiket később hívsz meg.',
+            includeInReports: 'Szerepeljen a háztartás kimutatásaiban',
 
-            currency: 'Sz�mla p�nzneme',
+            currency: 'Számla pénzneme',
             currencyHelp:
-                'Elt�rhet a kimutat�sok p�nznem�t�l. A sz�mla l�trehoz�sa ut�n nem m�dos�that�.',
+                'Eltérhet a kimutatások pénznemétől. A számla létrehozása után nem módosítható.',
 
-            balanceKind: 'Hitelk�rtya-egyenleg',
-            owed: 'Tartoz�s',
-            credit: 'T�lfizet�s',
+            balanceKind: 'Hitelkártya-egyenleg',
+            owed: 'Tartozás',
+            credit: 'Túlfizetés',
             balance: 'Egyenleg',
-            balanceDate: 'Nap v�gi egyenleg d�tuma',
+            balanceDate: 'Nap végi egyenleg dátuma',
             balanceHelp:
-                'Add meg a kiv�lasztott nap v�gi egyenleget a sz�mla p�nznem�ben.',
+                'Add meg a kiválasztott nap végi egyenleget a számla pénznemében.',
 
-            invalidBalance: 'Adj meg �rv�nyes egyenleget.',
+            invalidBalance: 'Adj meg érvényes egyenleget.',
             enterPositiveAmount:
-                'Null�t vagy pozit�v �sszeget adj meg. V�laszd ki, hogy tartoz�sr�l vagy t�lfizet�sr�l van sz�.',
+                'Nullát vagy pozitív összeget adj meg. Válaszd ki, hogy tartozásról vagy túlfizetésről van szó.',
         },
     },
 
     navigation: {
         dashboard:
-            '�ttekint�s',
+            'Áttekintés',
 
         household:
-            'H�ztart�s',
+            'Háztartás',
 
         accounts:
-            'Sz�ml�k',
+            'Számlák',
 
         transactions:
-            'Tranzakci�k',
+            'Tranzakciók',
 
         recurringTransactions:
-            'Ism�tl�d� tranzakci�k',
+            'Ismétlődő tranzakciók',
 
         goals:
-            'C�lok',
+            'Célok',
 
         statistics:
-            'Statisztik�k',
+            'Statisztikák',
 
         settings:
-            'Be�ll�t�sok',
+            'Beállítások',
 
         profile:
             'Profil',
@@ -698,65 +698,65 @@ export const hu = {
 
     dashboard: {
         title:
-            '�ttekint�s',
+            'Áttekintés',
 
         householdOverview:
-            'H�ztart�s �ttekint�se',
+            'Háztartás áttekintése',
 
         currentBalance:
             'Jelenlegi egyenleg',
 
         monthlyIncome:
-            'E havi bev�tel',
+            'E havi bevétel',
 
         monthlyExpenses:
-            'E havi kiad�s',
+            'E havi kiadás',
 
         latestTransactions:
-            'Legut�bbi tranzakci�k',
+            'Legutóbbi tranzakciók',
 
         spendingByCategory:
-            'Kiad�sok kateg�ri�nk�nt',
+            'Kiadások kategóriánként',
 
         viewAllTransactions:
-            '�sszes tranzakci� megtekint�se',
+            'Összes tranzakció megtekintése',
 
         empty: {
             title:
-                'Itt kezd�dik a p�nz�gyi �ttekint�sed',
+                'Itt kezdődik a pénzügyi áttekintésed',
 
             description:
-                'Adj hozz� egy sz�ml�t �s az els� tranzakci�idat az �ttekint�s fel�p�t�s�hez.',
+                'Adj hozzá egy számlát és az első tranzakcióidat az áttekintés felépítéséhez.',
         },
         greeting: 'Szia, {{name}}!',
         recordedBalanceHelp:
-            'Ez az �ttekint�s a r�gz�tett egyenlegeket mutatja. A tranzakci�kat m�g nem tartalmazza.',
+            'Ez az áttekintés a rögzített egyenlegeket mutatja. A tranzakciókat még nem tartalmazza.',
 
-        householdBalances: 'R�gz�tett h�ztart�si egyenlegek',
-        reportingCurrency: 'Kimutat�sok p�nzneme: {{currency}}',
+        householdBalances: 'Rögzített háztartási egyenlegek',
+        reportingCurrency: 'Kimutatások pénzneme: {{currency}}',
         noConversion:
-            'Minden p�nznem k�l�n jelenik meg. Az �sszegeket nem v�ltjuk �t.',
+            'Minden pénznem külön jelenik meg. Az összegeket nem váltjuk át.',
         noReportedAccounts:
-            'Nincs a h�ztart�si kimutat�sokban szerepl� akt�v sz�mla.',
+            'Nincs a háztartási kimutatásokban szereplő aktív számla.',
 
-        recordedOn: 'R�gz�tett nap v�gi egyenleg: {{date}}',
-        recordedBetween: 'Az egyenlegek d�tumai: {{from}}-{{to}}',
+        recordedOn: 'Rögzített nap végi egyenleg: {{date}}',
+        recordedBetween: 'Az egyenlegek dátumai: {{from}}–{{to}}',
 
-        accountsTitle: 'Sz�ml�id',
-        manageAccounts: 'Sz�ml�k kezel�se',
-        noActiveAccounts: 'Nincsenek akt�v sz�ml�id.',
+        accountsTitle: 'Számláid',
+        manageAccounts: 'Számlák kezelése',
+        noActiveAccounts: 'Nincsenek aktív számláid.',
 
-        privateAccount: 'Priv�t  nem szerepel a h�ztart�si kimutat�sokban',
-        includedAccount: 'Szerepel a h�ztart�si kimutat�sokban',
-        excludedAccount: 'Nem szerepel a h�ztart�si kimutat�sokban',
+        privateAccount: 'Privát · nem szerepel a háztartási kimutatásokban',
+        includedAccount: 'Szerepel a háztartási kimutatásokban',
+        excludedAccount: 'Nem szerepel a háztartási kimutatásokban',
     },
 
     household: {
         title:
-            'H�ztart�s',
+            'Háztartás',
 
         description:
-            'Kezeld a h�ztart�sod tagjait �s p�nz�gyi strukt�r�j�t.',
+            'Kezeld a háztartásod tagjait és pénzügyi struktúráját.',
 
         members:
             'Tagok',
@@ -771,279 +771,279 @@ export const hu = {
             'Te',
 
         householdName:
-            'H�ztart�s neve',
+            'Háztartás neve',
 
         createdAt:
-            'L�trehozva',
+            'Létrehozva',
 
         inviteMember:
-            'Tag megh�v�sa',
+            'Tag meghívása',
 
         leaveHousehold:
-            'Kil�p�s a h�ztart�sb�l',
+            'Kilépés a háztartásból',
 
         personalHousehold:
-            'Szem�lyes h�ztart�s',
+            'Személyes háztartás',
 
         sharedHousehold:
-            'K�z�s h�ztart�s',
+            'Közös háztartás',
 
         empty: {
             title:
-                'A h�ztart�sod veled kezd�dik',
+                'A háztartásod veled kezdődik',
 
             description:
-                'Haszn�lhatod az Averi�t egyed�l, �s k�s�bb megh�vhatsz valakit, amikor k�z�sen szeretn�tek kezelni a p�nz�gyeiteket.',
+                'Használhatod az Averiót egyedül, és később meghívhatsz valakit, amikor közösen szeretnétek kezelni a pénzügyeiteket.',
         },
     },
 
     accounts: {
         title:
-            'Sz�ml�k',
+            'Számlák',
 
         description:
-            'N�zd meg, hol tal�lhat� a h�ztart�s p�nze.',
+            'Nézd meg, hol található a háztartás pénze.',
 
         addAccount:
-            'Sz�mla hozz�ad�sa',
+            'Számla hozzáadása',
 
         accountName:
-            'Sz�mla neve',
+            'Számla neve',
 
         accountType:
-            'Sz�mla t�pusa',
+            'Számla típusa',
 
         currency:
-            'P�nznem',
+            'Pénznem',
 
         balance:
             'Egyenleg',
 
         types: {
             checking:
-                'Foly�sz�mla',
+                'Folyószámla',
 
             savings:
-                'Megtakar�t�si sz�mla',
+                'Megtakarítási számla',
 
             cash:
-                'K�szp�nz',
+                'Készpénz',
 
             credit:
-                'Hitelk�rtya',
+                'Hitelkártya',
         },
 
         empty: {
             title:
-                'M�g nincs sz�ml�d',
+                'Még nincs számlád',
 
             description:
-                'Add hozz� az els� sz�ml�dat, hogy elkezdhesd k�vetni az egyenlegeket �s tranzakci�kat.',
+                'Add hozzá az első számládat, hogy elkezdhesd követni az egyenlegeket és tranzakciókat.',
 
             action:
-                'Sz�mla hozz�ad�sa',
+                'Számla hozzáadása',
         },
     },
 
     transactions: {
         title:
-            'Tranzakci�k',
+            'Tranzakciók',
 
         addTransaction:
-            'Tranzakci� hozz�ad�sa',
+            'Tranzakció hozzáadása',
 
         income:
-            'Bev�tel',
+            'Bevétel',
 
         expense:
-            'Kiad�s',
+            'Kiadás',
 
         transfer:
-            '�tvezet�s',
+            'Átvezetés',
 
         date:
-            'D�tum',
+            'Dátum',
 
         account:
-            'Sz�mla',
+            'Számla',
 
         category:
-            'Kateg�ria',
+            'Kategória',
 
         amount:
-            '�sszeg',
+            'Összeg',
 
         merchant:
-            'Keresked�',
+            'Kereskedő',
 
         description:
-            'Le�r�s',
+            'Leírás',
 
         recurring:
-            'Ism�tl�d�',
+            'Ismétlődő',
 
         latest:
-            'Legut�bbi tranzakci�k',
+            'Legutóbbi tranzakciók',
 
         empty: {
             title:
-                'M�g nincsenek tranzakci�k',
+                'Még nincsenek tranzakciók',
 
             description:
-                'A hozz�adott tranzakci�id itt fognak megjelenni.',
+                'A hozzáadott tranzakcióid itt fognak megjelenni.',
         },
     },
 
     goals: {
         title:
-            'C�lok',
+            'Célok',
 
         addGoal:
-            'C�l hozz�ad�sa',
+            'Cél hozzáadása',
 
         targetAmount:
-            'C�l�sszeg',
+            'Célösszeg',
 
         currentAmount:
-            'Jelenlegi �sszeg',
+            'Jelenlegi összeg',
 
         targetDate:
-            'C�ld�tum',
+            'Céldátum',
 
         empty: {
             title:
-                'M�g nincsenek c�lok',
+                'Még nincsenek célok',
 
             description:
-                'Hozz l�tre egy p�nz�gyi c�lt, �s k�vesd a h�ztart�sod el�rehalad�s�t.',
+                'Hozz létre egy pénzügyi célt, és kövesd a háztartásod előrehaladását.',
         },
     },
 
     statistics: {
         title:
-            'Statisztik�k',
+            'Statisztikák',
 
         income:
-            'Bev�telek',
+            'Bevételek',
 
         expenses:
-            'Kiad�sok',
+            'Kiadások',
 
         balance:
             'Egyenleg',
 
         categories:
-            'Kateg�ri�k',
+            'Kategóriák',
 
         period:
-            'Id�szak',
+            'Időszak',
 
         thisMonth:
-            'Ez a h�nap',
+            'Ez a hónap',
 
         lastMonth:
-            'El�z� h�nap',
+            'Előző hónap',
 
         thisYear:
-            'Ez az �v',
+            'Ez az év',
     },
 
     validation: {
         required:
-            'A mez� kit�lt�se k�telez�.',
+            'A mező kitöltése kötelező.',
 
         invalidEmail:
-            'Adj meg egy �rv�nyes e-mail-c�met.',
+            'Adj meg egy érvényes e-mail-címet.',
 
         passwordTooShort:
-            'A jelsz�nak legal�bb {{min}} karakterb�l kell �llnia.',
+            'A jelszónak legalább {{min}} karakterből kell állnia.',
 
         passwordsDoNotMatch:
-            'A k�t jelsz� nem egyezik.',
+            'A két jelszó nem egyezik.',
 
         invalidAmount:
-            'Adj meg egy �rv�nyes �sszeget.',
+            'Adj meg egy érvényes összeget.',
 
         amountMustBePositive:
-            'Az �sszegnek null�n�l nagyobbnak kell lennie.',
+            'Az összegnek nullánál nagyobbnak kell lennie.',
 
         nameTooLong:
-            'A n�v legfeljebb {{max}} karakter hossz� lehet.',
+            'A név legfeljebb {{max}} karakter hosszú lehet.',
 
         invalidSelection:
-            'V�lassz egy �rv�nyes lehet�s�get.',
+            'Válassz egy érvényes lehetőséget.',
     },
 
     errors: {
         genericTitle:
-            'Valami hiba t�rt�nt',
+            'Valami hiba történt',
 
         genericDescription:
-            'Nem siker�lt v�grehajtani a m�veletet. Pr�b�ld �jra.',
+            'Nem sikerült végrehajtani a műveletet. Próbáld újra.',
 
         networkTitle:
-            'Kapcsolati probl�ma',
+            'Kapcsolati probléma',
 
         networkDescription:
-            'Nem siker�lt el�rni az Averi�t. Ellen�rizd az internetkapcsolatodat, majd pr�b�ld �jra.',
+            'Nem sikerült elérni az Averiót. Ellenőrizd az internetkapcsolatodat, majd próbáld újra.',
 
         unauthorized:
-            'Nincs jogosults�god ehhez a m�velethez.',
+            'Nincs jogosultságod ehhez a művelethez.',
 
         forbidden:
-            'Nincs hozz�f�r�sed ehhez az er�forr�shoz.',
+            'Nincs hozzáférésed ehhez az erőforráshoz.',
 
         notFound:
-            'A keresett er�forr�s nem tal�lhat�.',
+            'A keresett erőforrás nem található.',
 
         conflict:
-            'A m�velet �tk�zik az adatok jelenlegi �llapot�val.',
+            'A művelet ütközik az adatok jelenlegi állapotával.',
 
         validation:
-            'N�h�ny megadott adatot ellen�rizned kell.',
+            'Néhány megadott adatot ellenőrizned kell.',
     },
 
     notifications: {
         changesSaved:
-            'A m�dos�t�sokat elmentett�k.',
+            'A módosításokat elmentettük.',
 
         accountCreated:
-            'A sz�mla sikeresen l�trej�tt.',
+            'A számla sikeresen létrejött.',
 
         accountUpdated:
-            'A sz�mla sikeresen friss�lt.',
+            'A számla sikeresen frissült.',
 
         householdCreated:
-            'A h�ztart�s sikeresen l�trej�tt.',
+            'A háztartás sikeresen létrejött.',
 
         profileUpdated:
-            'A profil sikeresen friss�lt.',
+            'A profil sikeresen frissült.',
 
         transactionCreated:
-            'A tranzakci� sikeresen hozz�adva.',
+            'A tranzakció sikeresen hozzáadva.',
 
         goalCreated:
-            'A c�l sikeresen l�trej�tt.',
+            'A cél sikeresen létrejött.',
     },
 
     accessibility: {
         openMenu:
-            'Men� megnyit�sa',
+            'Menü megnyitása',
 
         closeMenu:
-            'Men� bez�r�sa',
+            'Menü bezárása',
 
         showPassword:
-            'Jelsz� megjelen�t�se',
+            'Jelszó megjelenítése',
 
         hidePassword:
-            'Jelsz� elrejt�se',
+            'Jelszó elrejtése',
 
         openLanguageSelector:
-            'Nyelv m�dos�t�sa',
+            'Nyelv módosítása',
 
         openThemeSelector:
-            'Megjelen�s m�dos�t�sa',
+            'Megjelenés módosítása',
 
         logoAlt:
             'Averio',
@@ -1054,13 +1054,12 @@ export const hu = {
             '404',
 
         title:
-            'Az oldal nem tal�lhat�',
+            'Az oldal nem található',
 
         description:
-            'A keresett oldal nem l�tezik, vagy id�k�zben �thelyezt�k.',
+            'A keresett oldal nem létezik, vagy időközben áthelyeztük.',
 
         action:
-            'Vissza az �ttekint�shez',
+            'Vissza az áttekintéshez',
     },
 } as const
-
