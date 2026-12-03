@@ -231,6 +231,13 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
                 emailReimbursements: reimbursements, emailRecurring: recurring))
             .Select(n => new NotificationItem(n.Id, n.HouseholdId, n.Type, n.TargetId, n.CreatedAt, n.ReadAt)).ToArray();
 
+    public async Task<bool> IsAuthorizedForPushAsync(Guid userId, Guid notificationId, CancellationToken ct)
+    {
+        var row = await db.UserNotifications.AsNoTracking().SingleOrDefaultAsync(n => n.Id == notificationId
+            && n.RecipientUserId == userId && n.ReadAt == null && n.ResolvedAt == null && n.DismissedAt == null, ct);
+        return row is not null && Allowed(row, await ScopesAsync(userId, [row], ct));
+    }
+
     public async Task<bool> MarkReadAsync(Guid userId, Guid id, CancellationToken ct)
     {
         var row = await AuthorizedEntryAsync(userId, id, ct);
@@ -308,3 +315,4 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
 
     public Task ReconcileRecipientAsync(Guid userId, CancellationToken ct) => ReconcileAsync(userId, ct);
 }
+
