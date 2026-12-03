@@ -129,9 +129,12 @@ internal static class NotificationVerification
                 var inbox = scope.ServiceProvider.GetRequiredService<INotificationInbox>();
                 var row = await db.UserNotifications.AsNoTracking().SingleAsync(n => n.TargetId == createdId
                     && n.Type == "HouseholdTransactionCreated", ct);
-                if (row.RecipientUserId != f.OwnerUserId || !await inbox.MarkReadAsync(f.OwnerUserId, row.Id, ct)
+                if (row.RecipientUserId != f.OwnerUserId
+                    || !await inbox.IsAuthorizedForPushAsync(f.OwnerUserId, row.Id, ct)
+                    || await inbox.IsAuthorizedForPushAsync(f.MemberUserId, row.Id, ct)
+                    || !await inbox.MarkReadAsync(f.OwnerUserId, row.Id, ct)
                     || await inbox.MarkReadAsync(f.MemberUserId, row.Id, ct))
-                    throw new Exception("Household transaction recipient authorization failed.");
+                    throw new Exception("Household transaction inbox and push recipient authorization failed.");
             }
             signals.Recipients.Clear();
             await using (var scope = provider.CreateAsyncScope())
@@ -192,8 +195,11 @@ internal static class NotificationVerification
                 var inbox = scope.ServiceProvider.GetRequiredService<INotificationInbox>();
                 var row = await db.UserNotifications.AsNoTracking().SingleAsync(n => n.TargetId == transferId
                     && n.Type == "HouseholdTransferCreated", ct);
-                if (row.RecipientUserId != f.MemberUserId || !await inbox.MarkReadAsync(f.MemberUserId, row.Id, ct))
-                    throw new Exception("The visible shared transfer leg was not authorized in the inbox.");
+                if (row.RecipientUserId != f.MemberUserId
+                    || !await inbox.IsAuthorizedForPushAsync(f.MemberUserId, row.Id, ct)
+                    || await inbox.IsAuthorizedForPushAsync(f.OwnerUserId, row.Id, ct)
+                    || !await inbox.MarkReadAsync(f.MemberUserId, row.Id, ct))
+                    throw new Exception("The visible shared transfer leg was not authorized in the inbox or push.");
             }
             signals.Recipients.Clear();
             Guid privateTransactionId;
@@ -372,3 +378,4 @@ internal static class NotificationVerification
         }
     }
 }
+
