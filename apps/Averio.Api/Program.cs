@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Localization;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+WebPushConfiguration.Validate(builder.Configuration);
 var workerSignalKey = builder.Configuration["Notifications:WorkerSignalKey"];
 if (!string.IsNullOrEmpty(workerSignalKey) && workerSignalKey.Length < 32)
     throw new InvalidOperationException("Notifications:WorkerSignalKey must be at least 32 characters.");
@@ -387,3 +388,4 @@ app.MapPost("/internal/notifications/{recipient:guid}/changed", async (Guid reci
 app.Run();
 
 public partial class Program;
+
