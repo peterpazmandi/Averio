@@ -8,7 +8,9 @@ import { notificationsApi, notificationKeys } from './notificationsApi';
 import { NotificationPreferencesPanel } from './NotificationPreferencesPanel';
 import { ConceptIcon } from '../../shared/components/concept/ConceptIcon';
 
-export function NotificationsPage({ userId, householdId }: { userId: string; householdId: string }) {
+export function NotificationsPage({ userId, householdId, focusedNotificationId, onClearFocus }: {
+    userId: string; householdId: string; focusedNotificationId?: string; onClearFocus?: () => void;
+}) {
     const { t, i18n } = useTranslation();
     const client = useQueryClient();
     const [preferencesOpen, setPreferencesOpen] = useState(false);
@@ -32,6 +34,9 @@ export function NotificationsPage({ userId, householdId }: { userId: string; hou
     const read = useMutation({ mutationFn: notificationsApi.read, onSuccess: refresh });
     const dismiss = useMutation({ mutationFn: notificationsApi.dismiss, onSuccess: refresh });
     const readAll = useMutation({ mutationFn: () => notificationsApi.readAll(householdId), onSuccess: refresh });
+    const visibleRows = focusedNotificationId
+        ? list.data?.filter(row => row.id === focusedNotificationId) ?? []
+        : list.data ?? [];
     return <section className="grid gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-2xl font-bold">{t('inbox.title')}</h2>
@@ -57,12 +62,17 @@ export function NotificationsPage({ userId, householdId }: { userId: string; hou
         {list.isPending && <p role="status">{t('common.status.loading')}</p>}
         {list.isError && <p role="alert">{t('inbox.error')} <AverioButton onClick={() => void list.refetch()}>{t('common.actions.retry')}</AverioButton></p>}
         {(read.isError || dismiss.isError || readAll.isError) && <p role="alert">{t('inbox.error')}</p>}
-        {list.isSuccess && list.data.length === 0 && <AverioCard className="py-10 text-center">
-            <span aria-hidden="true" className="text-4xl text-emerald-500">✓</span>
+        {focusedNotificationId && list.isSuccess && visibleRows.length === 0 && <AverioCard className="space-y-3 py-8 text-center">
+            <p>{t('inbox.unavailable')}</p>
+            <AverioButton onClick={onClearFocus}>{t('inbox.showAll')}</AverioButton>
+        </AverioCard>}
+        {!focusedNotificationId && list.isSuccess && list.data.length === 0 && <AverioCard className="py-10 text-center">
+            <span aria-hidden="true" className="text-4xl text-emerald-500">?</span>
             <h3 className="mt-3 text-xl font-bold">{t('inbox.empty')}</h3>
             <p className="mt-2">{t('inbox.emptyHelp')}</p>
         </AverioCard>}
-        {list.data?.map(row => <AverioCard key={row.id} className="flex flex-wrap items-center justify-between gap-3">
+        {focusedNotificationId && visibleRows.length > 0 && <AverioButton onClick={onClearFocus}>{t('inbox.showAll')}</AverioButton>}
+        {visibleRows.map(row => <AverioCard key={row.id} className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
                 <div className="flex items-center gap-2">
                     {!row.readAt && <span className="size-2 rounded-full bg-emerald-500" aria-label={t('inbox.unread')} />}
@@ -90,3 +100,4 @@ export function NotificationsPage({ userId, householdId }: { userId: string; hou
         </AverioCard>)}
     </section>;
 }
+
