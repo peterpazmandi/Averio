@@ -1,7 +1,7 @@
 const genericCopy = {
     en: { title: 'Averio', body: 'Open Averio to review something.' },
-    de: { title: 'Averio', body: '�ffne Averio, um etwas zu pr�fen.' },
-    hu: { title: 'Averio', body: 'Nyisd meg az Averi�t egy teend� �ttekint�s�hez.' },
+    de: { title: 'Averio', body: 'Öffne Averio, um etwas zu prüfen.' },
+    hu: { title: 'Averio', body: 'Nyisd meg az Averiót egy teendő áttekintéséhez.' },
 };
 const apiBase = new URL(self.location.href).searchParams.get('api');
 
@@ -59,4 +59,3 @@ self.addEventListener('notificationclick', event => {
         ? event.notification.data.target : '/app/notifications';
     event.waitUntil(self.clients.openWindow(new URL(target, self.location.origin).href));
 });
-
