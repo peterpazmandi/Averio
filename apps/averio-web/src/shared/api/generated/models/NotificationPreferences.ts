@@ -87,3 +87,4 @@ export function NotificationPreferencesToJSONTyped(value?: NotificationPreferenc
         'pushHouseholdActivity': value['pushHouseholdActivity'],
     };
 }
+
