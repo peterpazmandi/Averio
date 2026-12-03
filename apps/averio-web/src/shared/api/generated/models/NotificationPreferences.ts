@@ -31,8 +31,14 @@ export interface NotificationPreferences {
      * 
      */
     emailRecurring: boolean;
-    pushReminders: boolean;
-    pushHouseholdActivity: boolean;
+    /**
+     * 
+     */
+    pushReminders?: boolean;
+    /**
+     * 
+     */
+    pushHouseholdActivity?: boolean;
 }
 
 /**
@@ -42,8 +48,6 @@ export function instanceOfNotificationPreferences(value: object): value is Notif
     if (!('emailEnabled' in value) || value['emailEnabled'] === undefined) return false;
     if (!('emailReimbursements' in value) || value['emailReimbursements'] === undefined) return false;
     if (!('emailRecurring' in value) || value['emailRecurring'] === undefined) return false;
-    if (!('pushReminders' in value) || value['pushReminders'] === undefined) return false;
-    if (!('pushHouseholdActivity' in value) || value['pushHouseholdActivity'] === undefined) return false;
     return true;
 }
 
@@ -60,8 +64,8 @@ export function NotificationPreferencesFromJSONTyped(json: any, ignoreDiscrimina
         'emailEnabled': json['emailEnabled'],
         'emailReimbursements': json['emailReimbursements'],
         'emailRecurring': json['emailRecurring'],
-        'pushReminders': json['pushReminders'],
-        'pushHouseholdActivity': json['pushHouseholdActivity'],
+        'pushReminders': json['pushReminders'] == null ? undefined : json['pushReminders'],
+        'pushHouseholdActivity': json['pushHouseholdActivity'] == null ? undefined : json['pushHouseholdActivity'],
     };
 }
 
