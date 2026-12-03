@@ -3,44 +3,44 @@ export const de = {
         preferences: {
             trigger: 'Erinnerungen',
             title: 'E-Mail-Erinnerungen',
-            help: 'E-Mails sind freiwillig und standardm��ig aus. An Tagen mit offenen Aufgaben erh�ltst du um 9:00 Uhr Budapester Zeit eine allgemeine �bersicht ohne Finanzdetails. Mitteilungen in der App bleiben aktiv.',
+            help: 'E-Mails sind freiwillig und standardmäßig aus. An Tagen mit offenen Aufgaben erhältst du um 9:00 Uhr Budapester Zeit eine allgemeine Übersicht ohne Finanzdetails. Mitteilungen in der App bleiben aktiv.',
             emailEnabled: 'E-Mail-Erinnerungen erhalten',
             reimbursements: 'Kostenerstattungen',
             recurring: 'Wiederkehrende Transaktionen',
               pushCategoriesTitle: 'Web-Push-Kategorien',
-              pushCategoriesHelp: 'W�hle aus, welche Mitteilungen dieses Ger�t anzeigen darf. E-Mail-Einstellungen bleiben getrennt.',
+              pushCategoriesHelp: 'Wähle aus, welche Mitteilungen dieses Gerät anzeigen darf. E-Mail-Einstellungen bleiben getrennt.',
               pushReminders: 'Erinnerungen zu wiederkehrenden Transaktionen und Kostenerstattungen',
               pushHouseholdActivity: 'Transaktionen und Umbuchungen im Haushalt',
-              pushTitle: 'Dieses Ger�t',
-              pushEnable: 'Auf diesem Ger�t aktivieren',
-              pushDisable: 'Auf diesem Ger�t ausschalten',
-              permissionDenied: 'Mitteilungen sind in den Browsereinstellungen f�r Averio blockiert. �ndere dort die Berechtigung und versuche es erneut.',
-              iosInstall: '�ffne Averio auf iPhone oder iPad in Safari, tippe auf "Teilen" und dann auf "Zum Home-Bildschirm". �ffne danach Averio �ber das neue Symbol und aktiviere hier die Mitteilungen.',
+              pushTitle: 'Dieses Gerät',
+              pushEnable: 'Auf diesem Gerät aktivieren',
+              pushDisable: 'Auf diesem Gerät ausschalten',
+              permissionDenied: 'Mitteilungen sind in den Browsereinstellungen für Averio blockiert. Ändere dort die Berechtigung und versuche es erneut.',
+              iosInstall: 'Öffne Averio auf iPhone oder iPad in Safari, tippe auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Öffne danach Averio über das neue Symbol und aktiviere hier die Mitteilungen.',
               pushState: {
-                  checking: 'Ger�t wird gepr�ft ', unsupported: 'Dieser Browser oder diese Verbindung unterst�tzt Web Push nicht.',
-                  'not-configured': 'Web Push wurde f�r diese Umgebung noch nicht eingerichtet.',
-                  'install-required': 'F�ge Averio zum Home-Bildschirm hinzu und �ffne es dort, um Web Push zu verwenden.',
-                  denied: 'Die Berechtigung ist in den Browsereinstellungen blockiert.', off: 'Web Push ist auf diesem Ger�t ausgeschaltet.',
-                  on: 'Web Push ist auf diesem Ger�t eingeschaltet.', busy: 'Ger�t wird aktualisiert ', error: 'Web Push konnte auf diesem Ger�t nicht ge�ndert werden.',
+                  checking: 'Gerät wird geprüft …', unsupported: 'Dieser Browser oder diese Verbindung unterstützt Web Push nicht.',
+                  'not-configured': 'Web Push wurde für diese Umgebung noch nicht eingerichtet.',
+                  'install-required': 'Füge Averio zum Home-Bildschirm hinzu und öffne es dort, um Web Push zu verwenden.',
+                  denied: 'Die Berechtigung ist in den Browsereinstellungen blockiert.', off: 'Web Push ist auf diesem Gerät ausgeschaltet.',
+                  on: 'Web Push ist auf diesem Gerät eingeschaltet.', busy: 'Gerät wird aktualisiert …', error: 'Web Push konnte auf diesem Gerät nicht geändert werden.',
               },
             saved: 'Einstellungen gespeichert.',
             saveError: 'Einstellungen konnten nicht gespeichert werden.',
         },
         title: 'Mitteilungen', bell: 'Mitteilungen, {{count}} ungelesen', error: 'Mitteilungen konnten nicht geladen werden.',
         empty: 'Alles erledigt', emptyHelp: 'Aufgaben, die deine Aufmerksamkeit brauchen, erscheinen hier.',
-        readAll: 'Alle als gelesen markieren', markRead: 'Als gelesen markieren', dismiss: 'Ausblenden', review: 'Pr�fen',
+        readAll: 'Alle als gelesen markieren', markRead: 'Als gelesen markieren', dismiss: 'Ausblenden', review: 'Prüfen',
         unread: 'Ungelesen', generic: 'Ein Eintrag braucht deine Aufmerksamkeit',
         focused: 'Eintrag aus deiner Mitteilung', showAll: 'Alle anzeigen',
-        unavailable: 'Dieser Eintrag ist f�r dich nicht mehr verf�gbar.',
+        unavailable: 'Dieser Eintrag ist für dich nicht mehr verfügbar.',
         types: {
             ReimbursementSubmissionDue: 'Reiche deine Kostenerstattung ein',
-            ReimbursementPaymentOverdue: 'Pr�fe eine �berf�llige Kostenerstattung',
-            RecurringConfirmationDue: 'Pr�fe eine wiederkehrende Transaktion',
+            ReimbursementPaymentOverdue: 'Prüfe eine überfällige Kostenerstattung',
+            RecurringConfirmationDue: 'Prüfe eine wiederkehrende Transaktion',
             RecurringNeedsReview: 'Korrigiere eine wiederkehrende Regel',
-            HouseholdTransactionCreated: 'Jemand hat eine Haushaltstransaktion hinzugef�gt',
-            HouseholdTransactionUpdated: 'Jemand hat eine Haushaltstransaktion ge�ndert',
-            HouseholdTransferCreated: 'Jemand hat eine f�r dich sichtbare Umbuchung erstellt',
-            HouseholdTransferUpdated: 'Jemand hat eine f�r dich sichtbare Umbuchung ge�ndert',
+            HouseholdTransactionCreated: 'Jemand hat eine Haushaltstransaktion hinzugefügt',
+            HouseholdTransactionUpdated: 'Jemand hat eine Haushaltstransaktion geändert',
+            HouseholdTransferCreated: 'Jemand hat eine für dich sichtbare Umbuchung erstellt',
+            HouseholdTransferUpdated: 'Jemand hat eine für dich sichtbare Umbuchung geändert',
         },
     },
     common: {
@@ -51,19 +51,19 @@ export const de = {
         unexpectedError: 'Etwas ist schiefgelaufen',
         actions: {
             continue: 'Weiter',
-            back: 'Zur�ck',
+            back: 'Zurück',
             next: 'Weiter',
             save: 'Speichern',
             saving: 'Wird gespeichert...',
             cancel: 'Abbrechen',
-            close: 'Schlie�en',
+            close: 'Schließen',
             done: 'Fertig',
             edit: 'Bearbeiten',
-            delete: 'L�schen',
+            delete: 'Löschen',
             remove: 'Entfernen',
             retry: 'Erneut versuchen',
-            confirm: 'Best�tigen',
-            skip: 'Vorerst �berspringen',
+            confirm: 'Bestätigen',
+            skip: 'Vorerst überspringen',
             signOut: 'Abmelden',
             signingOut: 'Abmeldung...',
         },
@@ -99,19 +99,19 @@ export const de = {
     app: {
         navigation: {
             label: 'Hauptnavigation',
-            dashboard: '�bersicht',
+            dashboard: 'Übersicht',
             accounts: 'Konten',
         },
 
         dashboard: {
-            title: '�bersicht',
+            title: 'Übersicht',
             description: 'Deine Haushaltsfinanzen an einem Ort.',
             viewAccounts: 'Konten ansehen',
         },
 
         accounts: {
             title: 'Konten',
-            description: 'Deine gemeinsamen und pers�nlichen Konten.',
+            description: 'Deine gemeinsamen und persönlichen Konten.',
             empty: 'Du hast keine aktiven Konten.',
             recordedBalance: 'Erfasster Kontostand',
         },
@@ -129,14 +129,14 @@ export const de = {
     },
 
     authShell: {
-        backToHome: 'Zur�ck zu Averio',
+        backToHome: 'Zurück zu Averio',
         eyebrow: 'Haushaltsfinanzen einfach im Blick',
 
         title:
-            'Ein Ort f�r die Finanzen, die ihr gemeinsam verwaltet.',
+            'Ein Ort für die Finanzen, die ihr gemeinsam verwaltet.',
 
         description:
-            'Averio hilft dir, Konten, Transaktionen, Ziele und Haushaltsfinanzen �bersichtlich zu organisieren, ohne deine pers�nlichen Finanzen aus den Augen zu verlieren.',
+            'Averio hilft dir, Konten, Transaktionen, Ziele und Haushaltsfinanzen übersichtlich zu organisieren, ohne deine persönlichen Finanzen aus den Augen zu verlieren.',
 
         footer:
             'Deine Finanzen. Dein Haushalt. Deine Entscheidung.',
@@ -144,10 +144,10 @@ export const de = {
 
     password: {
         mismatch:
-            'Die Passw�rter stimmen nicht �berein.',
+            'Die Passwörter stimmen nicht überein.',
 
         strengthLabel:
-            'Passwortst�rke',
+            'Passwortstärke',
 
         strength: {
             empty: 'Kein Passwort',
@@ -162,19 +162,19 @@ export const de = {
 
         validation: {
             minimumLength: 'Das Passwort muss mindestens {{min}} Zeichen enthalten.',
-            confirmRequired: 'Best�tige dein Passwort.',
-            rejected: 'W�hle ein st�rkeres Passwort.',
+            confirmRequired: 'Bestätige dein Passwort.',
+            rejected: 'Wähle ein stärkeres Passwort.',
         },
     },
 
     auth: {
         email: 'E-Mail-Adresse',
         password: 'Passwort',
-        confirmPassword: 'Passwort best�tigen',
+        confirmPassword: 'Passwort bestätigen',
 
         login: {
-            eyebrow: 'Willkommen zur�ck',
-            title: 'Willkommen zur�ck',
+            eyebrow: 'Willkommen zurück',
+            title: 'Willkommen zurück',
 
             description:
                 'Melde dich an, um deine Haushaltsfinanzen weiter zu verwalten.',
@@ -183,7 +183,7 @@ export const de = {
             forgotPassword: 'Passwort vergessen?',
 
             submit: 'Anmelden',
-            submitting: 'Anmeldung l�uft...',
+            submitting: 'Anmeldung läuft...',
 
             noAccount: 'Noch kein Konto?',
             createAccount: 'Konto erstellen',
@@ -192,10 +192,10 @@ export const de = {
                 'Die E-Mail-Adresse oder das Passwort ist nicht korrekt.',
 
             emailNotVerified:
-                'Deine E-Mail-Adresse wurde noch nicht best�tigt.',
+                'Deine E-Mail-Adresse wurde noch nicht bestätigt.',
 
             success:
-                'Willkommen zur�ck.',
+                'Willkommen zurück.',
         },
 
         register: {
@@ -205,10 +205,10 @@ export const de = {
                 'Erstelle dein Averio-Konto',
 
             description:
-                'Erstelle dein Konto und verschaffe dir einen klareren �berblick �ber die Finanzen deines Haushalts.',
+                'Erstelle dein Konto und verschaffe dir einen klareren Überblick über die Finanzen deines Haushalts.',
 
             passwordHint:
-                'W�hle ein sicheres Passwort, das du nicht f�r andere Dienste verwendest.',
+                'Wähle ein sicheres Passwort, das du nicht für andere Dienste verwendest.',
 
             submit:
                 'Konto erstellen',
@@ -226,7 +226,7 @@ export const de = {
                 'Dein Konto wurde erstellt',
 
             successDescription:
-                '�berpr�fe deinen Posteingang und best�tige deine E-Mail-Adresse, bevor du dich anmeldest.',
+                'Überprüfe deinen Posteingang und bestätige deine E-Mail-Adresse, bevor du dich anmeldest.',
 
             termsPrefix:
                 'Mit der Erstellung eines Kontos akzeptierst du Averios',
@@ -235,7 +235,7 @@ export const de = {
                 'Nutzungsbedingungen',
 
             privacy:
-                'Datenschutzerkl�rung',
+                'Datenschutzerklärung',
 
             termsJoin:
                 'und',
@@ -249,22 +249,22 @@ export const de = {
                 'Passwort vergessen?',
 
             description:
-                'Gib deine E-Mail-Adresse ein und wir senden dir einen Link zum Zur�cksetzen deines Passworts.',
+                'Gib deine E-Mail-Adresse ein und wir senden dir einen Link zum Zurücksetzen deines Passworts.',
 
             submit:
-                'Link zum Zur�cksetzen senden',
+                'Link zum Zurücksetzen senden',
 
             submitting:
                 'Wird gesendet...',
 
             backToLogin:
-                'Zur�ck zur Anmeldung',
+                'Zurück zur Anmeldung',
 
             sentTitle:
-                '�berpr�fe deinen Posteingang',
+                'Überprüfe deinen Posteingang',
 
             sentDescription:
-                'Falls ein Konto mit dieser E-Mail-Adresse existiert, haben wir dir Anweisungen zum Zur�cksetzen des Passworts gesendet.',
+                'Falls ein Konto mit dieser E-Mail-Adresse existiert, haben wir dir Anweisungen zum Zurücksetzen des Passworts gesendet.',
         },
 
         reset: {
@@ -275,107 +275,107 @@ export const de = {
                 'Neues Passwort erstellen',
 
             description:
-                'W�hle ein neues Passwort f�r dein Averio-Konto.',
+                'Wähle ein neues Passwort für dein Averio-Konto.',
 
             newPassword:
                 'Neues Passwort',
 
             confirmNewPassword:
-                'Neues Passwort best�tigen',
+                'Neues Passwort bestätigen',
 
             submit:
-                'Passwort zur�cksetzen',
+                'Passwort zurücksetzen',
 
             submitting:
-                'Passwort wird zur�ckgesetzt...',
+                'Passwort wird zurückgesetzt...',
 
             successTitle:
-                'Passwort ge�ndert',
+                'Passwort geändert',
 
             successDescription:
-                'Dein Passwort wurde erfolgreich zur�ckgesetzt. Du kannst dich jetzt mit deinem neuen Passwort anmelden.',
+                'Dein Passwort wurde erfolgreich zurückgesetzt. Du kannst dich jetzt mit deinem neuen Passwort anmelden.',
 
             backToLogin:
-                'Zur�ck zur Anmeldung',
+                'Zurück zur Anmeldung',
 
             continueToLogin:
                 'Weiter zur Anmeldung',
 
             invalidLinkTitle:
-                'Ung�ltiger Link',
+                'Ungültiger Link',
 
             invalidLinkDescription:
-                'Dieser Link zum Zur�cksetzen des Passworts ist ung�ltig oder abgelaufen. Fordere einen neuen Link an, um fortzufahren.',
+                'Dieser Link zum Zurücksetzen des Passworts ist ungültig oder abgelaufen. Fordere einen neuen Link an, um fortzufahren.',
 
             requestNewLink:
                 'Neuen Link anfordern',
-            invalidTitle: 'Ung�ltiger Link',
+            invalidTitle: 'Ungültiger Link',
             invalidDescription:
-                'Dieser Link zum Zur�cksetzen des Passworts ist ung�ltig oder abgelaufen. Fordere einen neuen Link an, um fortzufahren.',
+                'Dieser Link zum Zurücksetzen des Passworts ist ungültig oder abgelaufen. Fordere einen neuen Link an, um fortzufahren.',
             requestAnother: 'Neuen Link anfordern',
         },
 
         verify: {
             checkEmailTitle:
-                '�berpr�fe deinen Posteingang',
+                'Überprüfe deinen Posteingang',
 
             checkEmailDescription:
-                'Wir haben eine Best�tigungs-E-Mail an {{email}} gesendet. �ffne die E-Mail und folge dem Link, um dein Konto zu best�tigen.',
+                'Wir haben eine Bestätigungs-E-Mail an {{email}} gesendet. Öffne die E-Mail und folge dem Link, um dein Konto zu bestätigen.',
 
             verifying:
-                'E-Mail-Adresse wird best�tigt...',
+                'E-Mail-Adresse wird bestätigt...',
 
             successTitle:
-                'E-Mail-Adresse best�tigt',
+                'E-Mail-Adresse bestätigt',
 
             successDescription:
-                'Deine E-Mail-Adresse wurde erfolgreich best�tigt. Du kannst jetzt mit Averio fortfahren.',
+                'Deine E-Mail-Adresse wurde erfolgreich bestätigt. Du kannst jetzt mit Averio fortfahren.',
 
             failureTitle:
-                'Best�tigung fehlgeschlagen',
+                'Bestätigung fehlgeschlagen',
 
             failureDescription:
-                'Dieser Best�tigungslink ist ung�ltig oder abgelaufen.',
+                'Dieser Bestätigungslink ist ungültig oder abgelaufen.',
 
             continue:
                 'Weiter zu Averio',
 
             backToLogin:
-                'Zur�ck zur Anmeldung',
-            failedTitle: 'Best�tigung fehlgeschlagen',
+                'Zurück zur Anmeldung',
+            failedTitle: 'Bestätigung fehlgeschlagen',
             failedDescription:
-                'Dieser Best�tigungslink ist ung�ltig oder abgelaufen.',
+                'Dieser Bestätigungslink ist ungültig oder abgelaufen.',
             checkEmailDescriptionWithoutEmail:
-                'Wir haben dir eine Best�tigungs-E-Mail gesendet. �ffne die E-Mail und folge dem Link, um dein Konto zu best�tigen.',
+                'Wir haben dir eine Bestätigungs-E-Mail gesendet. Öffne die E-Mail und folge dem Link, um dein Konto zu bestätigen.',
         },
 
         resend: {
             eyebrow:
-                'E-Mail-Best�tigung',
+                'E-Mail-Bestätigung',
 
             title:
-                'Best�tigungs-E-Mail erneut senden',
+                'Bestätigungs-E-Mail erneut senden',
 
             description:
-                'Gib die E-Mail-Adresse ein, mit der du dein Averio-Konto erstellt hast. Wir senden dir einen neuen Best�tigungslink.',
+                'Gib die E-Mail-Adresse ein, mit der du dein Averio-Konto erstellt hast. Wir senden dir einen neuen Bestätigungslink.',
 
             submit:
-                'Best�tigungs-E-Mail erneut senden',
+                'Bestätigungs-E-Mail erneut senden',
 
             submitting:
                 'Wird gesendet...',
 
             successTitle:
-                'Best�tigungs-E-Mail gesendet',
+                'Bestätigungs-E-Mail gesendet',
 
             successDescription:
-                'Falls ein Konto mit dieser E-Mail-Adresse existiert und noch best�tigt werden muss, haben wir einen neuen Best�tigungslink gesendet. Bitte �berpr�fe deinen Posteingang.',
+                'Falls ein Konto mit dieser E-Mail-Adresse existiert und noch bestätigt werden muss, haben wir einen neuen Bestätigungslink gesendet. Bitte überprüfe deinen Posteingang.',
 
             backToLogin:
-                'Zur�ck zur Anmeldung',
+                'Zurück zur Anmeldung',
 
             link:
-                'Best�tigungs-E-Mail erneut senden',
+                'Bestätigungs-E-Mail erneut senden',
         },
 
         logout: {
@@ -404,10 +404,10 @@ export const de = {
         title: 'Richte deinen Haushalt ein',
 
         description:
-            'Mit ein paar Angaben k�nnen wir dein finanzielles Zuhause einrichten und Averio auf dich abstimmen.',
+            'Mit ein paar Angaben können wir dein finanzielles Zuhause einrichten und Averio auf dich abstimmen.',
 
         householdOfOne:
-            'Dein Haushalt beginnt mit dir. Du kannst sp�ter jemanden einladen, wenn ihr eure Finanzen gemeinsam verwalten m�chtet.',
+            'Dein Haushalt beginnt mit dir. Du kannst später jemanden einladen, wenn ihr eure Finanzen gemeinsam verwalten möchtet.',
 
         displayName: 'Dein Name',
 
@@ -415,17 +415,17 @@ export const de = {
 
         country: 'Land',
 
-        currency: 'Standardw�hrung',
+        currency: 'Standardwährung',
 
         continue: 'Weiter',
         firstAccountNext:
-            'Dein Profil und dein Finanzhaushalt sind gespeichert. Als N�chstes: F�ge dein erstes Konto hinzu.',
+            'Dein Profil und dein Finanzhaushalt sind gespeichert. Als Nächstes: Füge dein erstes Konto hinzu.',
         common: {
             title:
                 'Mach Averio zu deinem Averio',
 
             subtitle:
-                'Mit wenigen Schritten k�nnen wir Averio an die Art anpassen, wie du deine Finanzen verwaltest.',
+                'Mit wenigen Schritten können wir Averio an die Art anpassen, wie du deine Finanzen verwaltest.',
 
             step:
                 'Schritt {{current}} von {{total}}',
@@ -440,10 +440,10 @@ export const de = {
                 'Gespeichert',
 
             skip:
-                'Vorerst �berspringen',
+                'Vorerst überspringen',
 
             finish:
-                'Einrichtung abschlie�en',
+                'Einrichtung abschließen',
         },
 
         welcome: {
@@ -454,7 +454,7 @@ export const de = {
                 'Richten wir dein finanzielles Zuhause ein',
 
             description:
-                'Averio organisiert deine Finanzen rund um einen Haushalt. Dieser Haushalt kann zun�chst nur aus dir bestehen und sp�ter wachsen, wenn du deine Finanzen mit jemandem gemeinsam verwalten m�chtest.',
+                'Averio organisiert deine Finanzen rund um einen Haushalt. Dieser Haushalt kann zunächst nur aus dir bestehen und später wachsen, wenn du deine Finanzen mit jemandem gemeinsam verwalten möchtest.',
 
             start:
                 'Einrichtung starten',
@@ -462,13 +462,13 @@ export const de = {
 
         profile: {
             title:
-                'Erz�hl uns ein wenig �ber dich',
+                'Erzähl uns ein wenig über dich',
 
             description:
-                'Damit k�nnen wir Averio besser auf dich abstimmen. Du kannst diese Angaben sp�ter jederzeit �ndern.',
+                'Damit können wir Averio besser auf dich abstimmen. Du kannst diese Angaben später jederzeit ändern.',
 
             fullNameLabel:
-                'Vollst�ndiger Name',
+                'Vollständiger Name',
 
             fullNamePlaceholder:
                 'Dein Name',
@@ -477,16 +477,16 @@ export const de = {
                 'Land',
 
             countryPlaceholder:
-                'Land ausw�hlen',
+                'Land auswählen',
 
             genderLabel:
                 'Geschlecht',
 
             genderPlaceholder:
-                'Option ausw�hlen',
+                'Option auswählen',
 
             genderMale:
-                'M�nnlich',
+                'Männlich',
 
             genderFemale:
                 'Weiblich',
@@ -506,13 +506,13 @@ export const de = {
                 'Beginne mit deinem Haushalt',
 
             description:
-                'Jedes Averio-Konto geh�rt zu einem Haushalt. Zu Beginn kann das einfach dein pers�nlicher Haushalt sein.',
+                'Jedes Averio-Konto gehört zu einem Haushalt. Zu Beginn kann das einfach dein persönlicher Haushalt sein.',
 
             householdOfOneTitle:
                 'Alleine starten',
 
             householdOfOneDescription:
-                'Erstelle einen Haushalt nur f�r dich. Sp�ter kannst du jemanden einladen oder einem anderen Haushalt beitreten, ohne deine Finanzen neu aufbauen zu m�ssen.',
+                'Erstelle einen Haushalt nur für dich. Später kannst du jemanden einladen oder einem anderen Haushalt beitreten, ohne deine Finanzen neu aufbauen zu müssen.',
 
             createTitle:
                 'Erstelle deinen Haushalt',
@@ -530,7 +530,7 @@ export const de = {
                 'Der Name dient lediglich dazu, deinen Haushalt innerhalb von Averio leichter zu erkennen.',
 
             privacyTitle:
-                'Du beh�ltst die Kontrolle',
+                'Du behältst die Kontrolle',
 
             privacyDescription:
                 'Ein gemeinsamer Haushalt bedeutet nicht automatisch, dass jedes Konto oder jede Transaktion geteilt werden muss.',
@@ -541,10 +541,10 @@ export const de = {
                 'Dein erstes Konto',
 
             title:
-                'F�ge das Konto hinzu, das du am h�ufigsten verwendest',
+                'Füge das Konto hinzu, das du am häufigsten verwendest',
 
             description:
-                'Konten sind der Ausgangspunkt f�r Averio, um zu verstehen, wo sich dein Geld befindet.',
+                'Konten sind der Ausgangspunkt für Averio, um zu verstehen, wo sich dein Geld befindet.',
 
             nameLabel:
                 'Kontoname',
@@ -556,13 +556,13 @@ export const de = {
                 'Kontotyp',
 
             typePlaceholder:
-                'Kontotyp ausw�hlen',
+                'Kontotyp auswählen',
 
             currencyLabel:
-                'W�hrung',
+                'Währung',
 
             currencyPlaceholder:
-                'W�hrung ausw�hlen',
+                'Währung auswählen',
 
             balanceLabel:
                 'Aktueller Kontostand',
@@ -571,10 +571,10 @@ export const de = {
                 '0,00',
 
             balanceHelper:
-                'Gib den aktuell verf�gbaren Kontostand dieses Kontos ein.',
+                'Gib den aktuell verfügbaren Kontostand dieses Kontos ein.',
 
             skipDescription:
-                'Du kannst diesen Schritt auch �berspringen und sp�ter ein Konto hinzuf�gen.',
+                'Du kannst diesen Schritt auch überspringen und später ein Konto hinzufügen.',
         },
 
         complete: {
@@ -582,7 +582,7 @@ export const de = {
                 'Averio ist bereit',
 
             description:
-                'Dein Haushalt wurde eingerichtet. Jetzt kannst du Konten, Transaktionen und Ziele hinzuf�gen.',
+                'Dein Haushalt wurde eingerichtet. Jetzt kannst du Konten, Transaktionen und Ziele hinzufügen.',
 
             action:
                 'Weiter zu Averio',
@@ -593,18 +593,18 @@ export const de = {
                 'Einrichtung fortsetzen',
 
             description:
-                'Wir haben deinen Fortschritt gespeichert. Du kannst dort weitermachen, wo du aufgeh�rt hast.',
+                'Wir haben deinen Fortschritt gespeichert. Du kannst dort weitermachen, wo du aufgehört hast.',
 
             action:
                 'Einrichtung fortsetzen',
         },
 
         stepProgress: 'Schritt {{current}} von {{total}}',
-        finishSetup: 'Einrichtung abschlie�en',
+        finishSetup: 'Einrichtung abschließen',
         setupCompleted: 'Deine Einrichtung ist abgeschlossen.',
 
         steps: {
-            profile: '�ber dich',
+            profile: 'Über dich',
             household: 'Dein Finanzhaushalt',
             firstAccount: 'Dein erstes Konto',
         },
@@ -617,20 +617,20 @@ export const de = {
             cash: 'Bargeld',
             creditCard: 'Kreditkarte',
 
-            sharing: 'F�r wen ist dieses Konto?',
+            sharing: 'Für wen ist dieses Konto?',
             shared: 'Gemeinsames Haushaltskonto',
-            personalVisible: 'Mein Konto, f�r den Haushalt sichtbar',
+            personalVisible: 'Mein Konto, für den Haushalt sichtbar',
             private: 'Mein privates Konto',
 
             privateHelp:
-                'Nur du kannst dieses Konto sehen. Es wird nicht in Haushaltssummen ber�cksichtigt.',
+                'Nur du kannst dieses Konto sehen. Es wird nicht in Haushaltssummen berücksichtigt.',
             visibleHelp:
-                'Haushaltsmitglieder k�nnen dieses Konto sehen, auch Personen, die du sp�ter einl�dst.',
+                'Haushaltsmitglieder können dieses Konto sehen, auch Personen, die du später einlädst.',
             includeInReports: 'In Haushaltsberichte einbeziehen',
 
-            currency: 'Kontow�hrung',
+            currency: 'Kontowährung',
             currencyHelp:
-                'Diese kann von deiner Berichtsw�hrung abweichen. Nach dem Erstellen des Kontos kann sie nicht ge�ndert werden.',
+                'Diese kann von deiner Berichtswährung abweichen. Nach dem Erstellen des Kontos kann sie nicht geändert werden.',
 
             balanceKind: 'Kreditkartensaldo',
             owed: 'Offener Betrag',
@@ -638,16 +638,16 @@ export const de = {
             balance: 'Kontostand',
             balanceDate: 'Kontostand am Ende des Tages',
             balanceHelp:
-                'Gib den Kontostand am Ende des ausgew�hlten Tages in der Kontow�hrung ein.',
+                'Gib den Kontostand am Ende des ausgewählten Tages in der Kontowährung ein.',
 
-            invalidBalance: 'Gib einen g�ltigen Kontostand ein.',
+            invalidBalance: 'Gib einen gültigen Kontostand ein.',
             enterPositiveAmount:
-                'Gib null oder einen positiven Betrag ein. W�hle aus, ob es sich um einen offenen Betrag oder ein Guthaben handelt.',
+                'Gib null oder einen positiven Betrag ein. Wähle aus, ob es sich um einen offenen Betrag oder ein Guthaben handelt.',
         },
     },
 
     navigation: {
-        dashboard: '�bersicht',
+        dashboard: 'Übersicht',
         household: 'Haushalt',
         accounts: 'Konten',
         transactions: 'Transaktionen',
@@ -660,10 +660,10 @@ export const de = {
 
     dashboard: {
         title:
-            '�bersicht',
+            'Übersicht',
 
         householdOverview:
-            'Haushalts�bersicht',
+            'Haushaltsübersicht',
 
         currentBalance:
             'Aktueller Kontostand',
@@ -685,30 +685,30 @@ export const de = {
 
         empty: {
             title:
-                'Hier beginnt deine finanzielle �bersicht',
+                'Hier beginnt deine finanzielle Übersicht',
 
             description:
-                'F�ge ein Konto und deine ersten Transaktionen hinzu, um deine �bersicht aufzubauen.',
+                'Füge ein Konto und deine ersten Transaktionen hinzu, um deine Übersicht aufzubauen.',
         },
         greeting: 'Hallo, {{name}}',
         recordedBalanceHelp:
-            'Diese �bersicht verwendet deine erfassten Kontost�nde. Transaktionen werden noch nicht ber�cksichtigt.',
+            'Diese Übersicht verwendet deine erfassten Kontostände. Transaktionen werden noch nicht berücksichtigt.',
 
         householdBalances: 'Erfasste Haushaltssalden',
-        reportingCurrency: 'Berichtsw�hrung: {{currency}}',
+        reportingCurrency: 'Berichtswährung: {{currency}}',
         noConversion:
-            'Jede W�hrung wird separat angezeigt. Es erfolgt keine W�hrungsumrechnung.',
+            'Jede Währung wird separat angezeigt. Es erfolgt keine Währungsumrechnung.',
         noReportedAccounts:
             'Keine aktiven Konten sind in den Haushaltsberichten enthalten.',
 
         recordedOn: 'Erfasst zum Ende des Tages {{date}}',
-        recordedBetween: 'Stichtage: {{from}}-{{to}}',
+        recordedBetween: 'Stichtage: {{from}}–{{to}}',
 
         accountsTitle: 'Deine Konten',
         manageAccounts: 'Konten verwalten',
         noActiveAccounts: 'Du hast keine aktiven Konten.',
 
-        privateAccount: 'Privat  nicht in Haushaltsberichten enthalten',
+        privateAccount: 'Privat · nicht in Haushaltsberichten enthalten',
         includedAccount: 'In Haushaltsberichten enthalten',
         excludedAccount: 'Nicht in Haushaltsberichten enthalten',
     },
@@ -727,7 +727,7 @@ export const de = {
             'Mitglied',
 
         owner:
-            'Eigent�mer',
+            'Eigentümer',
 
         you:
             'Du',
@@ -745,7 +745,7 @@ export const de = {
             'Haushalt verlassen',
 
         personalHousehold:
-            'Pers�nlicher Haushalt',
+            'Persönlicher Haushalt',
 
         sharedHousehold:
             'Gemeinsamer Haushalt',
@@ -755,7 +755,7 @@ export const de = {
                 'Dein Haushalt beginnt mit dir',
 
             description:
-                'Du kannst Averio alleine nutzen oder jemanden einladen, sobald ihr eure Finanzen gemeinsam verwalten m�chtet.',
+                'Du kannst Averio alleine nutzen oder jemanden einladen, sobald ihr eure Finanzen gemeinsam verwalten möchtet.',
         },
     },
 
@@ -767,7 +767,7 @@ export const de = {
             'Sieh, wo sich das Geld deines Haushalts befindet.',
 
         addAccount:
-            'Konto hinzuf�gen',
+            'Konto hinzufügen',
 
         accountName:
             'Kontoname',
@@ -776,7 +776,7 @@ export const de = {
             'Kontotyp',
 
         currency:
-            'W�hrung',
+            'Währung',
 
         balance:
             'Kontostand',
@@ -800,10 +800,10 @@ export const de = {
                 'Noch keine Konten',
 
             description:
-                'F�ge dein erstes Konto hinzu, um Kontost�nde und Transaktionen zu erfassen.',
+                'Füge dein erstes Konto hinzu, um Kontostände und Transaktionen zu erfassen.',
 
             action:
-                'Konto hinzuf�gen',
+                'Konto hinzufügen',
         },
     },
 
@@ -812,7 +812,7 @@ export const de = {
             'Transaktionen',
 
         addTransaction:
-            'Transaktion hinzuf�gen',
+            'Transaktion hinzufügen',
 
         income:
             'Einnahme',
@@ -821,7 +821,7 @@ export const de = {
             'Ausgabe',
 
         transfer:
-            '�berweisung',
+            'Überweisung',
 
         date:
             'Datum',
@@ -836,7 +836,7 @@ export const de = {
             'Betrag',
 
         merchant:
-            'H�ndler',
+            'Händler',
 
         description:
             'Beschreibung',
@@ -852,7 +852,7 @@ export const de = {
                 'Noch keine Transaktionen',
 
             description:
-                'Sobald du Transaktionen hinzuf�gst, werden sie hier angezeigt.',
+                'Sobald du Transaktionen hinzufügst, werden sie hier angezeigt.',
         },
     },
 
@@ -861,7 +861,7 @@ export const de = {
             'Ziele',
 
         addGoal:
-            'Ziel hinzuf�gen',
+            'Ziel hinzufügen',
 
         targetAmount:
             'Zielbetrag',
@@ -915,25 +915,25 @@ export const de = {
             'Dieses Feld ist erforderlich.',
 
         invalidEmail:
-            'Gib eine g�ltige E-Mail-Adresse ein.',
+            'Gib eine gültige E-Mail-Adresse ein.',
 
         passwordTooShort:
             'Das Passwort muss mindestens {{min}} Zeichen enthalten.',
 
         passwordsDoNotMatch:
-            'Die Passw�rter stimmen nicht �berein.',
+            'Die Passwörter stimmen nicht überein.',
 
         invalidAmount:
-            'Gib einen g�ltigen Betrag ein.',
+            'Gib einen gültigen Betrag ein.',
 
         amountMustBePositive:
-            'Der Betrag muss gr��er als null sein.',
+            'Der Betrag muss größer als null sein.',
 
         nameTooLong:
-            'Der Name darf h�chstens {{max}} Zeichen enthalten.',
+            'Der Name darf höchstens {{max}} Zeichen enthalten.',
 
         invalidSelection:
-            'W�hle eine g�ltige Option aus.',
+            'Wähle eine gültige Option aus.',
     },
 
     errors: {
@@ -941,16 +941,16 @@ export const de = {
             'Etwas ist schiefgelaufen',
 
         genericDescription:
-            'Wir konnten deine Anfrage nicht abschlie�en. Bitte versuche es erneut.',
+            'Wir konnten deine Anfrage nicht abschließen. Bitte versuche es erneut.',
 
         networkTitle:
             'Verbindungsproblem',
 
         networkDescription:
-            'Averio konnte nicht erreicht werden. �berpr�fe deine Verbindung und versuche es erneut.',
+            'Averio konnte nicht erreicht werden. Überprüfe deine Verbindung und versuche es erneut.',
 
         unauthorized:
-            'Du bist nicht berechtigt, diese Aktion auszuf�hren.',
+            'Du bist nicht berechtigt, diese Aktion auszuführen.',
 
         forbidden:
             'Du hast keinen Zugriff auf diese Ressource.',
@@ -962,12 +962,12 @@ export const de = {
             'Diese Aktion steht im Konflikt mit dem aktuellen Zustand deiner Daten.',
 
         validation:
-            'Einige deiner Eingaben m�ssen �berpr�ft werden.',
+            'Einige deiner Eingaben müssen überprüft werden.',
     },
 
     notifications: {
         changesSaved:
-            '�nderungen gespeichert.',
+            'Änderungen gespeichert.',
 
         accountCreated:
             'Konto erfolgreich erstellt.',
@@ -982,7 +982,7 @@ export const de = {
             'Profil erfolgreich aktualisiert.',
 
         transactionCreated:
-            'Transaktion erfolgreich hinzugef�gt.',
+            'Transaktion erfolgreich hinzugefügt.',
 
         goalCreated:
             'Ziel erfolgreich erstellt.',
@@ -990,10 +990,10 @@ export const de = {
 
     accessibility: {
         openMenu:
-            'Men� �ffnen',
+            'Menü öffnen',
 
         closeMenu:
-            'Men� schlie�en',
+            'Menü schließen',
 
         showPassword:
             'Passwort anzeigen',
@@ -1002,10 +1002,10 @@ export const de = {
             'Passwort ausblenden',
 
         openLanguageSelector:
-            'Sprache �ndern',
+            'Sprache ändern',
 
         openThemeSelector:
-            'Darstellung �ndern',
+            'Darstellung ändern',
 
         logoAlt:
             'Averio',
@@ -1019,10 +1019,9 @@ export const de = {
             'Seite nicht gefunden',
 
         description:
-            'Die gesuchte Seite existiert nicht oder wurde m�glicherweise verschoben.',
+            'Die gesuchte Seite existiert nicht oder wurde möglicherweise verschoben.',
 
         action:
-            'Zur �bersicht',
+            'Zur Übersicht',
     },
 } as const
-
