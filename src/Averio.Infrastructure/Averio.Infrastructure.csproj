@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <RootNamespace>Averio.Infrastructure</RootNamespace>
@@ -40,4 +40,3 @@
   </ItemGroup>
 
 </Project>
-
