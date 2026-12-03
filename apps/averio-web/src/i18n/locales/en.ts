@@ -21,6 +21,10 @@ export const en = {
             ReimbursementPaymentOverdue: 'Check an overdue reimbursement',
             RecurringConfirmationDue: 'Review a recurring transaction',
             RecurringNeedsReview: 'Fix a recurring transaction rule',
+            HouseholdTransactionCreated: 'Someone added a household transaction',
+            HouseholdTransactionUpdated: 'Someone changed a household transaction',
+            HouseholdTransferCreated: 'Someone created a transfer you can see',
+            HouseholdTransferUpdated: 'Someone changed a transfer you can see',
         },
     },
     common: {

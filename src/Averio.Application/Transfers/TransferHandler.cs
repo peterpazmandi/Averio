@@ -12,6 +12,7 @@ namespace Averio.Application.Transfers;
 public sealed class TransferHandler(ICurrentUser currentUser, IHouseholdRepository households,
     ITransferRepository transfers, IValidator<TransferInput> validator,
     IUnitOfWork unitOfWork, TimeProvider timeProvider,
+    Averio.Application.Notifications.IHouseholdActivityNotifications householdNotifications,
     PersonalMoneyHandler personalMoney)
 {
     public async Task<Guid> CreateAsync(Guid householdId, Guid sourceId, Guid destinationId,
@@ -39,7 +40,10 @@ public sealed class TransferHandler(ICurrentUser currentUser, IHouseholdReposito
         }
         // Both legs are columns of one row: one SaveChanges is an atomic financial mutation.
         await unitOfWork.SaveChangesAsync(ct);
+        var recipients = await householdNotifications.StageTransferAsync(householdId, member.UserId, transfer.Id, false, ct);
+        await unitOfWork.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        await householdNotifications.PublishAsync(recipients, ct);
         return transfer.Id;
     }
 
@@ -61,7 +65,10 @@ public sealed class TransferHandler(ICurrentUser currentUser, IHouseholdReposito
             input.Note, timeProvider.GetUtcNow());
         await personalMoney.CorrectTransferAsync(transfer, member, source, destination, ct);
         await unitOfWork.SaveChangesAsync(ct);
+        var recipients = await householdNotifications.StageTransferAsync(householdId, member.UserId, transfer.Id, true, ct);
+        await unitOfWork.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        await householdNotifications.PublishAsync(recipients, ct);
     }
 
     public async Task VoidAsync(Guid householdId, Guid id, DateTimeOffset expectedUpdatedAt, CancellationToken ct)

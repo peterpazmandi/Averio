@@ -19,6 +19,8 @@ public sealed record RecurringResult(RecurringRule Rule, string Currency, bool C
 
 public sealed class RecurringHandler(ICurrentUser currentUser, IHouseholdRepository households,
     IAccountRepository accounts, IRecurringRepository rules, IUnitOfWork uow,
+    Averio.Application.Notifications.INotificationInbox inbox,
+    Averio.Application.Notifications.IHouseholdActivityNotifications householdNotifications,
     TransactionReferenceResolver references, IValidator<TransactionInput> validator,
     CreateTransactionHandler posting, TimeProvider clock, IActivityRepository activities, IReimbursementRepository reimbursements, ITransactionRepository transactions)
 {
@@ -78,7 +80,9 @@ public sealed class RecurringHandler(ICurrentUser currentUser, IHouseholdReposit
         else rule.Update(input.CategoryId, input.Name, input.Amount, input.Visibility, input.EndsOn,
             input.Automatic, input.IsPaused, input.IsStopped, clock.GetUtcNow(), drafts, labels, input.Merchant, input.Note, input.ActivityId);
         rule.SetReimbursement(input.Reimbursement);
-        await uow.SaveChangesAsync(ct); await tx.CommitAsync(ct); return rule.Id;
+        await uow.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        await inbox.ReconcileRecipientAsync(member.UserId, ct);
+        return rule.Id;
     }
     private async Task ValidateAsync(Guid householdId, HouseholdMember member, RecurringInput input, IReadOnlyList<TransactionItemInput> items, IReadOnlyList<Guid> labels, RecurringRule? existing, bool active, CancellationToken ct)
     {
@@ -150,7 +154,13 @@ public sealed class RecurringHandler(ICurrentUser currentUser, IHouseholdReposit
         if (rule.Version != expected) throw Changed();
         if (itemAmounts is not null && itemAmounts.Count != rule.Items.Count) throw Invalid();
         var result = await ResolveLocked(rule, member, UserId, dueOn, skip, amount, ct, itemAmounts);
-        await tx.CommitAsync(ct); return result;
+        var recipients = result is Guid posted
+            ? await householdNotifications.StageTransactionAsync(householdId, UserId, posted, false, ct) : [];
+        await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        await householdNotifications.PublishAsync(recipients, ct);
+        await inbox.ReconcileRecipientAsync(UserId, ct);
+        return result;
     }
     public async Task<bool> AutomaticAsync(RecurringCandidate candidate, CancellationToken ct)
     {
@@ -159,8 +169,13 @@ public sealed class RecurringHandler(ICurrentUser currentUser, IHouseholdReposit
         var rule = await rules.GetAsync(candidate.HouseholdId, member.Id, candidate.RuleId, ct);
         if (rule is null || rule.Version != candidate.Version || !rule.Automatic || rule.IsPaused || rule.IsStopped
             || rule.IsBlocked || rule.NextDueOn is not DateOnly due || due > Today) return false;
-        await ResolveLocked(rule, member, candidate.UserId, due, false, null, ct);
-        await tx.CommitAsync(ct); return true;
+        var posted = await ResolveLocked(rule, member, candidate.UserId, due, false, null, ct);
+        var recipients = posted is Guid transactionId
+            ? await householdNotifications.StageTransactionAsync(candidate.HouseholdId, candidate.UserId, transactionId, false, ct) : [];
+        await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        await householdNotifications.PublishAsync(recipients, ct);
+        return true;
     }
     public async Task BlockAsync(RecurringCandidate candidate, CancellationToken ct)
     {
@@ -169,6 +184,7 @@ public sealed class RecurringHandler(ICurrentUser currentUser, IHouseholdReposit
         var rule = await rules.GetAsync(candidate.HouseholdId, member.Id, candidate.RuleId, ct);
         if (rule is null || rule.Version != candidate.Version) return;
         rule.Block(clock.GetUtcNow()); await uow.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        await inbox.ReconcileRecipientAsync(candidate.UserId, ct);
     }
     private async Task<Guid?> ResolveLocked(RecurringRule rule, HouseholdMember member, Guid userId, DateOnly dueOn, bool skip, decimal? amount, CancellationToken ct, IReadOnlyList<decimal>? itemAmounts = null)
     {

@@ -21,6 +21,10 @@ export const hu = {
             ReimbursementPaymentOverdue: 'Nézz rá a késő költségtérítésre',
             RecurringConfirmationDue: 'Nézd át az ismétlődő tranzakciót',
             RecurringNeedsReview: 'Javítsd az ismétlődő szabályt',
+            HouseholdTransactionCreated: 'Valaki háztartási tranzakciót rögzített',
+            HouseholdTransactionUpdated: 'Valaki módosított egy háztartási tranzakciót',
+            HouseholdTransferCreated: 'Valaki létrehozott egy számodra látható átvezetést',
+            HouseholdTransferUpdated: 'Valaki módosított egy számodra látható átvezetést',
         },
     },
     common: {

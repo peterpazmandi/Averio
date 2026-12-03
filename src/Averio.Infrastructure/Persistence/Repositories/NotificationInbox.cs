@@ -13,9 +13,15 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
     private const string Overdue = "ReimbursementPaymentOverdue";
     private const string Confirmation = "RecurringConfirmationDue";
     private const string Review = "RecurringNeedsReview";
+    private const string TransactionCreated = "HouseholdTransactionCreated";
+    private const string TransactionUpdated = "HouseholdTransactionUpdated";
+    private const string TransferCreated = "HouseholdTransferCreated";
+    private const string TransferUpdated = "HouseholdTransferUpdated";
     private static bool IsClaim(string type) => type is Submission or Overdue;
+    private static bool IsReminder(string type) => type is Submission or Overdue or Confirmation or Review;
     private sealed record Scope(Guid HouseholdId, Guid MemberId,
-        HashSet<(string Type, Guid TargetId, string OccurrenceKey)> Current);
+        HashSet<(string Type, Guid TargetId, string OccurrenceKey)> Current,
+        HashSet<Guid> Transactions, HashSet<Guid> Transfers);
 
     private async Task<List<Scope>> ScopesAsync(Guid userId, IReadOnlyList<UserNotification> candidates, CancellationToken ct)
     {
@@ -30,6 +36,10 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
                 && n.HouseholdMemberId == membership.MemberId).ToArray();
             var claimIds = relevant.Where(n => IsClaim(n.Type)).Select(n => n.TargetId).Distinct().ToArray();
             var ruleIds = relevant.Where(n => n.Type is Confirmation or Review).Select(n => n.TargetId).Distinct().ToArray();
+            var transactionIds = relevant.Where(n => n.Type is TransactionCreated or TransactionUpdated)
+                .Select(n => n.TargetId).Distinct().ToArray();
+            var transferIds = relevant.Where(n => n.Type is TransferCreated or TransferUpdated)
+                .Select(n => n.TargetId).Distinct().ToArray();
             ReimbursementClaim[] claims = claimIds.Length == 0 ? [] : await ReimbursementRepository.Visible(db, membership.HouseholdId, membership.MemberId)
                 .AsNoTracking().Include(c => c.Payments).Where(c => claimIds.Contains(c.Id)
                     && db.Transactions.Any(t => t.Id == c.TransactionId && t.Status == TransactionStatus.Posted
@@ -37,6 +47,17 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
             RecurringRule[] rules = ruleIds.Length == 0 ? [] : await db.Set<RecurringRule>().AsNoTracking()
                 .Where(r => r.HouseholdId == membership.HouseholdId && r.HouseholdMemberId == membership.MemberId
                     && ruleIds.Contains(r.Id) && !r.IsPaused && !r.IsStopped).ToArrayAsync(ct);
+            Guid[] visibleTransactions = transactionIds.Length == 0 ? [] : await db.VisibleTransactions(membership.HouseholdId, membership.MemberId)
+                .AsNoTracking().Where(t => transactionIds.Contains(t.Id) && t.Visibility == TransactionVisibility.Household
+                    && t.Status == TransactionStatus.Posted).Select(t => t.Id).ToArrayAsync(ct);
+            var visibleAccounts = db.Accounts.AsNoTracking().Where(a => a.HouseholdId == membership.HouseholdId
+                && (a.Visibility == Averio.Domain.Accounts.AccountVisibility.Household
+                    || a.Owners.Any(o => o.HouseholdMemberId == membership.MemberId)));
+            Guid[] visibleTransfers = transferIds.Length == 0 ? [] : await db.Transfers.AsNoTracking()
+                .Where(t => t.HouseholdId == membership.HouseholdId && transferIds.Contains(t.Id)
+                    && t.VoidedAt == null && (visibleAccounts.Any(a => a.Id == t.SourceAccountId)
+                        || visibleAccounts.Any(a => a.Id == t.DestinationAccountId)))
+                .Select(t => t.Id).ToArrayAsync(ct);
             var current = new HashSet<(string Type, Guid TargetId, string OccurrenceKey)>();
             foreach (var claim in claims)
             {
@@ -54,14 +75,17 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
                 else if (!rule.Automatic && rule.NextDueOn is DateOnly next && next <= today)
                     current.Add((Confirmation, rule.Id, next.ToString("yyyy-MM-dd")));
             }
-            result.Add(new(membership.HouseholdId, membership.MemberId, current));
+            result.Add(new(membership.HouseholdId, membership.MemberId, current,
+                visibleTransactions.ToHashSet(), visibleTransfers.ToHashSet()));
         }
         return result;
     }
 
     private static bool Allowed(UserNotification n, IReadOnlyList<Scope> scopes) => scopes.Any(s =>
         s.HouseholdId == n.HouseholdId && s.MemberId == n.HouseholdMemberId &&
-        s.Current.Contains((n.Type, n.TargetId, n.OccurrenceKey)));
+        (s.Current.Contains((n.Type, n.TargetId, n.OccurrenceKey))
+            || (n.Type is TransactionCreated or TransactionUpdated) && s.Transactions.Contains(n.TargetId)
+            || (n.Type is TransferCreated or TransferUpdated) && s.Transfers.Contains(n.TargetId)));
 
     // Opening the inbox and the nightly worker materialize reminders. Bell counts only read
     // existing rows, so polling never takes this lock or scans all claims and rules.
@@ -109,9 +133,14 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
                         next.ToString("yyyy-MM-dd"), now));
             }
         }
-        var existing = await db.UserNotifications.Where(n => n.RecipientUserId == userId && n.ResolvedAt == null).ToArrayAsync(ct);
+        var activeHouseholds = memberships.Select(m => m.HouseholdId).ToArray();
+        var existing = await db.UserNotifications.Where(n => n.RecipientUserId == userId && n.ResolvedAt == null
+            && (n.Type == Submission || n.Type == Overdue || n.Type == Confirmation || n.Type == Review
+                || !activeHouseholds.Contains(n.HouseholdId))).ToArrayAsync(ct);
         var keys = due.Select(n => (n.Type, n.TargetId, n.OccurrenceKey)).ToHashSet();
-        var stale = existing.Where(n => !keys.Contains((n.Type, n.TargetId, n.OccurrenceKey))).ToArray();
+        var stale = existing.Where(n =>
+            !activeHouseholds.Contains(n.HouseholdId)
+            || IsReminder(n.Type) && !keys.Contains((n.Type, n.TargetId, n.OccurrenceKey))).ToArray();
         foreach (var row in stale) row.Resolve(now);
         // Look up only candidate occurrences. Historical read/dismissed rows still prevent
         // recreation, but years of unrelated history are never loaded into the inbox.
@@ -276,4 +305,6 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
             after = users[^1];
         }
     }
+
+    public Task ReconcileRecipientAsync(Guid userId, CancellationToken ct) => ReconcileAsync(userId, ct);
 }

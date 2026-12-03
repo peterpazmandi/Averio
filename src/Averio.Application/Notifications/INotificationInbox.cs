@@ -11,7 +11,17 @@ public interface INotificationInbox
     Task<int> MarkAllReadAsync(Guid userId, Guid householdId, CancellationToken ct);
     Task<bool> DismissAsync(Guid userId, Guid id, CancellationToken ct);
     Task ReconcileAllAsync(CancellationToken ct);
+    Task ReconcileRecipientAsync(Guid userId, CancellationToken ct);
     Task<IReadOnlyList<NotificationItem>> EmailCandidatesAsync(Guid userId, bool reimbursements, bool recurring, CancellationToken ct);
+}
+
+public interface IHouseholdActivityNotifications
+{
+    Task<IReadOnlyList<Guid>> StageTransactionAsync(Guid householdId, Guid actorUserId, Guid transactionId,
+        bool updated, CancellationToken ct);
+    Task<IReadOnlyList<Guid>> StageTransferAsync(Guid householdId, Guid actorUserId, Guid transferId,
+        bool updated, CancellationToken ct);
+    Task PublishAsync(IReadOnlyList<Guid> recipientUserIds, CancellationToken ct);
 }
 
 public interface INotificationEmailDelivery

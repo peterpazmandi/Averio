@@ -1,6 +1,8 @@
 using Averio.Application.Notifications;
 using Averio.Application.Transactions.Common;
 using Averio.Application.Transactions.CreateTransaction;
+using Averio.Application.Transactions.UpdateTransaction;
+using Averio.Application.Transfers;
 using Averio.Domain.Accounts;
 using Averio.Domain.Common;
 using Averio.Domain.Categories;
@@ -90,9 +92,10 @@ internal static class NotificationVerification
                 throw new Exception("Corrected blocked rule still has an actionable notification.");
         }
 
-        await VerifyClaimVisibility();
         if (signals.Recipients.Contains(f.MemberUserId))
             throw new Exception("A private owner reminder signaled another household member.");
+        await VerifyClaimVisibility();
+        await VerifyHouseholdEvents();
         user.UserId = f.MemberUserId;
         await using (var scope = provider.CreateAsyncScope())
         {
@@ -105,6 +108,109 @@ internal static class NotificationVerification
         await VerifyDeparture();
         await VerifyInboxLimit();
         user.UserId = f.OwnerUserId;
+
+        async Task VerifyHouseholdEvents()
+        {
+            signals.Recipients.Clear();
+            user.UserId = f.MemberUserId;
+            Guid createdId;
+            await using (var scope = provider.CreateAsyncScope())
+            {
+                createdId = await scope.ServiceProvider.GetRequiredService<CreateTransactionHandler>()
+                    .HandleAsync(new CreateTransactionCommand(f.HouseholdId, f.HouseholdAccountId,
+                        TransactionKind.Expense, TransactionVisibility.Household, null, null, today,
+                        [new TransactionItemInput("Household activity", TestIds.Groceries, 12m)], []), ct);
+            }
+            if (!signals.Recipients.Contains(f.OwnerUserId) || signals.Recipients.Contains(f.MemberUserId))
+                throw new Exception("A household transaction did not signal only the other member.");
+            await using (var scope = provider.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+                var inbox = scope.ServiceProvider.GetRequiredService<INotificationInbox>();
+                var row = await db.UserNotifications.AsNoTracking().SingleAsync(n => n.TargetId == createdId
+                    && n.Type == "HouseholdTransactionCreated", ct);
+                if (row.RecipientUserId != f.OwnerUserId || !await inbox.MarkReadAsync(f.OwnerUserId, row.Id, ct)
+                    || await inbox.MarkReadAsync(f.MemberUserId, row.Id, ct))
+                    throw new Exception("Household transaction recipient authorization failed.");
+            }
+            signals.Recipients.Clear();
+            await using (var scope = provider.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+                var transaction = await db.Transactions.Include(t => t.Items).SingleAsync(t => t.Id == createdId, ct);
+                await scope.ServiceProvider.GetRequiredService<UpdateTransactionHandler>().HandleAsync(
+                    new UpdateTransactionCommand(f.HouseholdId, createdId, f.HouseholdAccountId,
+                        TransactionKind.Expense, TransactionVisibility.Household, null, "Updated", today,
+                        transaction.Items.OrderBy(i => i.Position)
+                            .Select(i => new TransactionItemInput(i.Description, i.CategoryId, i.Amount, ExistingItemId: i.Id)).ToArray(),
+                        [], transaction.UpdatedAt), ct);
+            }
+            if (signals.Recipients.Count(id => id == f.OwnerUserId) != 1)
+                throw new Exception("Updating a household transaction did not signal the other member once.");
+
+            var otherAccount = Account.Create(f.HouseholdId, [], "Notification transfer destination",
+                AccountType.Savings, AccountScope.Household, AccountVisibility.Household, true,
+                CurrencyCode.Eur, 0, today, clock.GetUtcNow());
+            await using (var scope = provider.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+                db.Accounts.Add(otherAccount);
+                await db.SaveChangesAsync(ct);
+            }
+            signals.Recipients.Clear();
+            Guid transferId;
+            await using (var scope = provider.CreateAsyncScope())
+            {
+                transferId = await scope.ServiceProvider.GetRequiredService<TransferHandler>()
+                    .CreateAsync(f.HouseholdId, f.HouseholdAccountId, otherAccount.Id,
+                        new TransferInput(5, 5, today, null), ct);
+            }
+            if (signals.Recipients.Count(id => id == f.OwnerUserId) != 1)
+                throw new Exception("A shared transfer did not signal the other member.");
+            await using (var scope = provider.CreateAsyncScope())
+            {
+                var transfer = scope.ServiceProvider.GetRequiredService<TransferHandler>();
+                var detail = await transfer.GetAsync(f.HouseholdId, transferId, ct);
+                await transfer.UpdateAsync(f.HouseholdId, transferId,
+                    new TransferInput(6, 6, today, null), detail.UpdatedAt, ct);
+            }
+            if (signals.Recipients.Count(id => id == f.OwnerUserId) != 2)
+                throw new Exception("A transfer edit did not signal the other member.");
+            user.UserId = f.OwnerUserId;
+            signals.Recipients.Clear();
+            await using (var scope = provider.CreateAsyncScope())
+            {
+                transferId = await scope.ServiceProvider.GetRequiredService<TransferHandler>()
+                    .CreateAsync(f.HouseholdId, f.HouseholdAccountId, f.PrivateAccountId,
+                        new TransferInput(7, 7, today, null), ct);
+            }
+            if (signals.Recipients.Count(id => id == f.MemberUserId) != 1 || signals.Recipients.Contains(f.OwnerUserId))
+                throw new Exception("The visible shared transfer leg did not notify only the other member.");
+            await using (var scope = provider.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+                var inbox = scope.ServiceProvider.GetRequiredService<INotificationInbox>();
+                var row = await db.UserNotifications.AsNoTracking().SingleAsync(n => n.TargetId == transferId
+                    && n.Type == "HouseholdTransferCreated", ct);
+                if (row.RecipientUserId != f.MemberUserId || !await inbox.MarkReadAsync(f.MemberUserId, row.Id, ct))
+                    throw new Exception("The visible shared transfer leg was not authorized in the inbox.");
+            }
+            signals.Recipients.Clear();
+            Guid privateTransactionId;
+            await using (var scope = provider.CreateAsyncScope())
+            {
+                privateTransactionId = await scope.ServiceProvider.GetRequiredService<CreateTransactionHandler>()
+                    .HandleAsync(new CreateTransactionCommand(f.HouseholdId, f.PrivateAccountId,
+                        TransactionKind.Expense, TransactionVisibility.Private, null, null, today,
+                        [new TransactionItemInput("Private activity", TestIds.Groceries, 3m)], []), ct);
+            }
+            await using (var scope = provider.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+                if (signals.Recipients.Count != 0 || await db.UserNotifications.AnyAsync(n => n.TargetId == privateTransactionId, ct))
+                    throw new Exception("A private transaction leaked to household notifications.");
+            }
+        }
 
         async Task VerifyClaimVisibility()
         {

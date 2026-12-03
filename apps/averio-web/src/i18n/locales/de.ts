@@ -21,6 +21,10 @@ export const de = {
             ReimbursementPaymentOverdue: 'Prüfe eine überfällige Kostenerstattung',
             RecurringConfirmationDue: 'Prüfe eine wiederkehrende Transaktion',
             RecurringNeedsReview: 'Korrigiere eine wiederkehrende Regel',
+            HouseholdTransactionCreated: 'Jemand hat eine Haushaltstransaktion hinzugefügt',
+            HouseholdTransactionUpdated: 'Jemand hat eine Haushaltstransaktion geändert',
+            HouseholdTransferCreated: 'Jemand hat eine für dich sichtbare Umbuchung erstellt',
+            HouseholdTransferUpdated: 'Jemand hat eine für dich sichtbare Umbuchung geändert',
         },
     },
     common: {

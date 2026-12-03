@@ -502,6 +502,7 @@ static async Task VerifyAtomicRollbackAsync(
             new TransactionAggregateWriter(new FailingAggregateRepository()),
             services.GetRequiredService<IUnitOfWork>(),
             services.GetRequiredService<TimeProvider>(),
+            services.GetRequiredService<Averio.Application.Notifications.IHouseholdActivityNotifications>(),
             services.GetRequiredService<Averio.Application.Activities.ActivityHandler>(),
             services.GetRequiredService<Averio.Application.PersonalMoney.PersonalMoneyHandler>(), services.GetRequiredService<Averio.Application.Recurring.ReimbursementHandler>());
 

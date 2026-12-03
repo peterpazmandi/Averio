@@ -76,6 +76,12 @@ export function NotificationsPage({ userId, householdId }: { userId: string; hou
                 {row.type.startsWith('Reimbursement')
                     ? <Link to="/app/money-back" search={{ claim: row.targetId }} onClick={() => { if (!row.readAt) read.mutate(row.id); }}
                         className="inline-flex min-h-11 items-center rounded-xl px-3 font-semibold text-emerald-700 focus-visible:outline-2 dark:text-emerald-300">{t('inbox.review')}</Link>
+                    : row.type.startsWith('HouseholdTransaction')
+                    ? <Link to="/app/transactions" search={{ transaction: row.targetId }} onClick={() => { if (!row.readAt) read.mutate(row.id); }}
+                        className="inline-flex min-h-11 items-center rounded-xl px-3 font-semibold text-emerald-700 focus-visible:outline-2 dark:text-emerald-300">{t('inbox.review')}</Link>
+                    : row.type.startsWith('HouseholdTransfer')
+                    ? <Link to="/app/transfers" search={{ transfer: row.targetId }} onClick={() => { if (!row.readAt) read.mutate(row.id); }}
+                        className="inline-flex min-h-11 items-center rounded-xl px-3 font-semibold text-emerald-700 focus-visible:outline-2 dark:text-emerald-300">{t('inbox.review')}</Link>
                     : <Link to="/app/recurring" search={{ rule: row.targetId }} onClick={() => { if (!row.readAt) read.mutate(row.id); }}
                         className="inline-flex min-h-11 items-center rounded-xl px-3 font-semibold text-emerald-700 focus-visible:outline-2 dark:text-emerald-300">{t('inbox.review')}</Link>}
                 {!row.readAt && <AverioButton disabled={read.isPending} onClick={() => read.mutate(row.id)}>{t('inbox.markRead')}</AverioButton>}
