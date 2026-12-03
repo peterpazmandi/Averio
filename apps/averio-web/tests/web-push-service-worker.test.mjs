@@ -24,7 +24,7 @@ test('push lock-screen content ignores financial data in payload and stays local
     let delivery;
     worker.listeners.get('push')({
         data: { json: () => ({ notificationId: '01234567-89ab-cdef-0123-456789abcdef', culture: 'hu-HU',
-            amount: '?245.00', merchant: 'Private merchant', note: 'Sensitive note', accountName: 'Private account' }) },
+            amount: '€245.00', merchant: 'Private merchant', note: 'Sensitive note', accountName: 'Private account' }) },
         waitUntil: promise => { delivery = promise; },
     });
     await delivery;
@@ -45,4 +45,3 @@ test('notification click is constrained to the authenticated inbox path', async 
     await delivery;
     assert.deepEqual(worker.opened, ['https://averioapp.com/app/notifications?notificationId=01234567-89ab-cdef-0123-456789abcdef']);
 });
-
