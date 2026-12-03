@@ -30,7 +30,7 @@ test('push lock-screen content ignores financial data in payload and stays local
     await delivery;
     assert.equal(worker.shown.length, 1);
     assert.equal(worker.shown[0][0], 'Averio');
-    assert.match(worker.shown[0][1].body, /teend�/);
+    assert.match(worker.shown[0][1].body, /teend\u0151/);
     assert.doesNotMatch(JSON.stringify(worker.shown[0]), /245|Private merchant|Sensitive note|Private account/);
     assert.equal(worker.shown[0][1].tag, 'averio-01234567-89ab-cdef-0123-456789abcdef');
 });
