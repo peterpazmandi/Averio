@@ -155,6 +155,7 @@ export * from './ReimbursementPaymentResponse';
 export * from './ReimbursementRecoveryLinkResponse';
 export * from './RememberReceiptCategoryRequest';
 export * from './RemovePasskeyRequest';
+export * from './RemoveWebPushSubscriptionRequest';
 export * from './RequestPasswordResetRequest';
 export * from './ResendEmailVerificationRequest';
 export * from './ResetPasswordRequest';
@@ -188,5 +189,4 @@ export * from './UpdateTransferRequest';
 export * from './VerifyEmailRequest';
 export * from './WebPushPublicKey';
 export * from './WebPushSubscriptionRequest';
-export * from './RemoveWebPushSubscriptionRequest';
 
