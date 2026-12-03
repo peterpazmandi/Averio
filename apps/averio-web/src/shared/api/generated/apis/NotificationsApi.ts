@@ -24,20 +24,23 @@ import {
     NotificationPreferencesToJSON,
 } from '../models/NotificationPreferences';
 import {
+    type RemoveWebPushSubscriptionRequest,
+    RemoveWebPushSubscriptionRequestFromJSON,
+    RemoveWebPushSubscriptionRequestToJSON,
+} from '../models/RemoveWebPushSubscriptionRequest';
+import {
     type UnreadNotificationCount,
     UnreadNotificationCountFromJSON,
     UnreadNotificationCountToJSON,
 } from '../models/UnreadNotificationCount';
 import {
-    type RemoveWebPushSubscriptionRequest,
-    RemoveWebPushSubscriptionRequestToJSON,
-} from '../models/RemoveWebPushSubscriptionRequest';
-import {
     type WebPushPublicKey,
     WebPushPublicKeyFromJSON,
+    WebPushPublicKeyToJSON,
 } from '../models/WebPushPublicKey';
 import {
     type WebPushSubscriptionRequest,
+    WebPushSubscriptionRequestFromJSON,
     WebPushSubscriptionRequestToJSON,
 } from '../models/WebPushSubscriptionRequest';
 
@@ -73,14 +76,6 @@ export interface ApiV1NotificationsPreferencesPutRequest {
     notificationPreferences: NotificationPreferences;
 }
 
-export interface ApiV1NotificationsWebPushSubscriptionsDeleteRequest {
-    removeWebPushSubscriptionRequest: RemoveWebPushSubscriptionRequest;
-}
-
-export interface ApiV1NotificationsWebPushSubscriptionsPutRequest {
-    webPushSubscriptionRequest: WebPushSubscriptionRequest;
-}
-
 export interface ApiV1NotificationsReadAllPutRequest {
     /**
      * 
@@ -95,65 +90,24 @@ export interface ApiV1NotificationsUnreadCountGetRequest {
     householdId?: string;
 }
 
+export interface ApiV1NotificationsWebPushSubscriptionsDeleteRequest {
+    /**
+     * 
+     */
+    removeWebPushSubscriptionRequest: RemoveWebPushSubscriptionRequest;
+}
+
+export interface ApiV1NotificationsWebPushSubscriptionsPutRequest {
+    /**
+     * 
+     */
+    webPushSubscriptionRequest: WebPushSubscriptionRequest;
+}
+
 /**
  * 
  */
 export class NotificationsApi extends runtime.BaseAPI {
-
-    async apiV1NotificationsWebPushPublicKeyGetRequestOpts(): Promise<runtime.RequestOpts> {
-        return { path: `/api/v1/notifications/web-push/public-key`, method: 'GET', headers: {}, query: {} };
-    }
-
-    async apiV1NotificationsWebPushPublicKeyGetRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<WebPushPublicKey>> {
-        const requestOptions = await this.apiV1NotificationsWebPushPublicKeyGetRequestOpts();
-        const response = await this.request(requestOptions, initOverrides);
-        return new runtime.JSONApiResponse(response, jsonValue => WebPushPublicKeyFromJSON(jsonValue));
-    }
-
-    async apiV1NotificationsWebPushPublicKeyGet(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<WebPushPublicKey> {
-        const response = await this.apiV1NotificationsWebPushPublicKeyGetRaw(initOverrides);
-        return await response.value();
-    }
-
-    async apiV1NotificationsWebPushSubscriptionsPutRequestOpts(requestParameters: ApiV1NotificationsWebPushSubscriptionsPutRequest): Promise<runtime.RequestOpts> {
-        if (requestParameters['webPushSubscriptionRequest'] == null) {
-            throw new runtime.RequiredError('webPushSubscriptionRequest', 'Required parameter "webPushSubscriptionRequest" was null or undefined when calling apiV1NotificationsWebPushSubscriptionsPut().');
-        }
-        return {
-            path: `/api/v1/notifications/web-push/subscriptions`, method: 'PUT', headers: { 'Content-Type': 'application/json' }, query: {},
-            body: WebPushSubscriptionRequestToJSON(requestParameters['webPushSubscriptionRequest']),
-        };
-    }
-
-    async apiV1NotificationsWebPushSubscriptionsPutRaw(requestParameters: ApiV1NotificationsWebPushSubscriptionsPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
-        const requestOptions = await this.apiV1NotificationsWebPushSubscriptionsPutRequestOpts(requestParameters);
-        const response = await this.request(requestOptions, initOverrides);
-        return new runtime.VoidApiResponse(response);
-    }
-
-    async apiV1NotificationsWebPushSubscriptionsPut(requestParameters: ApiV1NotificationsWebPushSubscriptionsPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
-        await this.apiV1NotificationsWebPushSubscriptionsPutRaw(requestParameters, initOverrides);
-    }
-
-    async apiV1NotificationsWebPushSubscriptionsDeleteRequestOpts(requestParameters: ApiV1NotificationsWebPushSubscriptionsDeleteRequest): Promise<runtime.RequestOpts> {
-        if (requestParameters['removeWebPushSubscriptionRequest'] == null) {
-            throw new runtime.RequiredError('removeWebPushSubscriptionRequest', 'Required parameter "removeWebPushSubscriptionRequest" was null or undefined when calling apiV1NotificationsWebPushSubscriptionsDelete().');
-        }
-        return {
-            path: `/api/v1/notifications/web-push/subscriptions`, method: 'DELETE', headers: { 'Content-Type': 'application/json' }, query: {},
-            body: RemoveWebPushSubscriptionRequestToJSON(requestParameters['removeWebPushSubscriptionRequest']),
-        };
-    }
-
-    async apiV1NotificationsWebPushSubscriptionsDeleteRaw(requestParameters: ApiV1NotificationsWebPushSubscriptionsDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
-        const requestOptions = await this.apiV1NotificationsWebPushSubscriptionsDeleteRequestOpts(requestParameters);
-        const response = await this.request(requestOptions, initOverrides);
-        return new runtime.VoidApiResponse(response);
-    }
-
-    async apiV1NotificationsWebPushSubscriptionsDelete(requestParameters: ApiV1NotificationsWebPushSubscriptionsDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
-        await this.apiV1NotificationsWebPushSubscriptionsDeleteRaw(requestParameters, initOverrides);
-    }
 
     /**
      * Creates request options for apiV1NotificationsGet without sending the request
@@ -436,6 +390,129 @@ export class NotificationsApi extends runtime.BaseAPI {
     async apiV1NotificationsUnreadCountGet(requestParameters: ApiV1NotificationsUnreadCountGetRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<UnreadNotificationCount> {
         const response = await this.apiV1NotificationsUnreadCountGetRaw(requestParameters, initOverrides);
         return await response.value();
+    }
+
+    /**
+     * Creates request options for apiV1NotificationsWebPushPublicKeyGet without sending the request
+     */
+    async apiV1NotificationsWebPushPublicKeyGetRequestOpts(): Promise<runtime.RequestOpts> {
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/api/v1/notifications/web-push/public-key`;
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async apiV1NotificationsWebPushPublicKeyGetRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<WebPushPublicKey>> {
+        const requestOptions = await this.apiV1NotificationsWebPushPublicKeyGetRequestOpts();
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => WebPushPublicKeyFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async apiV1NotificationsWebPushPublicKeyGet(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<WebPushPublicKey> {
+        const response = await this.apiV1NotificationsWebPushPublicKeyGetRaw(initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for apiV1NotificationsWebPushSubscriptionsDelete without sending the request
+     */
+    async apiV1NotificationsWebPushSubscriptionsDeleteRequestOpts(requestParameters: ApiV1NotificationsWebPushSubscriptionsDeleteRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['removeWebPushSubscriptionRequest'] == null) {
+            throw new runtime.RequiredError(
+                'removeWebPushSubscriptionRequest',
+                'Required parameter "removeWebPushSubscriptionRequest" was null or undefined when calling apiV1NotificationsWebPushSubscriptionsDelete().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/api/v1/notifications/web-push/subscriptions`;
+
+        return {
+            path: urlPath,
+            method: 'DELETE',
+            headers: headerParameters,
+            query: queryParameters,
+            body: RemoveWebPushSubscriptionRequestToJSON(requestParameters['removeWebPushSubscriptionRequest']),
+        };
+    }
+
+    /**
+     */
+    async apiV1NotificationsWebPushSubscriptionsDeleteRaw(requestParameters: ApiV1NotificationsWebPushSubscriptionsDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.apiV1NotificationsWebPushSubscriptionsDeleteRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async apiV1NotificationsWebPushSubscriptionsDelete(requestParameters: ApiV1NotificationsWebPushSubscriptionsDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.apiV1NotificationsWebPushSubscriptionsDeleteRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for apiV1NotificationsWebPushSubscriptionsPut without sending the request
+     */
+    async apiV1NotificationsWebPushSubscriptionsPutRequestOpts(requestParameters: ApiV1NotificationsWebPushSubscriptionsPutRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['webPushSubscriptionRequest'] == null) {
+            throw new runtime.RequiredError(
+                'webPushSubscriptionRequest',
+                'Required parameter "webPushSubscriptionRequest" was null or undefined when calling apiV1NotificationsWebPushSubscriptionsPut().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/api/v1/notifications/web-push/subscriptions`;
+
+        return {
+            path: urlPath,
+            method: 'PUT',
+            headers: headerParameters,
+            query: queryParameters,
+            body: WebPushSubscriptionRequestToJSON(requestParameters['webPushSubscriptionRequest']),
+        };
+    }
+
+    /**
+     */
+    async apiV1NotificationsWebPushSubscriptionsPutRaw(requestParameters: ApiV1NotificationsWebPushSubscriptionsPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.apiV1NotificationsWebPushSubscriptionsPutRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async apiV1NotificationsWebPushSubscriptionsPut(requestParameters: ApiV1NotificationsWebPushSubscriptionsPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.apiV1NotificationsWebPushSubscriptionsPutRaw(requestParameters, initOverrides);
     }
 
 }
