@@ -17,17 +17,17 @@ export const en = {
               permissionDenied: 'Notifications are blocked for Averio in your browser settings. Change that permission there, then try again.',
               iosInstall: 'On iPhone or iPad, open Averio in Safari, tap Share, choose Add to Home Screen, then open Averio from the new Home Screen icon and enable notifications here.',
               pushState: {
-                  checking: 'Checking this device', unsupported: 'This browser or connection does not support Web Push.',
+                  checking: 'Checking this device…', unsupported: 'This browser or connection does not support Web Push.',
                   'not-configured': 'Web Push has not been configured for this environment yet.',
                   'install-required': 'Add Averio to your Home Screen and open it there to use Web Push.',
                   denied: 'Permission is blocked in browser settings.', off: 'Web Push is off on this device.',
-                  on: 'Web Push is on for this device.', busy: 'Updating this device', error: 'Could not update Web Push on this device.',
+                  on: 'Web Push is on for this device.', busy: 'Updating this device…', error: 'Could not update Web Push on this device.',
               },
             saved: 'Preferences saved.',
             saveError: 'Could not save preferences.',
         },
         title: 'Notifications', bell: 'Notifications, {{count}} unread', error: 'Could not load notifications.',
-        empty: 'You're all caught up', emptyHelp: 'Tasks that need your attention will appear here.',
+        empty: 'You’re all caught up', emptyHelp: 'Tasks that need your attention will appear here.',
         readAll: 'Mark all as read', markRead: 'Mark as read', dismiss: 'Dismiss', review: 'Review',
         unread: 'Unread', generic: 'An item needs your attention',
         focused: 'Showing the item from your notification', showAll: 'Show all',
@@ -552,13 +552,13 @@ export const en = {
             'No active accounts are included in household reports.',
 
         recordedOn: 'Recorded at the end of {{date}}',
-        recordedBetween: 'Balance dates: {{from}}-{{to}}',
+        recordedBetween: 'Balance dates: {{from}}–{{to}}',
 
         accountsTitle: 'Your accounts',
         manageAccounts: 'Manage accounts',
         noActiveAccounts: 'You have no active accounts.',
 
-        privateAccount: 'Private  excluded from household reports',
+        privateAccount: 'Private · excluded from household reports',
         includedAccount: 'Included in household reports',
         excludedAccount: 'Excluded from household reports',
     },
@@ -780,4 +780,3 @@ export const en = {
         action: 'Go to dashboard',
     },
 } as const
-
