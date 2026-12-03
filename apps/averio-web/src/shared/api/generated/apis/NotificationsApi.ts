@@ -516,4 +516,3 @@ export class NotificationsApi extends runtime.BaseAPI {
     }
 
 }
-
