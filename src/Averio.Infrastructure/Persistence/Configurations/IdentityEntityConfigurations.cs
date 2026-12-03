@@ -32,6 +32,8 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
         builder.Property(x => x.NotificationEmailEnabled).HasColumnName("notification_email_enabled").HasDefaultValue(false);
         builder.Property(x => x.NotificationEmailReimbursements).HasColumnName("notification_email_reimbursements").HasDefaultValue(true);
         builder.Property(x => x.NotificationEmailRecurring).HasColumnName("notification_email_recurring").HasDefaultValue(true);
+        builder.Property(x => x.NotificationPushReminders).HasColumnName("notification_push_reminders").HasDefaultValue(false);
+        builder.Property(x => x.NotificationPushHouseholdActivity).HasColumnName("notification_push_household_activity").HasDefaultValue(false);
         builder.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
         builder.Property(x => x.LastLoginAtUtc).HasColumnName("last_login_at_utc");
         builder.Property(x => x.DisplayName).HasColumnName("display_name").HasMaxLength(80);
@@ -141,3 +143,4 @@ internal sealed class IdentityUserPasskeyConfiguration : IEntityTypeConfiguratio
             .OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_user_passkeys_users_user_id");
     }
 }
+
