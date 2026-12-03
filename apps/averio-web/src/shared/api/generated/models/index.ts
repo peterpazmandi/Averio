@@ -186,3 +186,7 @@ export * from './UpdateReimbursementClaimRequest';
 export * from './UpdateTransactionRequest';
 export * from './UpdateTransferRequest';
 export * from './VerifyEmailRequest';
+export * from './WebPushPublicKey';
+export * from './WebPushSubscriptionRequest';
+export * from './RemoveWebPushSubscriptionRequest';
+
