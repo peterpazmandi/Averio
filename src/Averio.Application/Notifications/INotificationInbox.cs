@@ -13,6 +13,7 @@ public interface INotificationInbox
     Task ReconcileAllAsync(CancellationToken ct);
     Task ReconcileRecipientAsync(Guid userId, CancellationToken ct);
     Task<IReadOnlyList<NotificationItem>> EmailCandidatesAsync(Guid userId, bool reimbursements, bool recurring, CancellationToken ct);
+    Task<bool> IsAuthorizedForPushAsync(Guid userId, Guid notificationId, CancellationToken ct);
 }
 
 public interface IHouseholdActivityNotifications
@@ -34,3 +35,4 @@ public interface INotificationChangePublisher
 {
     Task ChangedAsync(Guid recipientUserId, CancellationToken ct);
 }
+
