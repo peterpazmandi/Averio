@@ -129,6 +129,13 @@ internal static class NotificationVerification
                 var inbox = scope.ServiceProvider.GetRequiredService<INotificationInbox>();
                 var row = await db.UserNotifications.AsNoTracking().SingleAsync(n => n.TargetId == createdId
                     && n.Type == "HouseholdTransactionCreated", ct);
+                var preview = await inbox.ActivityPreviewAsync(f.OwnerUserId, row.Id, ct);
+                var actorName = await db.Users.Where(u => u.Id == f.MemberUserId)
+                    .Select(u => u.DisplayName).SingleOrDefaultAsync(ct);
+                if (row.ActorUserId != f.MemberUserId || preview != new ActivityPreview(f.OwnerUserId,
+                        "HouseholdTransactionCreated", actorName?.Trim() ?? string.Empty)
+                    || await inbox.ActivityPreviewAsync(f.MemberUserId, row.Id, ct) is not null)
+                    throw new Exception("Household activity preview did not respect actor or recipient identity.");
                 if (row.RecipientUserId != f.OwnerUserId
                     || !await inbox.IsAuthorizedForPushAsync(f.OwnerUserId, row.Id, ct)
                     || await inbox.IsAuthorizedForPushAsync(f.MemberUserId, row.Id, ct)

@@ -21,7 +21,7 @@ internal sealed class HouseholdActivityNotifications(
                     && t.Status == TransactionStatus.Posted, ct))
                 recipients.Add(candidate);
         }
-        return Stage(householdId, transactionId,
+        return Stage(actorUserId, householdId, transactionId,
             updated ? "HouseholdTransactionUpdated" : "HouseholdTransactionCreated", recipients);
     }
 
@@ -41,7 +41,7 @@ internal sealed class HouseholdActivityNotifications(
                     || a.Owners.Any(o => o.HouseholdMemberId == candidate.MemberId)), ct);
             if (visible) recipients.Add(candidate);
         }
-        return Stage(householdId, transferId,
+        return Stage(actorUserId, householdId, transferId,
             updated ? "HouseholdTransferUpdated" : "HouseholdTransferCreated", recipients);
     }
 
@@ -53,14 +53,14 @@ internal sealed class HouseholdActivityNotifications(
         return members.Select(m => (m.UserId, m.MemberId)).ToArray();
     }
 
-    private IReadOnlyList<Guid> Stage(Guid householdId, Guid targetId, string type,
+    private IReadOnlyList<Guid> Stage(Guid actorUserId, Guid householdId, Guid targetId, string type,
         IReadOnlyList<(Guid UserId, Guid MemberId)> recipients)
     {
         if (recipients.Count == 0) return [];
         var now = clock.GetUtcNow();
         var occurrence = Guid.NewGuid().ToString("N");
         db.UserNotifications.AddRange(recipients.Select(r => UserNotification.Create(
-            r.UserId, householdId, r.MemberId, type, targetId, occurrence, now)));
+            r.UserId, householdId, r.MemberId, type, targetId, occurrence, now, actorUserId)));
         return recipients.Select(r => r.UserId).ToArray();
     }
 

@@ -5,6 +5,8 @@ import { AverioCard } from '../../shared/components/ui/AverioCard';
 import { webPushApi, applicationServerKey } from './webPushApi';
 import { API_BASE_URL } from '../../shared/api/apiConfiguration';
 
+import { clearActivityPreviews, hasActivityPreviews, setActivityPreviews } from './activityPreviewPreference';
+
 type State = 'checking' | 'unsupported' | 'not-configured' | 'install-required' | 'denied' | 'off' | 'on' | 'busy' | 'error';
 
 function isIosDevice(): boolean {
@@ -21,13 +23,15 @@ function isSupported(): boolean {
     return window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
 
-export function WebPushSettingsPanel() {
+export function WebPushSettingsPanel({ userId }: { userId: string }) {
     const { t } = useTranslation();
     const [state, setState] = useState<State>(() => {
         if (!isSupported()) return 'unsupported';
         if (isIosDevice() && !isStandalone()) return 'install-required';
         return Notification.permission === 'denied' ? 'denied' : 'checking';
     });
+    const [showPreviews, setShowPreviews] = useState(false);
+    const [savingPreview, setSavingPreview] = useState(false);
     const [error, setError] = useState(false);
     const [publicKey, setPublicKey] = useState<string>();
 
@@ -40,10 +44,14 @@ export function WebPushSettingsPanel() {
             setPublicKey(config.publicKey);
             const registration = await navigator.serviceWorker.getRegistration('/');
             const subscription = await registration?.pushManager.getSubscription();
-            if (!cancelled) setState(subscription ? 'on' : 'off');
+            const enabled = subscription && await hasActivityPreviews(userId).catch(() => false);
+            if (!cancelled) {
+                setShowPreviews(Boolean(enabled));
+                setState(subscription ? 'on' : 'off');
+            }
         })().catch(() => { if (!cancelled) setState('error'); });
         return () => { cancelled = true; };
-    }, [state]);
+    }, [state, userId]);
 
     async function enable() {
         setError(false);
@@ -60,11 +68,26 @@ export function WebPushSettingsPanel() {
             const activeRegistration = ready ?? registration;
             const subscription = await activeRegistration.pushManager.getSubscription()
                 ?? await activeRegistration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: applicationServerKey(publicKey) });
+            await clearActivityPreviews().catch(() => undefined);
+            setShowPreviews(false);
             await webPushApi.saveSubscription(subscription.toJSON());
             setState('on');
         } catch {
             setError(true);
             setState(Notification.permission === 'denied' ? 'denied' : 'error');
+        }
+    }
+
+    async function changePreviews(enabled: boolean) {
+        setSavingPreview(true);
+        setError(false);
+        try {
+            await setActivityPreviews(userId, enabled);
+            setShowPreviews(enabled);
+        } catch {
+            setError(true);
+        } finally {
+            setSavingPreview(false);
         }
     }
 
@@ -78,6 +101,8 @@ export function WebPushSettingsPanel() {
                 try { await webPushApi.removeSubscription(subscription.endpoint); }
                 finally { await subscription.unsubscribe(); }
             }
+            await clearActivityPreviews().catch(() => undefined);
+            setShowPreviews(false);
             setState('off');
         } catch {
             setError(true);
@@ -93,9 +118,14 @@ export function WebPushSettingsPanel() {
         </div>
         {state === 'install-required' && <p className="text-sm">{t('inbox.preferences.iosInstall')}</p>}
         {state === 'denied' && <p className="text-sm">{t('inbox.preferences.permissionDenied')}</p>}
+        {active && <label className="flex min-h-11 items-center gap-3">
+            <input type="checkbox" className="size-5 accent-emerald-500" checked={showPreviews}
+                disabled={savingPreview} onChange={event => void changePreviews(event.target.checked)} />
+            {t('inbox.preferences.activityPreviews')}
+        </label>}
         {error && <p className="text-sm text-red-700 dark:text-red-300" role="alert">{t('inbox.preferences.saveError')}</p>}
         {(state === 'off' || state === 'denied' || state === 'install-required' || state === 'error' || state === 'on')
-            && <AverioButton variant={active ? undefined : 'primary'} disabled={state !== 'off' && state !== 'on' && state !== 'error'} onClick={() => void (active ? disable() : enable())}>
+            && <AverioButton variant={active ? undefined : 'primary'} disabled={savingPreview || (state !== 'off' && state !== 'on' && state !== 'error')} onClick={() => void (active ? disable() : enable())}>
                 {active ? t('inbox.preferences.pushDisable') : t('inbox.preferences.pushEnable')}
             </AverioButton>}
     </AverioCard>;

@@ -15,7 +15,7 @@ export function NotificationPreferencesPanel({ userId }: { userId: string }) {
     if (query.isError) return <p role="alert">{t('inbox.error')} <AverioButton onClick={() => void query.refetch()}>{t('common.actions.retry')}</AverioButton></p>;
     return <div className="space-y-4">
         <PreferencesForm key={JSON.stringify(query.data)} initial={query.data} onSaved={() => client.invalidateQueries({ queryKey: notificationKeys.preferences(userId) })} />
-        <WebPushSettingsPanel />
+        <WebPushSettingsPanel key={userId} userId={userId} />
     </div>;
 }
 

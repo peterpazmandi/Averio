@@ -1,6 +1,6 @@
 # ADR-062 - Privacy-safe Web Push delivery
 
-Status: Accepted
+Status: Accepted. The lock-screen presentation decision is partially superseded by [ADR-063](ADR-063-device-activity-previews.md).
 
 Date: 2026-12-03
 

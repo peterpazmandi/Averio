@@ -15,6 +15,7 @@ import {
 import {
     clearCsrfToken,
 } from '../../../shared/api/csrf';
+import { clearActivityPreviews } from '../../notifications/activityPreviewPreference';
 import { webPushApi } from '../../notifications/webPushApi';
 
 export async function registerUser(
@@ -54,6 +55,7 @@ export async function loginWithTwoFactor(request: { code?: string; recoveryCode?
 }
 
 export async function logoutUser(): Promise<void> {
+    await clearActivityPreviews().catch(() => undefined);
     // Remove this browser's subscription while the authenticated cookie is still present.
     try {
         const registration = await navigator.serviceWorker?.getRegistration('/');

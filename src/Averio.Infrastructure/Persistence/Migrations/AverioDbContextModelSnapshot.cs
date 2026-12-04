@@ -1883,6 +1883,7 @@ namespace Averio.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Averio.Domain.Notifications.UserNotification", b =>
                 {
+                    b.Property<Guid?>("ActorUserId").HasColumnType("uuid").HasColumnName("actor_user_id");
                     b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uuid").HasColumnName("id");
                     b.Property<Guid>("RecipientUserId").HasColumnType("uuid").HasColumnName("recipient_user_id");
                     b.Property<Guid>("HouseholdId").HasColumnType("uuid").HasColumnName("household_id");

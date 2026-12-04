@@ -73,6 +73,16 @@ public sealed class NotificationsController(INotificationInbox inbox, INotificat
     public async Task<UnreadNotificationCount> Count([FromQuery] Guid householdId, CancellationToken ct)
         => new(await inbox.UnreadCountAsync(UserId, householdId, ct));
 
+    [HttpGet("{id:guid}/preview")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType<ActivityPreview>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Preview(Guid id, CancellationToken ct)
+    {
+        var preview = await inbox.ActivityPreviewAsync(UserId, id, ct);
+        return preview is null ? NotFound() : Ok(preview);
+    }
+
     [HttpPut("{id:guid}/read")]
     public async Task<IActionResult> Read(Guid id, CancellationToken ct)
         => await inbox.MarkReadAsync(UserId, id, ct) ? NoContent() : NotFound();

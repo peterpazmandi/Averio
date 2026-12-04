@@ -14,6 +14,11 @@
 
 import * as runtime from '../runtime';
 import {
+    type ActivityPreview,
+    ActivityPreviewFromJSON,
+    ActivityPreviewToJSON,
+} from '../models/ActivityPreview';
+import {
     type NotificationItem,
     NotificationItemFromJSON,
     NotificationItemToJSON,
@@ -56,6 +61,13 @@ export interface ApiV1NotificationsGetRequest {
 }
 
 export interface ApiV1NotificationsIdDismissPutRequest {
+    /**
+     * 
+     */
+    id: string;
+}
+
+export interface ApiV1NotificationsIdPreviewGetRequest {
     /**
      * 
      */
@@ -192,6 +204,49 @@ export class NotificationsApi extends runtime.BaseAPI {
      */
     async apiV1NotificationsIdDismissPut(requestParameters: ApiV1NotificationsIdDismissPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.apiV1NotificationsIdDismissPutRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for apiV1NotificationsIdPreviewGet without sending the request
+     */
+    async apiV1NotificationsIdPreviewGetRequestOpts(requestParameters: ApiV1NotificationsIdPreviewGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling apiV1NotificationsIdPreviewGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/api/v1/notifications/{id}/preview`;
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async apiV1NotificationsIdPreviewGetRaw(requestParameters: ApiV1NotificationsIdPreviewGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ActivityPreview>> {
+        const requestOptions = await this.apiV1NotificationsIdPreviewGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ActivityPreviewFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async apiV1NotificationsIdPreviewGet(requestParameters: ApiV1NotificationsIdPreviewGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ActivityPreview> {
+        const response = await this.apiV1NotificationsIdPreviewGetRaw(requestParameters, initOverrides);
+        return await response.value();
     }
 
     /**

@@ -13,6 +13,7 @@ public sealed class UserNotificationConfiguration : IEntityTypeConfiguration<Use
         b.ToTable("user_notifications");
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(x => x.ActorUserId).HasColumnName("actor_user_id");
         b.Property(x => x.RecipientUserId).HasColumnName("recipient_user_id");
         b.Property(x => x.HouseholdId).HasColumnName("household_id");
         b.Property(x => x.HouseholdMemberId).HasColumnName("household_member_id");

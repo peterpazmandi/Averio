@@ -10,6 +10,7 @@ export * from './ActivityAssignmentChangeRequest';
 export * from './ActivityAssignmentRequest';
 export * from './ActivityCurrencyResponse';
 export * from './ActivityDayResponse';
+export * from './ActivityPreview';
 export * from './ActivityResponse';
 export * from './AssignActivitiesRequest';
 export * from './AuthenticatorSetupResponse';

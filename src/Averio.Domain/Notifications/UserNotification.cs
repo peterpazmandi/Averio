@@ -6,6 +6,7 @@ public sealed class UserNotification
     private UserNotification() { }
 
     public Guid Id { get; private set; }
+    public Guid? ActorUserId { get; private set; }
     public Guid RecipientUserId { get; private set; }
     public Guid HouseholdId { get; private set; }
     public Guid HouseholdMemberId { get; private set; }
@@ -19,11 +20,11 @@ public sealed class UserNotification
     public DateTimeOffset? EmailSentAt { get; private set; }
 
     public static UserNotification Create(Guid user, Guid household, Guid member, string type,
-        Guid target, string occurrenceKey, DateTimeOffset now) => new()
+        Guid target, string occurrenceKey, DateTimeOffset now, Guid? actorUserId = null) => new()
         {
             Id = Guid.NewGuid(), RecipientUserId = user, HouseholdId = household,
             HouseholdMemberId = member, Type = type, TargetId = target,
-            OccurrenceKey = occurrenceKey, CreatedAt = now
+            OccurrenceKey = occurrenceKey, CreatedAt = now, ActorUserId = actorUserId
         };
 
     public void MarkRead(DateTimeOffset now) => ReadAt ??= now;

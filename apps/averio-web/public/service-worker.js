@@ -35,22 +35,54 @@ async function renewSubscription(oldSubscription) {
 
 self.addEventListener('pushsubscriptionchange', event => { event.waitUntil(renewSubscription(event.oldSubscription)); });
 
-self.addEventListener('push', event => {
+const activityCopy = {
+    en: { someone: 'Someone', HouseholdTransactionCreated: 'added a household transaction', HouseholdTransactionUpdated: 'updated a household transaction',
+        HouseholdTransferCreated: 'created a transfer', HouseholdTransferUpdated: 'updated a transfer', review: 'Open Averio to review it.' },
+    de: { someone: 'Jemand', HouseholdTransactionCreated: 'hat eine Haushaltstransaktion erstellt', HouseholdTransactionUpdated: 'hat eine Haushaltstransaktion geändert',
+        HouseholdTransferCreated: 'hat eine Umbuchung erstellt', HouseholdTransferUpdated: 'hat eine Umbuchung geändert', review: 'Öffne Averio für die Details.' },
+    hu: { someone: 'Valaki', HouseholdTransactionCreated: 'új háztartási tranzakciót rögzített', HouseholdTransactionUpdated: 'módosított egy háztartási tranzakciót',
+        HouseholdTransferCreated: 'új átvezetést rögzített', HouseholdTransferUpdated: 'módosított egy átvezetést', review: 'Nézd meg az Averióban!' },
+};
+
+async function activityBody(id, language) {
+    if (!apiBase || !id) return;
+    try {
+        const cache = await caches.open('averio-lock-screen-previews-v1');
+        const key = '/.averio/lock-screen-previews';
+        const userId = await (await cache.match(key))?.text();
+        if (!userId) return;
+        const response = await fetch(`${apiBase}/api/v1/notifications/${id}/preview`, {
+            credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(3000),
+        });
+        if (!response.ok) return;
+        const preview = await response.json();
+        if (preview.recipientUserId !== userId || (await (await cache.match(key))?.text()) !== userId) return;
+        const copy = activityCopy[language] ?? activityCopy.en;
+        if (!['HouseholdTransactionCreated', 'HouseholdTransactionUpdated', 'HouseholdTransferCreated', 'HouseholdTransferUpdated'].includes(preview.type)) return;
+        const name = typeof preview.actorName === 'string'
+            ? preview.actorName.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 80) : '';
+        return `${name || copy.someone} ${copy[preview.type]}. ${copy.review}`;
+    } catch { /* Offline, signed out, or unavailable: show the private notification. */ }
+}
+
+self.addEventListener('push', event => { event.waitUntil(showPush(event)); });
+
+async function showPush(event) {
     let data = {};
-    try { data = event.data ? event.data.json() : {}; } catch { /* Still show generic copy. */ }
+    try { data = event.data?.json() ?? {}; } catch { /* Still show generic copy. */ }
     const language = typeof data.culture === 'string' ? data.culture.split('-')[0] : 'en';
     const copy = genericCopy[language] ?? genericCopy.en;
     const id = typeof data.notificationId === 'string' && /^[0-9a-f-]{36}$/i.test(data.notificationId)
         ? data.notificationId : '';
     const target = id ? `/app/notifications?notificationId=${encodeURIComponent(id)}` : '/app/notifications';
-    event.waitUntil(self.registration.showNotification(copy.title, {
-        body: copy.body,
-        icon: '/favicon.svg',
+    await self.registration.showNotification(copy.title, {
+        body: await activityBody(id, language) ?? copy.body,
+        icon: '/branding/averio-email-logo.png',
         badge: '/favicon.svg',
         tag: id ? `averio-${id}` : 'averio-notification',
         data: { target },
-    }));
-});
+    });
+}
 
 self.addEventListener('notificationclick', event => {
     event.notification.close();

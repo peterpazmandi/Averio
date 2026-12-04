@@ -3,6 +3,8 @@ namespace Averio.Application.Notifications;
 public sealed record NotificationItem(Guid Id, Guid HouseholdId, string Type, Guid TargetId,
     DateTimeOffset CreatedAt, DateTimeOffset? ReadAt);
 
+public sealed record ActivityPreview(Guid RecipientUserId, string Type, string ActorName);
+
 public interface INotificationInbox
 {
     Task<IReadOnlyList<NotificationItem>> ListAsync(Guid userId, Guid householdId, bool unreadOnly, CancellationToken ct);
@@ -13,6 +15,7 @@ public interface INotificationInbox
     Task ReconcileAllAsync(CancellationToken ct);
     Task ReconcileRecipientAsync(Guid userId, CancellationToken ct);
     Task<IReadOnlyList<NotificationItem>> EmailCandidatesAsync(Guid userId, bool reimbursements, bool recurring, CancellationToken ct);
+    Task<ActivityPreview?> ActivityPreviewAsync(Guid userId, Guid id, CancellationToken ct);
     Task<bool> IsAuthorizedForPushAsync(Guid userId, Guid notificationId, CancellationToken ct);
 }
 

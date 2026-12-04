@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = await readFile(new URL('../public/service-worker.js', import.meta.url), 'utf8');
 
-function createWorker() {
+function createWorker(environment = {}) {
     const listeners = new Map();
     const shown = [];
     const opened = [];
@@ -15,7 +15,7 @@ function createWorker() {
         clients: { openWindow: async url => opened.push(url) },
         addEventListener: (name, callback) => listeners.set(name, callback),
     };
-    vm.runInNewContext(source, { self, URL, encodeURIComponent, atob });
+    vm.runInNewContext(source, { self, URL, encodeURIComponent, atob, ...environment });
     return { listeners, shown, opened };
 }
 
@@ -44,4 +44,51 @@ test('notification click is constrained to the authenticated inbox path', async 
     });
     await delivery;
     assert.deepEqual(worker.opened, ['https://averioapp.com/app/notifications?notificationId=01234567-89ab-cdef-0123-456789abcdef']);
+});
+
+const notificationId = '01234567-89ab-cdef-0123-456789abcdef';
+
+async function deliverPreview({ consent, recipient = 'recipient', type, name, culture, offline = false }) {
+    const calls = [];
+    const worker = createWorker({
+        AbortSignal,
+        caches: { open: async () => ({ match: async () => consent && { text: async () => consent } }) },
+        fetch: async (url, options) => {
+            calls.push([url, options.credentials]);
+            if (offline) throw new Error('Offline');
+            return { ok: true, json: async () => ({ recipientUserId: recipient, type, actorName: name }) };
+        },
+    });
+    let pending;
+    worker.listeners.get('push')({
+        data: { json: () => ({ notificationId, culture }) },
+        waitUntil: promise => { pending = promise; },
+    });
+    await pending;
+    return { options: worker.shown[0][1], calls };
+}
+
+test('authorized previews identify the actor and action and use Averio branding', async () => {
+    const examples = [
+        ['hu-HU', 'HouseholdTransactionCreated', 'Péter új háztartási tranzakciót rögzített. Nézd meg az Averióban!'],
+        ['en', 'HouseholdTransactionUpdated', 'Péter updated a household transaction. Open Averio to review it.'],
+        ['de', 'HouseholdTransferCreated', 'Péter hat eine Umbuchung erstellt. Öffne Averio für die Details.'],
+        ['hu', 'HouseholdTransferUpdated', 'Péter módosított egy átvezetést. Nézd meg az Averióban!'],
+    ];
+    for (const [culture, type, body] of examples) {
+        const { options, calls } = await deliverPreview({ consent: 'recipient', culture, type, name: 'Péter' });
+        assert.deepEqual(calls, [[`https://api.averioapp.com/api/v1/notifications/${notificationId}/preview`, 'include']]);
+        assert.equal(options.body, body);
+        assert.equal(options.icon, '/branding/averio-email-logo.png');
+    }
+});
+
+test('missing consent, an account switch, and an unavailable preview keep the toast private', async () => {
+    for (const scenario of [{}, { consent: 'previous-user' }, { consent: 'recipient', offline: true }]) {
+        const { options, calls } = await deliverPreview({
+            ...scenario, culture: 'en', type: 'HouseholdTransactionCreated', name: 'Private name',
+        });
+        assert.equal(options.body, 'Open Averio to review something.');
+        assert.equal(calls.length, scenario.consent ? 1 : 0);
+    }
 });
