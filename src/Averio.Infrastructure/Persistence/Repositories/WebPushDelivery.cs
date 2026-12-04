@@ -17,6 +17,7 @@ internal sealed class WebPushDelivery(
     private const int BatchSize = 25;
     private const int MaxAttempts = 6;
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(2);
+    private bool configurationWarningLogged;
 
     public async Task SendPendingAsync(CancellationToken ct)
     {
@@ -24,9 +25,22 @@ internal sealed class WebPushDelivery(
         var publicKey = configuration["Notifications:WebPush:PublicKey"];
         var privateKey = configuration["Notifications:WebPush:PrivateKey"];
         if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(publicKey) || string.IsNullOrWhiteSpace(privateKey))
+        {
+            if (!configurationWarningLogged)
+            {
+                logger.LogWarning(
+                    "Web Push delivery is disabled because one or more required VAPID settings are missing. Setting names: {SettingNames}",
+                    "Notifications:WebPush:VapidSubject, Notifications:WebPush:PublicKey, Notifications:WebPush:PrivateKey");
+                configurationWarningLogged = true;
+            }
             return;
+        }
 
+        configurationWarningLogged = false;
         var pending = await ClaimAsync(ct);
+        if (pending.Count > 0)
+            logger.LogInformation("Claimed {DispatchCount} Web Push dispatches for delivery", pending.Count);
+
         foreach (var dispatch in pending)
         {
             ct.ThrowIfCancellationRequested();
@@ -56,20 +70,42 @@ internal sealed class WebPushDelivery(
     private async Task DispatchAsync(NotificationPushOutbox dispatch, string subject, string publicKey,
         string privateKey, CancellationToken ct)
     {
+        logger.LogInformation(
+            "Processing Web Push dispatch {DispatchId}, notification {NotificationId}, attempt {Attempt}",
+            dispatch.Id, dispatch.NotificationId, dispatch.Attempts);
+
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == dispatch.RecipientUserId, ct);
         var notification = await db.UserNotifications.AsNoTracking().SingleOrDefaultAsync(x => x.Id == dispatch.NotificationId
             && x.RecipientUserId == dispatch.RecipientUserId, ct);
-        var categoryEnabled = notification is not null && (notification.Type switch
+        if (user is null || notification is null)
+        {
+            logger.LogInformation(
+                "Skipping Web Push dispatch {DispatchId}: recipient or notification no longer exists",
+                dispatch.Id);
+            await CompleteAsync(dispatch.Id, ct);
+            return;
+        }
+
+        var categoryEnabled = notification.Type switch
         {
             "ReimbursementSubmissionDue" or "ReimbursementPaymentOverdue" or "RecurringConfirmationDue" or "RecurringNeedsReview"
-                => user?.NotificationPushReminders == true,
+                => user.NotificationPushReminders,
             "HouseholdTransactionCreated" or "HouseholdTransactionUpdated" or "HouseholdTransferCreated" or "HouseholdTransferUpdated"
-                => user?.NotificationPushHouseholdActivity == true,
+                => user.NotificationPushHouseholdActivity,
             _ => false
-        });
-        if (user is null || notification is null || !categoryEnabled
-            || !await inbox.IsAuthorizedForPushAsync(user.Id, notification.Id, ct))
+        };
+        if (!categoryEnabled)
         {
+            logger.LogInformation("Skipping Web Push dispatch {DispatchId}: notification type is disabled by recipient preferences",
+                dispatch.Id);
+            await CompleteAsync(dispatch.Id, ct);
+            return;
+        }
+
+        if (!await inbox.IsAuthorizedForPushAsync(user.Id, notification.Id, ct))
+        {
+            logger.LogInformation("Skipping Web Push dispatch {DispatchId}: notification is no longer authorized or active",
+                dispatch.Id);
             await CompleteAsync(dispatch.Id, ct);
             return;
         }
@@ -77,6 +113,8 @@ internal sealed class WebPushDelivery(
         var subscriptions = await db.WebPushSubscriptions.AsNoTracking().Where(x => x.UserId == user.Id).ToArrayAsync(ct);
         if (subscriptions.Length == 0)
         {
+            logger.LogInformation("Skipping Web Push dispatch {DispatchId}: recipient has no registered device subscriptions",
+                dispatch.Id);
             await CompleteAsync(dispatch.Id, ct);
             return;
         }
@@ -87,35 +125,54 @@ internal sealed class WebPushDelivery(
         var vapid = new VapidDetails(subject, publicKey, privateKey);
         var client = new WebPushClient();
         var transientFailure = false;
+        var acceptedCount = 0;
+        var expiredCount = 0;
         foreach (var subscription in subscriptions)
         {
             try
             {
                 await client.SendNotificationAsync(new PushSubscription(subscription.Endpoint, subscription.P256dh, subscription.Auth),
                     payload, vapid, ct);
+                acceptedCount++;
             }
             catch (WebPushException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Gone or System.Net.HttpStatusCode.NotFound)
             {
                 // Endpoint and key material are credentials and are never written to logs.
+                expiredCount++;
                 await db.WebPushSubscriptions.Where(x => x.Id == subscription.Id).ExecuteDeleteAsync(ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
                 transientFailure = true;
-                logger.LogWarning("Web Push send failed for dispatch {DispatchId}: ExceptionType={ExceptionType}, StatusCode={StatusCode}",
-                    dispatch.Id, ex.GetType().Name, (ex as WebPushException)?.StatusCode);
+                logger.LogWarning(
+                    "Web Push provider rejected dispatch {DispatchId} on attempt {Attempt}: ExceptionType={ExceptionType}, StatusCode={StatusCode}",
+                    dispatch.Id, dispatch.Attempts, ex.GetType().Name, (ex as WebPushException)?.StatusCode);
             }
         }
+
+        if (acceptedCount > 0)
+            logger.LogInformation(
+                "Web Push provider accepted dispatch {DispatchId} for {AcceptedSubscriptionCount} device subscription(s)",
+                dispatch.Id, acceptedCount);
+        if (expiredCount > 0)
+            logger.LogInformation(
+                "Removed {ExpiredSubscriptionCount} expired device subscription(s) for dispatch {DispatchId}",
+                expiredCount, dispatch.Id);
 
         if (transientFailure && dispatch.Attempts < MaxAttempts)
         {
             var delayMinutes = dispatch.Attempts switch { 1 => 1, 2 => 5, 3 => 15, 4 => 60, _ => 240 };
-            await RetryAsync(dispatch.Id, clock.GetUtcNow().AddMinutes(delayMinutes), ct);
+            var retryAt = clock.GetUtcNow().AddMinutes(delayMinutes);
+            await RetryAsync(dispatch.Id, retryAt, ct);
+            logger.LogWarning(
+                "Scheduled Web Push dispatch {DispatchId} for retry {NextAttempt} at {RetryAtUtc}",
+                dispatch.Id, dispatch.Attempts + 1, retryAt);
             return;
         }
         if (transientFailure)
-            logger.LogWarning("Web Push dispatch {DispatchId} reached the retry limit", dispatch.Id);
+            logger.LogWarning("Web Push dispatch {DispatchId} reached the retry limit after attempt {Attempt}",
+                dispatch.Id, dispatch.Attempts);
         await CompleteAsync(dispatch.Id, ct);
     }
 
@@ -129,4 +186,3 @@ internal sealed class WebPushDelivery(
             .ExecuteUpdateAsync(set => set.SetProperty(x => x.AvailableAt, at)
                 .SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null), ct);
 }
-
