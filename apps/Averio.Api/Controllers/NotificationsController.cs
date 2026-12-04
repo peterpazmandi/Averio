@@ -76,7 +76,6 @@ public sealed class NotificationsController(INotificationInbox inbox, INotificat
     [HttpGet("{id:guid}/preview")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [ProducesResponseType<ActivityPreview>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Preview(Guid id, CancellationToken ct)
     {
         var preview = await inbox.ActivityPreviewAsync(UserId, id, ct);
