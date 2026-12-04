@@ -7,7 +7,7 @@ export const hu = {
             emailEnabled: 'Kérek e-mailes emlékeztetőket',
             reimbursements: 'Költségtérítési igények',
             recurring: 'Ismétlődő tranzakciók',
-              pushCategoriesTitle: 'Web Push kategóriák',
+              pushCategoriesTitle: 'Értesítéstípusok ezen az eszközön',
               pushCategoriesHelp: 'Válaszd ki, milyen értesítéseket jeleníthet meg ez az eszköz. Az e-mailes beállítások külön maradnak.',
               pushReminders: 'Ismétlődő tranzakciók és költségtérítések emlékeztetői',
               pushHouseholdActivity: 'Háztartási tranzakciók és átvezetések',
