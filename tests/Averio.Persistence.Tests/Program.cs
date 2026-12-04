@@ -227,6 +227,7 @@ static async Task RunVerificationAsync(string connectionString)
     await ReimbursementPaymentVerification.RunAsync(provider, currentUser, fixture, clock);
     await RecurringVerification.RunAsync(provider, currentUser, fixture, clock);
     await NotificationVerification.RunAsync(provider, currentUser, fixture, clock);
+    await WebPushVerification.RunAsync(provider, fixture, clock);
     await HouseholdVerification.RunAsync(provider, currentUser, fixture);
     await InvitationVerification.RunAsync(provider, fixture, clock);
     await DepartureVerification.RunAsync(provider, fixture, clock);
@@ -1006,3 +1007,4 @@ internal sealed record CreatedTransactions(
     Guid ExpenseId,
     Guid IncomeId,
     Guid PrivateId);
+

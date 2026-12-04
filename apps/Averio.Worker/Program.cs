@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
+WebPushConfiguration.Validate(builder.Configuration, requirePrivateKey: true);
 builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
 builder.Services.AddAuthentication();
 builder.Services.AddHttpContextAccessor();
@@ -19,6 +20,7 @@ builder.Services.AddSingleton<RecurringBatch>();
 builder.Services.AddSingleton<RecurringAllowanceBatch>();
 builder.Services.AddHostedService<NightlyMaintenanceWorker>();
 builder.Services.AddHostedService<MorningNotificationEmailWorker>();
+builder.Services.AddHostedService<WebPushDeliveryWorker>();
 builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true }));
 using var host = builder.Build();
 if (args.Contains("--verify-services"))
@@ -28,9 +30,11 @@ if (args.Contains("--verify-services"))
     _ = scope.ServiceProvider.GetRequiredService<Averio.Application.PersonalMoney.RecurringAllowanceHandler>();
     _ = scope.ServiceProvider.GetRequiredService<Averio.Application.Receipts.ReceiptProcessor>();
     _ = scope.ServiceProvider.GetRequiredService<Averio.Application.Notifications.INotificationEmailDelivery>();
+    _ = scope.ServiceProvider.GetRequiredService<Averio.Application.Notifications.IWebPushDelivery>();
     Console.WriteLine("PASS worker dependency graph");
     return;
 }
 await host.RunAsync();
 
 internal sealed class WorkerCurrentUser : ICurrentUser { public Guid? UserId => null; }
+

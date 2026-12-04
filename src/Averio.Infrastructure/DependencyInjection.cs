@@ -89,6 +89,8 @@ public static class DependencyInjection
         services.AddScoped<NotificationEmailDelivery>();
         services.AddScoped<Averio.Application.Notifications.INotificationEmailDelivery>(sp => sp.GetRequiredService<NotificationEmailDelivery>());
         services.AddScoped<Averio.Application.Notifications.INotificationPreferences>(sp => sp.GetRequiredService<NotificationEmailDelivery>());
+        services.AddScoped<Averio.Application.Notifications.IWebPushSubscriptions, Persistence.Repositories.WebPushSubscriptions>();
+        services.AddScoped<Averio.Application.Notifications.IWebPushDelivery, Persistence.Repositories.WebPushDelivery>();
         services.AddScoped<Averio.Application.PersonalMoney.IPersonalMoneyRepository, PersonalMoneyRepository>();
         services.AddScoped<Averio.Application.PersonalMoney.IRecurringAllowanceRepository, RecurringAllowanceRepository>();
         services.AddScoped<Averio.Application.Recurring.IRecurringRepository, RecurringRepository>();
@@ -168,6 +170,7 @@ internal sealed class NoOpNotificationChangePublisher : Averio.Application.Notif
 {
     public Task ChangedAsync(Guid recipientUserId, CancellationToken ct) => Task.CompletedTask;
 }
+
 
 
 

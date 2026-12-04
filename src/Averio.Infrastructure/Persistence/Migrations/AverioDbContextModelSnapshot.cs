@@ -1883,6 +1883,7 @@ namespace Averio.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Averio.Domain.Notifications.UserNotification", b =>
                 {
+                    b.Property<Guid?>("ActorUserId").HasColumnType("uuid").HasColumnName("actor_user_id");
                     b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uuid").HasColumnName("id");
                     b.Property<Guid>("RecipientUserId").HasColumnType("uuid").HasColumnName("recipient_user_id");
                     b.Property<Guid>("HouseholdId").HasColumnType("uuid").HasColumnName("household_id");
@@ -1904,6 +1905,39 @@ namespace Averio.Infrastructure.Persistence.Migrations
                     b.HasIndex("RecipientUserId", "Type", "TargetId", "OccurrenceKey").IsUnique()
                         .HasDatabaseName("ux_user_notifications_recipient_event");
                     b.ToTable("user_notifications", (string)null);
+                });
+
+            modelBuilder.Entity("Averio.Infrastructure.Persistence.WebPushSubscription", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uuid").HasColumnName("id");
+                    b.Property<Guid>("UserId").HasColumnType("uuid").HasColumnName("user_id");
+                    b.Property<string>("Endpoint").IsRequired().HasMaxLength(2048).HasColumnType("character varying(2048)").HasColumnName("endpoint");
+                    b.Property<string>("P256dh").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)").HasColumnName("p256dh");
+                    b.Property<string>("Auth").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)").HasColumnName("auth");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
+                    b.Property<DateTimeOffset>("UpdatedAt").HasColumnType("timestamp with time zone").HasColumnName("updated_at");
+                    b.HasKey("Id");
+                    b.HasIndex("UserId").HasDatabaseName("ix_web_push_subscriptions_user_id");
+                    b.HasIndex("Endpoint").IsUnique().HasDatabaseName("ux_web_push_subscriptions_endpoint");
+                    b.ToTable("web_push_subscriptions", (string)null);
+                });
+
+            modelBuilder.Entity("Averio.Infrastructure.Persistence.NotificationPushOutbox", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uuid").HasColumnName("id");
+                    b.Property<Guid>("NotificationId").HasColumnType("uuid").HasColumnName("notification_id");
+                    b.Property<Guid>("RecipientUserId").HasColumnType("uuid").HasColumnName("recipient_user_id");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
+                    b.Property<DateTimeOffset>("AvailableAt").HasColumnType("timestamp with time zone").HasColumnName("available_at");
+                    b.Property<DateTimeOffset?>("LeaseUntil").HasColumnType("timestamp with time zone").HasColumnName("lease_until");
+                    b.Property<DateTimeOffset?>("CompletedAt").HasColumnType("timestamp with time zone").HasColumnName("completed_at");
+                    b.Property<int>("Attempts").HasColumnType("integer").HasColumnName("attempts");
+                    b.HasKey("Id");
+                    b.HasIndex("RecipientUserId").HasDatabaseName("ix_notification_push_outbox_recipient_user_id");
+                    b.HasIndex("NotificationId").IsUnique().HasDatabaseName("ux_notification_push_outbox_notification");
+                    b.HasIndex(new[] { "CompletedAt", "AvailableAt", "LeaseUntil" })
+                        .HasDatabaseName("ix_notification_push_outbox_pending").HasFilter("completed_at IS NULL");
+                    b.ToTable("notification_push_outbox", (string)null);
                 });
 
             modelBuilder.Entity("Averio.Domain.Transactions.Transaction", b =>
@@ -2353,6 +2387,10 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd().HasColumnType("boolean").HasDefaultValue(true).HasColumnName("notification_email_reimbursements");
                     b.Property<bool>("NotificationEmailRecurring")
                         .ValueGeneratedOnAdd().HasColumnType("boolean").HasDefaultValue(true).HasColumnName("notification_email_recurring");
+                    b.Property<bool>("NotificationPushReminders")
+                        .ValueGeneratedOnAdd().HasColumnType("boolean").HasDefaultValue(false).HasColumnName("notification_push_reminders");
+                    b.Property<bool>("NotificationPushHouseholdActivity")
+                        .ValueGeneratedOnAdd().HasColumnType("boolean").HasDefaultValue(false).HasColumnName("notification_push_household_activity");
 
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("boolean")
@@ -3082,6 +3120,20 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasForeignKey("RecipientUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Averio.Infrastructure.Persistence.WebPushSubscription", b =>
+                {
+                    b.HasOne("Averio.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany().HasForeignKey("UserId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                });
+
+            modelBuilder.Entity("Averio.Infrastructure.Persistence.NotificationPushOutbox", b =>
+                {
+                    b.HasOne("Averio.Domain.Notifications.UserNotification", null)
+                        .WithMany().HasForeignKey("NotificationId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.HasOne("Averio.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany().HasForeignKey("RecipientUserId").OnDelete(DeleteBehavior.Cascade).IsRequired();
                 });
 
             modelBuilder.Entity("Averio.Infrastructure.Email.NotificationEmailDigest", b =>

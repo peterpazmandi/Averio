@@ -18,9 +18,14 @@ public sealed class ApplicationUser
     public bool NotificationEmailReimbursements { get; set; } = true;
     public bool NotificationEmailRecurring { get; set; } = true;
 
+    // Web Push is a separate opt-in channel and remains off for existing and new users.
+    public bool NotificationPushReminders { get; set; }
+    public bool NotificationPushHouseholdActivity { get; set; }
+
     public DateTimeOffset CreatedAtUtc { get; set; }
 
     public DateTimeOffset? LastLoginAtUtc { get; set; }
 
 
 }
+

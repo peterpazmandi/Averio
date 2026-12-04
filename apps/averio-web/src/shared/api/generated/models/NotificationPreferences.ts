@@ -31,6 +31,14 @@ export interface NotificationPreferences {
      * 
      */
     emailRecurring: boolean;
+    /**
+     * 
+     */
+    pushReminders?: boolean;
+    /**
+     * 
+     */
+    pushHouseholdActivity?: boolean;
 }
 
 /**
@@ -56,6 +64,8 @@ export function NotificationPreferencesFromJSONTyped(json: any, ignoreDiscrimina
         'emailEnabled': json['emailEnabled'],
         'emailReimbursements': json['emailReimbursements'],
         'emailRecurring': json['emailRecurring'],
+        'pushReminders': json['pushReminders'] == null ? undefined : json['pushReminders'],
+        'pushHouseholdActivity': json['pushHouseholdActivity'] == null ? undefined : json['pushHouseholdActivity'],
     };
 }
 
@@ -73,6 +83,8 @@ export function NotificationPreferencesToJSONTyped(value?: NotificationPreferenc
         'emailEnabled': value['emailEnabled'],
         'emailReimbursements': value['emailReimbursements'],
         'emailRecurring': value['emailRecurring'],
+        'pushReminders': value['pushReminders'],
+        'pushHouseholdActivity': value['pushHouseholdActivity'],
     };
 }
 

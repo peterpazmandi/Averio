@@ -15,6 +15,8 @@ import {
 import {
     clearCsrfToken,
 } from '../../../shared/api/csrf';
+import { clearActivityPreviews } from '../../notifications/activityPreviewPreference';
+import { webPushApi } from '../../notifications/webPushApi';
 
 export async function registerUser(
     request: RegisterUserRequest,
@@ -53,6 +55,15 @@ export async function loginWithTwoFactor(request: { code?: string; recoveryCode?
 }
 
 export async function logoutUser(): Promise<void> {
+    await clearActivityPreviews().catch(() => undefined);
+    // Remove this browser's subscription while the authenticated cookie is still present.
+    try {
+        const registration = await navigator.serviceWorker?.getRegistration('/');
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) {
+            try { await webPushApi.removeSubscription(subscription.endpoint); } finally { await subscription.unsubscribe(); }
+        }
+    } catch { /* Logout must still succeed if push cleanup is unavailable. */ }
     await apiFetch<void>(
         '/api/v1/auth/logout',
         {
@@ -120,3 +131,4 @@ export async function resetPassword(request: ResetPasswordRequest): Promise<void
         },
     );
 }
+

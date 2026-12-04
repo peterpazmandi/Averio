@@ -23,7 +23,8 @@ internal sealed class NotificationEmailDelivery(
     public async Task<NotificationPreferences> GetAsync(Guid userId, CancellationToken ct)
     {
         var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == userId, ct);
-        return new(user.NotificationEmailEnabled, user.NotificationEmailReimbursements, user.NotificationEmailRecurring);
+        return new(user.NotificationEmailEnabled, user.NotificationEmailReimbursements,
+            user.NotificationEmailRecurring, user.NotificationPushReminders, user.NotificationPushHouseholdActivity);
     }
 
     public async Task UpdateAsync(Guid userId, NotificationPreferences preferences, CancellationToken ct)
@@ -32,6 +33,8 @@ internal sealed class NotificationEmailDelivery(
         user.NotificationEmailEnabled = preferences.EmailEnabled;
         user.NotificationEmailReimbursements = preferences.EmailReimbursements;
         user.NotificationEmailRecurring = preferences.EmailRecurring;
+        user.NotificationPushReminders = preferences.PushReminders;
+        user.NotificationPushHouseholdActivity = preferences.PushHouseholdActivity;
         await db.SaveChangesAsync(ct);
     }
 

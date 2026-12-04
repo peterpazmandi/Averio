@@ -31,10 +31,34 @@ public sealed class AverioDbContext(
     public DbSet<PersonalMoneyEntry> PersonalMoneyEntries => Set<PersonalMoneyEntry>();
     public DbSet<RecurringAllowanceRule> RecurringAllowanceRules => Set<RecurringAllowanceRule>();
     public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
+    public DbSet<WebPushSubscription> WebPushSubscriptions => Set<WebPushSubscription>();
+    public DbSet<NotificationPushOutbox> NotificationPushOutboxRows => Set<NotificationPushOutbox>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<TransactionItem> TransactionItems => Set<TransactionItem>();
     public DbSet<TransactionLabel> TransactionLabels => Set<TransactionLabel>();
     public DbSet<TransactionAggregate> TransactionAggregates => Set<TransactionAggregate>();
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        StagePushOutboxRows();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        StagePushOutboxRows();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void StagePushOutboxRows()
+    {
+        var added = ChangeTracker.Entries<UserNotification>()
+            .Where(entry => entry.State == EntityState.Added)
+            .Select(entry => entry.Entity)
+            .ToArray();
+        foreach (var notification in added)
+            NotificationPushOutboxRows.Add(NotificationPushOutbox.Create(notification.Id, notification.RecipientUserId, notification.CreatedAt));
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,3 +66,4 @@ public sealed class AverioDbContext(
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AverioDbContext).Assembly);
     }
 }
+
