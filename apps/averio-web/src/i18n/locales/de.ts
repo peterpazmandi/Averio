@@ -7,7 +7,7 @@ export const de = {
             emailEnabled: 'E-Mail-Erinnerungen erhalten',
             reimbursements: 'Kostenerstattungen',
             recurring: 'Wiederkehrende Transaktionen',
-              pushCategoriesTitle: 'Web-Push-Kategorien',
+              pushCategoriesTitle: 'Benachrichtigungstypen für dieses Gerät',
               pushCategoriesHelp: 'Wähle aus, welche Mitteilungen dieses Gerät anzeigen darf. E-Mail-Einstellungen bleiben getrennt.',
               pushReminders: 'Erinnerungen zu wiederkehrenden Transaktionen und Kostenerstattungen',
               pushHouseholdActivity: 'Transaktionen und Umbuchungen im Haushalt',
