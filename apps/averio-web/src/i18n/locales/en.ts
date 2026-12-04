@@ -7,7 +7,7 @@ export const en = {
             emailEnabled: 'Send me email reminders',
             reimbursements: 'Reimbursement claims',
             recurring: 'Recurring transactions',
-              pushCategoriesTitle: 'Web Push categories',
+              pushCategoriesTitle: 'Notification types for this device',
               pushCategoriesHelp: 'Choose which notifications this device may show. Email preferences stay separate.',
               pushReminders: 'Recurring and reimbursement reminders',
               pushHouseholdActivity: 'Household transaction and transfer activity',
