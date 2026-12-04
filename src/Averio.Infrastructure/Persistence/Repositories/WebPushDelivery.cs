@@ -70,7 +70,7 @@ internal sealed class WebPushDelivery(
     private async Task DispatchAsync(NotificationPushOutbox dispatch, string subject, string publicKey,
         string privateKey, CancellationToken ct)
     {
-        logger.LogInformation(
+        LogDispatch(LogLevel.Information, dispatch,
             "Processing Web Push dispatch {DispatchId}, notification {NotificationId}, attempt {Attempt}",
             dispatch.Id, dispatch.NotificationId, dispatch.Attempts);
 
@@ -79,7 +79,7 @@ internal sealed class WebPushDelivery(
             && x.RecipientUserId == dispatch.RecipientUserId, ct);
         if (user is null || notification is null)
         {
-            logger.LogInformation(
+            LogDispatch(LogLevel.Information, dispatch,
                 "Skipping Web Push dispatch {DispatchId}: recipient or notification no longer exists",
                 dispatch.Id);
             await CompleteAsync(dispatch.Id, ct);
@@ -96,7 +96,8 @@ internal sealed class WebPushDelivery(
         };
         if (!categoryEnabled)
         {
-            logger.LogInformation("Skipping Web Push dispatch {DispatchId}: notification type is disabled by recipient preferences",
+            LogDispatch(LogLevel.Information, dispatch,
+                "Skipping Web Push dispatch {DispatchId}: notification type is disabled by recipient preferences",
                 dispatch.Id);
             await CompleteAsync(dispatch.Id, ct);
             return;
@@ -104,7 +105,8 @@ internal sealed class WebPushDelivery(
 
         if (!await inbox.IsAuthorizedForPushAsync(user.Id, notification.Id, ct))
         {
-            logger.LogInformation("Skipping Web Push dispatch {DispatchId}: notification is no longer authorized or active",
+            LogDispatch(LogLevel.Information, dispatch,
+                "Skipping Web Push dispatch {DispatchId}: notification is no longer authorized or active",
                 dispatch.Id);
             await CompleteAsync(dispatch.Id, ct);
             return;
@@ -113,7 +115,8 @@ internal sealed class WebPushDelivery(
         var subscriptions = await db.WebPushSubscriptions.AsNoTracking().Where(x => x.UserId == user.Id).ToArrayAsync(ct);
         if (subscriptions.Length == 0)
         {
-            logger.LogInformation("Skipping Web Push dispatch {DispatchId}: recipient has no registered device subscriptions",
+            LogDispatch(LogLevel.Information, dispatch,
+                "Skipping Web Push dispatch {DispatchId}: recipient has no registered device subscriptions",
                 dispatch.Id);
             await CompleteAsync(dispatch.Id, ct);
             return;
@@ -145,18 +148,18 @@ internal sealed class WebPushDelivery(
             catch (Exception ex)
             {
                 transientFailure = true;
-                logger.LogWarning(
+                LogDispatch(LogLevel.Warning, dispatch,
                     "Web Push provider rejected dispatch {DispatchId} on attempt {Attempt}: ExceptionType={ExceptionType}, StatusCode={StatusCode}",
                     dispatch.Id, dispatch.Attempts, ex.GetType().Name, (ex as WebPushException)?.StatusCode);
             }
         }
 
         if (acceptedCount > 0)
-            logger.LogInformation(
+            LogDispatch(LogLevel.Information, dispatch,
                 "Web Push provider accepted dispatch {DispatchId} for {AcceptedSubscriptionCount} device subscription(s)",
                 dispatch.Id, acceptedCount);
         if (expiredCount > 0)
-            logger.LogInformation(
+            LogDispatch(LogLevel.Information, dispatch,
                 "Removed {ExpiredSubscriptionCount} expired device subscription(s) for dispatch {DispatchId}",
                 expiredCount, dispatch.Id);
 
@@ -165,15 +168,27 @@ internal sealed class WebPushDelivery(
             var delayMinutes = dispatch.Attempts switch { 1 => 1, 2 => 5, 3 => 15, 4 => 60, _ => 240 };
             var retryAt = clock.GetUtcNow().AddMinutes(delayMinutes);
             await RetryAsync(dispatch.Id, retryAt, ct);
-            logger.LogWarning(
+            LogDispatch(LogLevel.Warning, dispatch,
                 "Scheduled Web Push dispatch {DispatchId} for retry {NextAttempt} at {RetryAtUtc}",
                 dispatch.Id, dispatch.Attempts + 1, retryAt);
             return;
         }
         if (transientFailure)
-            logger.LogWarning("Web Push dispatch {DispatchId} reached the retry limit after attempt {Attempt}",
+            LogDispatch(LogLevel.Warning, dispatch,
+                "Web Push dispatch {DispatchId} reached the retry limit after attempt {Attempt}",
                 dispatch.Id, dispatch.Attempts);
         await CompleteAsync(dispatch.Id, ct);
+    }
+
+    private void LogDispatch(LogLevel level, NotificationPushOutbox dispatch, string message, params object?[] values)
+    {
+        var arguments = new object?[values.Length + 2];
+        arguments[0] = clock.GetUtcNow();
+        arguments[1] = dispatch.CreatedAt.ToUniversalTime();
+        Array.Copy(values, 0, arguments, 2, values.Length);
+        logger.Log(level,
+            "EventAtUtc={EventAtUtc} DispatchCreatedAtUtc={DispatchCreatedAtUtc} " + message,
+            arguments);
     }
 
     private async Task CompleteAsync(Guid id, CancellationToken ct)
