@@ -107,7 +107,25 @@ TRUNCATE TABLE
     public.web_push_subscriptions
 RESTRICT;
 
-DELETE FROM public.categories WHERE household_id IS NOT NULL;
+-- Delete leaves first: PostgreSQL RESTRICT parent references are immediate.
+DO $categories$
+DECLARE removed integer;
+BEGIN
+  LOOP
+    DELETE FROM public.categories AS category
+    WHERE category.household_id IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM public.categories AS child
+        WHERE child.parent_id = category.id
+      );
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    EXIT WHEN removed = 0;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM public.categories WHERE household_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'Household categories have unresolved parent references';
+  END IF;
+END
+$categories$;
 DELETE FROM public.households;
 
 SELECT
