@@ -57,7 +57,9 @@ jobs:
           if (!['postgres:', 'postgresql:'].includes(url.protocol) ||
               url.hostname !== EXPECTED_HOST ||
               decodeURIComponent(url.pathname.slice(1)) !== EXPECTED_DATABASE ||
-              url.searchParams.get('sslmode') !== 'verify-full') {
+              url.searchParams.get('sslmode') !== 'verify-full' ||
+              [...url.searchParams.keys()].some(key => key !== 'sslmode') ||
+              url.searchParams.getAll('sslmode').length !== 1) {
             throw Error('Database target mismatch or sslmode is not verify-full.');
           }
           NODE
@@ -71,6 +73,7 @@ jobs:
           if [[ "$MODE" == reset ]]; then apply=true; else apply=false; fi
           # libpq reads the URL from the environment, keeping it out of process arguments.
           export PGDATABASE="$RESET_DATABASE_URL"
+          export PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
           unset RESET_DATABASE_URL
           psql -X -v ON_ERROR_STOP=1 -v "apply=$apply" -f scripts/maintenance/reset-integration.sql
           echo "Integration reset mode: $MODE" >> "$GITHUB_STEP_SUMMARY"
