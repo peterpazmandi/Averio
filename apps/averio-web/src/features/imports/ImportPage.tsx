@@ -178,6 +178,7 @@ export function ImportPage({ userId, householdId }: { userId: string; householdI
                     </>}
                     <AverioField><span className="inline-flex items-center">{t(source === 'ynab' ? 'imports.ynabFile' : 'imports.file')} <InfoPopover label={t(source === 'ynab' ? 'imports.ynabFile' : 'imports.file')}>{t(source === 'ynab' ? 'imports.ynabFileHelp' : 'imports.fileHelp')}</InfoPopover></span>
                         <AverioInput key={source} type="file" accept={source === 'ynab' ? '.csv,.tsv,.zip' : '.xlsx'}
+                            className="file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-emerald-800 dark:file:bg-emerald-950 dark:file:text-emerald-200"
                             disabled={!loaded || busy} onChange={e => {
                                 const file = e.target.files?.[0]; setFileError(false); upload.reset(); confirm.reset();
                                 if (!file) return;

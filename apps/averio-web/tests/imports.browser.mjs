@@ -69,6 +69,9 @@ try {
             throw new Error(`Unexpected request ${pathname}`);
         });
         await page.goto(url);
+        const filePicker = page.locator('input[type=file]');
+        const fileButtonSpacing = await filePicker.evaluate(input => parseFloat(getComputedStyle(input, '::file-selector-button').marginRight));
+        assert.ok(fileButtonSpacing >= 8, 'The file button is separated from the file name');
         await page.locator('input[type=file]').setInputFiles({ name: 'fixture.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('synthetic; API is mocked') });
         const accountHeading = page.getByRole('heading', { name: copy.accounts, exact: true });
         const headingTextBox = await accountHeading.locator('span').first().boundingBox();
