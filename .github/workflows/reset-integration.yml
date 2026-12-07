@@ -1,0 +1,76 @@
+name: Reset integration data
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Preview rolls back; reset permanently deletes integration user data
+        type: choice
+        options:
+          - preview
+          - reset
+        required: true
+      confirmation:
+        description: For reset, type RESET INTEGRATION; leave blank for preview
+        type: string
+        required: false
+      backup_confirmed:
+        description: I verified a recoverable integration database backup exists
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-database-reset
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: integration
+    env:
+      MODE: ${{ inputs.mode }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+      BACKUP_CONFIRMED: ${{ inputs.backup_confirmed }}
+      RESET_DATABASE_URL: ${{ secrets.INTEGRATION_RESET_DATABASE_URL }}
+      EXPECTED_HOST: ${{ vars.INTEGRATION_RESET_DATABASE_HOST }}
+      EXPECTED_DATABASE: ${{ vars.INTEGRATION_RESET_DATABASE_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate request and database target
+        run: |
+          set -euo pipefail
+          if [[ "$MODE" == reset ]]; then
+            [[ "$CONFIRMATION" == "RESET INTEGRATION" && "$BACKUP_CONFIRMED" == "true" ]] || { echo "Reset requires confirmation and a verified backup." >&2; exit 1; }
+          elif [[ "$MODE" != preview ]]; then
+            exit 1
+          fi
+          node <<'NODE'
+          const { RESET_DATABASE_URL, EXPECTED_HOST, EXPECTED_DATABASE } = process.env;
+          if (!RESET_DATABASE_URL || !EXPECTED_HOST || !EXPECTED_DATABASE) throw Error('Configure the integration reset connection and expected target.');
+          let url;
+          try { url = new URL(RESET_DATABASE_URL); } catch { throw Error('Reset connection must be a PostgreSQL URL.'); }
+          if (!['postgres:', 'postgresql:'].includes(url.protocol) ||
+              url.hostname !== EXPECTED_HOST ||
+              decodeURIComponent(url.pathname.slice(1)) !== EXPECTED_DATABASE ||
+              url.searchParams.get('sslmode') !== 'verify-full') {
+            throw Error('Database target mismatch or sslmode is not verify-full.');
+          }
+          NODE
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-client
+      - name: Run integration reset
+        run: |
+          set -euo pipefail
+          if [[ "$MODE" == reset ]]; then apply=true; else apply=false; fi
+          # libpq reads the URL from the environment, keeping it out of process arguments.
+          export PGDATABASE="$RESET_DATABASE_URL"
+          unset RESET_DATABASE_URL
+          psql -X -v ON_ERROR_STOP=1 -v "apply=$apply" -f scripts/maintenance/reset-integration.sql
+          echo "Integration reset mode: $MODE" >> "$GITHUB_STEP_SUMMARY"
