@@ -140,6 +140,7 @@ try {
         await page.getByRole('alert').waitFor();
         await page.locator('footer button').last().click();
         await page.getByRole('heading', { name: copy.complete, exact: true }).waitFor();
+        assert.equal(await page.getByRole('link', { name: copy.back, exact: true }).count(), 1, 'Completion shows one link back to transactions');
         assert.equal(confirmations.length, 2);
         assert.deepEqual(confirmations[0], confirmations[1], 'Retry preserves reviewed mappings');
         assert.deepEqual(confirmations[0].accounts, [{ source: 'Main', accountId: 'main', visibility: 'Household' }, { source: 'Savings', accountId: 'new-savings', visibility: 'Private' }]);
