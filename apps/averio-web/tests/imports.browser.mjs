@@ -81,10 +81,14 @@ try {
         assert.ok(Math.abs((headingHelpBox.y + headingHelpBox.height / 2) - (headingTextBox.y + headingTextBox.height / 2)) < 2, 'Account help stays aligned with its heading');
         await openInfo(copy.accounts, copy.accountsHelp);
         assert.equal(await page.getByText(copy.mappingProgress.replace('{{mapped}}', '2').replace('{{total}}', '2'), { exact: true }).count(), 1);
-        const savingsMapping = page.locator('label').filter({ has: page.getByText(copy.sourceAccount + ': Savings · EUR', { exact: true }) }).locator('select');
+        const savingsMapping = page.getByRole('region', { name: 'Savings', exact: true }).locator('select').first();
+        assert.equal(await page.getByRole('region', { name: 'Savings', exact: true }).getByText(copy.accountMatched, { exact: true }).count(), 1);
         await savingsMapping.selectOption('main');
+        assert.equal(await page.getByRole('region', { name: 'Savings', exact: true }).getByText(copy.accountReview, { exact: true }).count(), 1);
         assert.equal(await page.getByText(copy.duplicateAccount, { exact: true }).count(), 2);
         assert.equal(await page.getByText(copy.mappingProgress.replace('{{mapped}}', '0').replace('{{total}}', '2'), { exact: true }).count(), 1);
+        await savingsMapping.selectOption('');
+        assert.equal(await page.getByRole('region', { name: 'Savings', exact: true }).locator('span').filter({ hasText: new RegExp('^' + copy.accountUnmatched + '$') }).count(), 1);
         await savingsMapping.selectOption('savings');
         assert.equal(await page.locator('select option[value="other-private"]').count(), 0);
         assert.equal(confirmations.length, 0, 'Preview must not commit');

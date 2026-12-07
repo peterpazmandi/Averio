@@ -199,8 +199,19 @@ export function ImportPage({ userId, householdId }: { userId: string; householdI
                 <div className="mt-4 grid gap-4">{preview.accounts.map(source => {
                     const m = mappings[source]; const a = writable.find(a => a.id === m?.accountId);
                     const metadata = sourceAccountFor(source); const currency = currencyFor(source);
-                    return <div key={source} className="grid gap-3 border-t border-slate-200 pt-4 dark:border-slate-700 sm:grid-cols-2">
-                        <AverioField><span>{t('imports.sourceAccount')}: {source} · {currency ?? t('imports.currencyConflict')}</span><span>{t('imports.destinationAccount')}</span><AverioSelect value={m?.accountId ?? ''} disabled={busy} onChange={e => {
+                    const duplicate = !!m && Object.values(mappings).filter(value => value.accountId === m.accountId).length > 1;
+                    const matched = !!m && !!a && !!currency && a.currency === currency && !duplicate;
+                    const needsReview = !currency || (!!m && !matched);
+                    return <section key={source} aria-label={source} className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/50">
+                        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1"><span className="block text-xs font-semibold text-slate-500 dark:text-slate-400">{t('imports.sourceAccount')}</span>
+                                <h4 className="mt-1 break-words text-base font-bold">{source}</h4>
+                                <span className="mt-1 block text-xs font-semibold text-slate-500 dark:text-slate-400">{currency ?? t('imports.currencyConflict')}</span>
+                            </div>
+                            <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${matched ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : needsReview ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}>{t(matched ? 'imports.accountMatched' : needsReview ? 'imports.accountReview' : 'imports.accountUnmatched')}</span>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                        <AverioField><span>{t('imports.destinationAccount')}</span><AverioSelect value={m?.accountId ?? ''} disabled={busy} onChange={e => {
                             const a = writable.find(a => a.id === e.target.value); setAck(false);
                             setMappings(old => { const next = { ...old }; if (a) next[source] = { source, accountId: a.id, visibility: defaultVisibility(a) }; else delete next[source]; return next; });
                         }}><option value="">{t('imports.choose')}</option>{writable.filter(a => a.currency === currency).map(a => <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>)}</AverioSelect>
@@ -208,14 +219,15 @@ export function ImportPage({ userId, householdId }: { userId: string; householdI
                             date: metadata.openingBalanceDate ?? preview.from,
                             amount: money(metadata.openingBalance, metadata.currency)
                         })}</span>}</AverioField>
-                        {m && Object.values(mappings).filter(value => value.accountId === m.accountId).length > 1 && <p role="alert" className="text-sm text-red-700 dark:text-red-300 sm:col-span-2">{t('imports.duplicateAccount')}</p>}
+                        {duplicate && <p role="alert" className="text-sm text-red-700 dark:text-red-300 sm:col-span-2">{t('imports.duplicateAccount')}</p>}
                         {a && <AverioField>{t('imports.visibility')}<AverioSelect value={m.visibility} disabled={busy || a.scope === 'Household' || a.visibility === 'Private'}
                             onChange={e => setMappings(old => ({ ...old, [source]: { ...m, visibility: e.target.value } }))}>
                             <option value="Private">{t('imports.private')}</option><option value="Household">{t('imports.household')}</option></AverioSelect>
                             <span className="text-xs font-normal">{t('imports.anchor', { date: a.balanceAnchorDate, amount: money(a.balanceAnchorAmount, a.currency) })}</span></AverioField>}
                         <AverioButton className="justify-self-start sm:col-span-2" disabled={busy || !currency || !owners.data}
                             aria-label={t('imports.createFor', { name: source })} onClick={() => setCreatingSource(source)}>{t('imports.createAccount')}</AverioButton>
-                    </div>;
+                        </div>
+                    </section>;
                 })}</div></AverioCard>}
             {preview && step === 2 && <AverioCard>
                 <h3 className="flex items-center font-bold" aria-label={t('imports.categories')}><span className="min-w-0">{t('imports.categories')}</span> <InfoPopover label={t('imports.categories')}>{t('imports.categoriesHelp')}</InfoPopover></h3>
