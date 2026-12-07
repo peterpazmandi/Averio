@@ -178,14 +178,14 @@ export function ImportPage({ userId, householdId }: { userId: string; householdI
                     {fileError && <p role="alert" className="text-red-600">{t(source === 'ynab' ? 'imports.ynabFileError' : 'imports.fileError')}</p>}
                 </div>
             </AverioCard>}
-            {preview && step === 1 && <AverioCard><h3 className="mb-3 font-bold" aria-label={t('imports.accounts')}>{t('imports.accounts')} <InfoPopover label={t('imports.accounts')}><span className="block">{t('imports.accountsHelp')}</span><span className="mt-2 block">{t('imports.mappingHelp')}</span></InfoPopover></h3>
-                 <p className="mb-3 text-sm"><InfoPopover label={t('importTools.remembered')}>{t('importTools.remembered')}</InfoPopover></p>
+            {preview && step === 1 && <AverioCard><h3 className="mb-3 font-bold" aria-label={t('imports.accounts')}>{t('imports.accounts')} <InfoPopover label={t('imports.accounts')}><span className="block">{t('imports.accountsHelp')}</span><span className="mt-2 block">{t('imports.mappingHelp')}</span><span className="mt-2 block">{t('importTools.remembered')}</span></InfoPopover></h3>
+                <p className="mb-3 text-sm font-semibold" role="status">{t('imports.mappingProgress', { mapped: preview.accounts.filter(source => { const m = mappings[source]; return m && writable.some(a => a.id === m.accountId && a.currency === currencyFor(source)) && Object.values(mappings).filter(value => value.accountId === m.accountId).length === 1; }).length, total: preview.accounts.length })}</p>
                 <AverioButton onClick={() => void accounts.refetch()}>{t('imports.refresh')}</AverioButton>
                 <div className="mt-4 grid gap-4">{preview.accounts.map(source => {
                     const m = mappings[source]; const a = writable.find(a => a.id === m?.accountId);
                     const metadata = sourceAccountFor(source); const currency = currencyFor(source);
                     return <div key={source} className="grid gap-3 border-t border-slate-200 pt-4 dark:border-slate-700 sm:grid-cols-2">
-                        <AverioField>{source} · {currency ?? t('imports.currencyConflict')}<AverioSelect value={m?.accountId ?? ''} disabled={busy} onChange={e => {
+                        <AverioField><span>{t('imports.sourceAccount')}: {source} · {currency ?? t('imports.currencyConflict')}</span><span>{t('imports.destinationAccount')}</span><AverioSelect value={m?.accountId ?? ''} disabled={busy} onChange={e => {
                             const a = writable.find(a => a.id === e.target.value); setAck(false);
                             setMappings(old => { const next = { ...old }; if (a) next[source] = { source, accountId: a.id, visibility: defaultVisibility(a) }; else delete next[source]; return next; });
                         }}><option value="">{t('imports.choose')}</option>{writable.filter(a => a.currency === currency).map(a => <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>)}</AverioSelect>
@@ -193,6 +193,7 @@ export function ImportPage({ userId, householdId }: { userId: string; householdI
                             date: metadata.openingBalanceDate ?? preview.from,
                             amount: money(metadata.openingBalance, metadata.currency)
                         })}</span>}</AverioField>
+                        {m && Object.values(mappings).filter(value => value.accountId === m.accountId).length > 1 && <p role="alert" className="text-sm text-red-700 dark:text-red-300 sm:col-span-2">{t('imports.duplicateAccount')}</p>}
                         {a && <AverioField>{t('imports.visibility')}<AverioSelect value={m.visibility} disabled={busy || a.scope === 'Household' || a.visibility === 'Private'}
                             onChange={e => setMappings(old => ({ ...old, [source]: { ...m, visibility: e.target.value } }))}>
                             <option value="Private">{t('imports.private')}</option><option value="Household">{t('imports.household')}</option></AverioSelect>

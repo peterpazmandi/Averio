@@ -71,6 +71,12 @@ try {
         await page.goto(url);
         await page.locator('input[type=file]').setInputFiles({ name: 'fixture.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('synthetic; API is mocked') });
         await openInfo(copy.accounts, copy.accountsHelp);
+        assert.equal(await page.getByText(copy.mappingProgress.replace('{{mapped}}', '2').replace('{{total}}', '2'), { exact: true }).count(), 1);
+        const savingsMapping = page.locator('label').filter({ hasText: 'Savings' }).filter({ has: page.locator('select') }).first().locator('select');
+        await savingsMapping.selectOption('main');
+        assert.equal(await page.getByText(copy.duplicateAccount, { exact: true }).count(), 2);
+        assert.equal(await page.getByText(copy.mappingProgress.replace('{{mapped}}', '0').replace('{{total}}', '2'), { exact: true }).count(), 1);
+        await savingsMapping.selectOption('savings');
         assert.equal(await page.locator('select option[value="other-private"]').count(), 0);
         assert.equal(confirmations.length, 0, 'Preview must not commit');
         const createButton = page.getByRole('button', { name: copy.createFor.replace('{{name}}', 'Savings'), exact: true });

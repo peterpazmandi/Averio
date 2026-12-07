@@ -60,11 +60,11 @@ export function InfoPopover({ label, children, id }: InfoPopoverProps) {
         };
     }, [open]);
 
-    return <span className="inline-flex align-middle">
+    return <span className="mx-2 inline-flex align-middle">
         <button ref={trigger} type="button" popoverTarget={contentId}
             aria-label={t('common.infoAbout', { subject: label })}
             aria-expanded={open} aria-controls={contentId} aria-haspopup="dialog"
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:text-slate-400 dark:hover:bg-emerald-950 dark:hover:text-emerald-300">
+            className="-m-3.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:text-slate-400 dark:hover:bg-emerald-950 dark:hover:text-emerald-300">
             <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.5">
                 <circle cx="10" cy="10" r="8" />
                 <path d="M10 9v5" strokeLinecap="round" />
