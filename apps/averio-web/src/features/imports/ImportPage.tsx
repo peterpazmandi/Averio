@@ -84,6 +84,9 @@ export function ImportPage({ userId, householdId }: { userId: string; householdI
             await cache.invalidateQueries({ predicate: q => q.queryKey.includes(userId) && q.queryKey.includes(householdId) });
         },
     });
+    const importSteps = ['upload', 'accounts', 'categories', 'review'] as const;
+    const filteredCategories = (preview?.categories ?? []).filter(c => c.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+    const categoryKinds = [...new Set(filteredCategories.map(c => c.kind))];
     const includedRows = preview?.rows.filter((_, i) => !review?.skippedRows.includes(i)) ?? [];
     const includedTotals = (preview?.totals ?? []).map(total => {
         const rows = includedRows.filter(r => r.kind === total.kind && r.currency === total.currency);
@@ -120,10 +123,21 @@ export function ImportPage({ userId, householdId }: { userId: string; householdI
             <progress aria-label={t(upload.isPending ? 'imports.reading' : 'imports.saving')} className="h-2 w-full accent-emerald-500" /></div>}
         {completed ? <><AverioCard><h3 className="text-xl font-bold">{t('imports.complete')}</h3><p className="my-3">{t('importTools.complete', { transactions: preview.completion?.transactions ?? preview.rows.filter(r => r.kind !== 'Transfer').length, transfers: preview.completion?.transfers ?? preview.rows.filter(r => r.kind === 'Transfer').length, accounts: preview.completion?.accounts ?? preview.accounts.length, skipped: preview.completion?.skipped ?? 0 })}</p>
             <Link to="/app/import-history" search={{ batch: preview.id }} className="mr-4 font-semibold text-primary-700 dark:text-primary-300">{t('importHistory.records')}</Link><Link to="/app/transactions" className="font-semibold text-primary-700 dark:text-primary-300">{t('imports.back')}</Link></AverioCard><ImportReconciliation userId={userId} householdId={householdId} batchId={preview.id} /></> : <>
-            <ol className="flex flex-wrap gap-3 text-sm" aria-label={t('imports.steps')}>
-                {['upload', 'accounts', 'categories', 'review'].map((s, i) => <li key={s} aria-current={step === i ? 'step' : undefined}
-                    className={step === i ? 'font-bold text-primary-700 dark:text-primary-300' : 'text-slate-500 dark:text-slate-400'}>{i + 1}. {t('imports.' + s)}</li>)}
-            </ol>
+            <nav aria-label={t('imports.steps')} className="rounded-2xl border border-[#E4E7EC] bg-white p-4 dark:border-[#233044] dark:bg-[#0D1726]">
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{t('imports.stepProgress', { current: step + 1, total: importSteps.length })}</span>
+                    <span className="text-sm font-bold text-primary-700 dark:text-primary-300">{t('imports.' + importSteps[step])}</span>
+                </div>
+                <ol className="grid list-none grid-cols-4 gap-2 p-0">
+                    {importSteps.map((item, i) => <li key={item} aria-current={step === i ? 'step' : undefined} className="min-w-0">
+                        <div className={`h-1.5 rounded-full ${i <= step ? 'bg-primary-500' : 'bg-slate-200 dark:bg-slate-700'}`} aria-hidden="true" />
+                        <div className={`mt-2 flex items-center gap-2 text-sm ${i === step ? 'font-bold text-primary-700 dark:text-primary-300' : 'text-slate-500 dark:text-slate-400'}`}>
+                            <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-current text-xs font-semibold" aria-hidden="true">{i + 1}</span>
+                            <span className="sr-only">{i + 1}. </span><span className="sr-only sm:not-sr-only sm:break-words">{t('imports.' + item)}</span>
+                        </div>
+                    </li>)}
+                </ol>
+            </nav>
             {step === 0 && <AverioCard>
                 <div className="grid gap-4">
                     <AverioField>{t('imports.source')}
@@ -202,13 +216,23 @@ export function ImportPage({ userId, householdId }: { userId: string; householdI
                             aria-label={t('imports.createFor', { name: source })} onClick={() => setCreatingSource(source)}>{t('imports.createAccount')}</AverioButton>
                     </div>;
                 })}</div></AverioCard>}
-            {preview && step === 2 && <AverioCard><h3 className="font-bold" aria-label={t('imports.categories')}>{t('imports.categories')} <InfoPopover label={t('imports.categories')}>{t('imports.categoriesHelp')}</InfoPopover></h3>
-                <AverioInput type="search" aria-label={t('imports.search')} placeholder={t('imports.search')} value={search} onChange={e => setSearch(e.target.value)} />
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">{preview.categories.filter(c => c.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map(c =>
-                    <div key={key(c.kind, c.name)} className="min-w-0"><p className="mb-1 text-sm font-semibold">{c.name} · {t('imports.' + c.kind)}</p>
-                    <AverioCategorySelect categories={(categories.data ?? []).filter(x => x.kind === c.kind || x.kind === 'Both')} contextCategories={categories.data}
-                        value={categoryMap[key(c.kind, c.name)] ?? ''} onChange={id => setCategoryMap(old => ({ ...old, [key(c.kind, c.name)]: id }))}
-                        noneLabel={t('imports.createCategory', { name: c.name })} label={t('imports.mapCategory', { name: c.name })} disabled={busy} /></div>)}</div></AverioCard>}
+            {preview && step === 2 && <AverioCard>
+                <h3 className="font-bold" aria-label={t('imports.categories')}>{t('imports.categories')} <InfoPopover label={t('imports.categories')}>{t('imports.categoriesHelp')}</InfoPopover></h3>
+                <div className="mt-4 grid gap-2">
+                    <AverioInput type="search" aria-label={t('imports.search')} placeholder={t('imports.search')} value={search} onChange={e => setSearch(e.target.value)} />
+                    <p className="text-sm text-slate-500 dark:text-slate-400" role="status">{t('imports.categoriesShown', { shown: filteredCategories.length, total: preview.categories.length })}</p>
+                </div>
+                {categoryKinds.length > 0 ? <div className="mt-4 grid gap-5">{categoryKinds.map(kind => <section key={kind} aria-label={t('imports.' + kind)}>
+                    <h4 className="mb-2 text-sm font-bold text-slate-600 dark:text-slate-300">{t('imports.' + kind)}</h4>
+                    <ul className="grid list-none gap-2 p-0">{filteredCategories.filter(c => c.kind === kind).map(c =>
+                        <li key={key(c.kind, c.name)} className="grid min-w-0 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/50 sm:grid-cols-2 sm:items-center sm:gap-4">
+                            <div className="min-w-0"><span className="block text-xs font-semibold text-slate-500 dark:text-slate-400">{t('imports.category')}</span><span className="block break-words text-sm font-semibold">{c.name}</span></div>
+                            <AverioCategorySelect categories={(categories.data ?? []).filter(x => x.kind === c.kind || x.kind === 'Both')} contextCategories={categories.data}
+                                value={categoryMap[key(c.kind, c.name)] ?? ''} onChange={id => setCategoryMap(old => ({ ...old, [key(c.kind, c.name)]: id }))}
+                                noneLabel={t('imports.createCategory', { name: c.name })} label={t('imports.mapCategory', { name: c.name })} disabled={busy} />
+                        </li>)}</ul>
+                </section>)}</div> : <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">{t(preview.categories.length ? 'imports.noCategoryMatches' : 'imports.noSourceCategories')}</p>}
+            </AverioCard>}
             {preview && step === 3 && <>
                 <ImportOverlapReview userId={userId} householdId={householdId} batchId={preview.id} mappings={reviewMappings} rows={preview.rows} onChange={onReviewChange} />
                 <AverioCard><h3 className="font-bold" aria-label={t('imports.ready', { count: includedRows.length })}>{t('imports.ready', { count: includedRows.length })} <InfoPopover label={t('imports.ready', { count: includedRows.length })}><span className="block">{t('imports.repeated', { count: preview.repeatedRows })}</span><span className="mt-2 block">{t(source === 'ynab' ? 'imports.ynabMerchantHelp' : 'imports.tagsHelp')}</span><span className="mt-2 block">{t('imports.warning')}</span></InfoPopover></h3><p>{preview.from} – {preview.to}</p>

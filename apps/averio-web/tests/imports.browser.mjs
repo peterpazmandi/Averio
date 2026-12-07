@@ -72,7 +72,7 @@ try {
         await page.locator('input[type=file]').setInputFiles({ name: 'fixture.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('synthetic; API is mocked') });
         await openInfo(copy.accounts, copy.accountsHelp);
         assert.equal(await page.getByText(copy.mappingProgress.replace('{{mapped}}', '2').replace('{{total}}', '2'), { exact: true }).count(), 1);
-        const savingsMapping = page.locator('label').filter({ hasText: 'Savings' }).filter({ has: page.locator('select') }).first().locator('select');
+        const savingsMapping = page.locator('label').filter({ has: page.getByText(copy.sourceAccount + ': Savings · EUR', { exact: true }) }).locator('select');
         await savingsMapping.selectOption('main');
         assert.equal(await page.getByText(copy.duplicateAccount, { exact: true }).count(), 2);
         assert.equal(await page.getByText(copy.mappingProgress.replace('{{mapped}}', '0').replace('{{total}}', '2'), { exact: true }).count(), 1);
@@ -110,6 +110,12 @@ try {
         assert.equal(confirmations.length, 0, 'Creating an account must not commit the import');
         await page.locator('footer button').last().click();
         await openInfo(copy.categories, copy.categoriesHelp);
+        assert.match(await page.locator('nav[aria-label="' + copy.steps + '"] [aria-current="step"]').textContent(), new RegExp(copy.categories));
+        assert.equal(await page.getByText(copy.categoriesShown.replace('{{shown}}', '1').replace('{{total}}', '1'), { exact: true }).count(), 1);
+        await page.getByRole('searchbox', { name: copy.search }).fill('no-such-category');
+        await page.getByText(copy.noCategoryMatches, { exact: true }).waitFor();
+        await page.getByRole('searchbox', { name: copy.search }).fill('');
+        assert.equal(await page.getByRole('button', { name: copy.mapCategory.replace('{{name}}', 'Food'), exact: true }).count(), 1);
         await page.locator('footer button').last().click();
         await page.getByRole('table').waitFor();
         assert.equal(await page.locator('tbody tr').count(), 50);
