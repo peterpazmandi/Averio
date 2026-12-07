@@ -113,7 +113,7 @@ export function ImportPage({ userId, householdId }: { userId: string; householdI
     const money = (amount: string, currency: string) => formatDecimalAmount(amount, currency, i18n.resolvedLanguage ?? 'en');
     return <section className="grid min-w-0 gap-5 text-[#152033] dark:text-[#F3F6FA]" aria-labelledby="import-title">
         <header className="flex flex-wrap items-center justify-between gap-3"><div>
-            <h2 id="import-title" className="text-2xl font-bold" aria-label={t('imports.title')}>{t('imports.title')} <InfoPopover label={t('imports.title')}>{t('imports.intro')}</InfoPopover></h2>
+            <h2 id="import-title" className="flex items-center text-2xl font-bold" aria-label={t('imports.title')}><span className="min-w-0">{t('imports.title')}</span> <InfoPopover label={t('imports.title')}>{t('imports.intro')}</InfoPopover></h2>
         </div><Link to="/app/import-history" className="text-sm font-semibold text-primary-700 dark:text-primary-300">{t('importHistory.title')}</Link><Link to="/app/transactions" className="text-sm font-semibold text-primary-700 dark:text-primary-300">{t('imports.back')}</Link></header>
         {!loaded && <AverioCard><p role="status">{t(accounts.isError || owners.isError || categories.isError ? 'imports.loadError' : 'imports.loading')}</p>
             <AverioButton onClick={() => { void accounts.refetch(); void owners.refetch(); void categories.refetch(); }}>{t('common.actions.retry')}</AverioButton></AverioCard>}
@@ -192,7 +192,7 @@ export function ImportPage({ userId, householdId }: { userId: string; householdI
                     {fileError && <p role="alert" className="text-red-600">{t(source === 'ynab' ? 'imports.ynabFileError' : 'imports.fileError')}</p>}
                 </div>
             </AverioCard>}
-            {preview && step === 1 && <AverioCard><h3 className="mb-3 font-bold" aria-label={t('imports.accounts')}>{t('imports.accounts')} <InfoPopover label={t('imports.accounts')}><span className="block">{t('imports.accountsHelp')}</span><span className="mt-2 block">{t('imports.mappingHelp')}</span><span className="mt-2 block">{t('importTools.remembered')}</span></InfoPopover></h3>
+            {preview && step === 1 && <AverioCard><h3 className="mb-3 flex items-center font-bold" aria-label={t('imports.accounts')}><span className="min-w-0">{t('imports.accounts')}</span> <InfoPopover label={t('imports.accounts')}><span className="block">{t('imports.accountsHelp')}</span><span className="mt-2 block">{t('imports.mappingHelp')}</span><span className="mt-2 block">{t('importTools.remembered')}</span></InfoPopover></h3>
                 <p className="mb-3 text-sm font-semibold" role="status">{t('imports.mappingProgress', { mapped: preview.accounts.filter(source => { const m = mappings[source]; return m && writable.some(a => a.id === m.accountId && a.currency === currencyFor(source)) && Object.values(mappings).filter(value => value.accountId === m.accountId).length === 1; }).length, total: preview.accounts.length })}</p>
                 <AverioButton onClick={() => void accounts.refetch()}>{t('imports.refresh')}</AverioButton>
                 <div className="mt-4 grid gap-4">{preview.accounts.map(source => {
@@ -217,7 +217,7 @@ export function ImportPage({ userId, householdId }: { userId: string; householdI
                     </div>;
                 })}</div></AverioCard>}
             {preview && step === 2 && <AverioCard>
-                <h3 className="font-bold" aria-label={t('imports.categories')}>{t('imports.categories')} <InfoPopover label={t('imports.categories')}>{t('imports.categoriesHelp')}</InfoPopover></h3>
+                <h3 className="flex items-center font-bold" aria-label={t('imports.categories')}><span className="min-w-0">{t('imports.categories')}</span> <InfoPopover label={t('imports.categories')}>{t('imports.categoriesHelp')}</InfoPopover></h3>
                 <div className="mt-4 grid gap-2">
                     <AverioInput type="search" aria-label={t('imports.search')} placeholder={t('imports.search')} value={search} onChange={e => setSearch(e.target.value)} />
                     <p className="text-sm text-slate-500 dark:text-slate-400" role="status">{t('imports.categoriesShown', { shown: filteredCategories.length, total: preview.categories.length })}</p>

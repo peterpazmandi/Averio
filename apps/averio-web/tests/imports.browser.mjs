@@ -70,6 +70,12 @@ try {
         });
         await page.goto(url);
         await page.locator('input[type=file]').setInputFiles({ name: 'fixture.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('synthetic; API is mocked') });
+        const accountHeading = page.getByRole('heading', { name: copy.accounts, exact: true });
+        const headingTextBox = await accountHeading.locator('span').first().boundingBox();
+        const headingHelpBox = await accountHeading.getByRole('button').boundingBox();
+        assert.ok(headingHelpBox.x >= headingTextBox.x + headingTextBox.width, 'Account help target does not overlap its heading');
+        assert.ok(headingHelpBox.width >= 44 && headingHelpBox.height >= 44, 'Account help keeps a 44px touch target');
+        assert.ok(Math.abs((headingHelpBox.y + headingHelpBox.height / 2) - (headingTextBox.y + headingTextBox.height / 2)) < 2, 'Account help stays aligned with its heading');
         await openInfo(copy.accounts, copy.accountsHelp);
         assert.equal(await page.getByText(copy.mappingProgress.replace('{{mapped}}', '2').replace('{{total}}', '2'), { exact: true }).count(), 1);
         const savingsMapping = page.locator('label').filter({ has: page.getByText(copy.sourceAccount + ': Savings · EUR', { exact: true }) }).locator('select');
