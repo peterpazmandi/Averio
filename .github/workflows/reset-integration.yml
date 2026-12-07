@@ -70,10 +70,29 @@ jobs:
       - name: Run integration reset
         run: |
           set -euo pipefail
-          if [[ "$MODE" == reset ]]; then apply=true; else apply=false; fi
-          # libpq reads the URL from the environment, keeping it out of process arguments.
-          export PGDATABASE="$RESET_DATABASE_URL"
-          export PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
-          unset RESET_DATABASE_URL
-          psql -X -v ON_ERROR_STOP=1 -v "apply=$apply" -f scripts/maintenance/reset-integration.sql
+          node <<'NODE'
+          const { spawnSync } = require('node:child_process');
+          const url = new URL(process.env.RESET_DATABASE_URL);
+          const env = {
+            ...process.env,
+            PGHOST: url.hostname,
+            PGPORT: url.port || '5432',
+            PGDATABASE: decodeURIComponent(url.pathname.slice(1)),
+            PGUSER: decodeURIComponent(url.username),
+            PGPASSWORD: decodeURIComponent(url.password),
+            PGSSLMODE: 'verify-full',
+            PGSSLROOTCERT: '/etc/ssl/certs/ca-certificates.crt',
+          };
+          delete env.RESET_DATABASE_URL;
+          const apply = process.env.MODE === 'reset' ? 'true' : 'false';
+          const result = spawnSync('psql', [
+            '-X', '-v', 'ON_ERROR_STOP=1', '-v', 'apply=' + apply,
+            '-f', 'scripts/maintenance/reset-integration.sql',
+          ], { env, stdio: 'inherit' });
+          if (result.error) {
+            console.error('Unable to start PostgreSQL client.');
+            process.exit(1);
+          }
+          process.exit(result.status ?? 1);
+          NODE
           echo "Integration reset mode: $MODE" >> "$GITHUB_STEP_SUMMARY"
