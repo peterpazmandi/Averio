@@ -274,6 +274,10 @@ internal static class NotificationVerification
 
         async Task VerifyDeparture()
         {
+            // Previous persistence tests can leave more than an inbox page of activity
+            // at the frozen clock time. Give this reminder a later timestamp so its
+            // inclusion does not depend on random GUID ordering within that page.
+            clock.Advance(TimeSpan.FromSeconds(1));
             Guid memberRuleId;
             await using (var scope = provider.CreateAsyncScope())
             {

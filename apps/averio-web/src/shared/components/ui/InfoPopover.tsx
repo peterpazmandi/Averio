@@ -60,7 +60,7 @@ export function InfoPopover({ label, children, id }: InfoPopoverProps) {
         };
     }, [open]);
 
-    return <span className="inline-flex align-middle">
+    return <span className="inline-flex shrink-0 align-middle">
         <button ref={trigger} type="button" popoverTarget={contentId}
             aria-label={t('common.infoAbout', { subject: label })}
             aria-expanded={open} aria-controls={contentId} aria-haspopup="dialog"
