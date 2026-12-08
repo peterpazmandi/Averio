@@ -97,9 +97,17 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         Range(to, to);
         var (scope, _) = await ScopeAsync(id, currency, personal, true, ct);
         var start = Start(to);
-        var rows = await reader.ReadAsync(scope, start.AddMonths(-6), start.AddDays(-1), ct);
-        var comparable = Enumerable.Range(-6, 6).SelectMany(n => rows.Where(r => r.Day >= start.AddMonths(n) && r.Day <= ComparableEnd(to, n)));
-        return new(Total(comparable, start.AddMonths(-6), start.AddDays(-1), 6), await reader.RecoveriesAsync(scope, start, to, ct));
+        var baselineStart = start.AddMonths(-6);
+        var baselineEnd = start.AddDays(-1);
+        var rows = await reader.ReadAsync(scope, baselineStart, baselineEnd, ct);
+        var comparable = Enumerable.Range(-6, 6).SelectMany(n =>
+        {
+            var monthStart = start.AddMonths(n);
+            var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+            return rows.Where(r => r.Day >= monthStart && r.Day <= monthEnd);
+        });
+        return new(Total(comparable, baselineStart, baselineEnd, 6),
+            await reader.RecoveriesAsync(scope, start, to, ct));
     }
     public async Task<StatisticsTotals> CompareAsync(Guid id, string currency, bool personal, DateOnly from, DateOnly to, CancellationToken ct)
     {

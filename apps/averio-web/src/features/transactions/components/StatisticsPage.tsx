@@ -101,7 +101,10 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
     const section = 'grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]';
     const hasData =
         data &&
-        (data.current.categories.length > 0 || data.current.income !== '0' || data.current.contributions !== '0');
+        (data.current.categories.length > 0 ||
+            data.current.income !== '0' ||
+            data.current.expenses !== '0' ||
+            data.current.contributions !== '0');
     return (
         <section className="grid min-w-0 gap-5">
             <header className="flex flex-wrap items-end justify-between gap-4">
