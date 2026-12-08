@@ -6,6 +6,7 @@ export const reportsApi = new StatisticsReportsApi(generatedApiConfiguration);
 export type ReportScope = { userId: string; householdId: string; currency: string; personal: boolean };
 const root = (s: ReportScope) => ['statistics', s.userId, s.householdId, 'reports', s.currency, s.personal] as const;
 export const reports = {
+    timelineKey: (s: ReportScope, anchor: string, today: string) => [...root(s), 'timeline', anchor, today] as const,
     overview: (s: ReportScope, to: string) =>
         queryOptions({
             queryKey: [...root(s), 'overview', to],

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
+await mkdir('../../test-results/statistics', { recursive: true });
 const origin = 'http://localhost:5293';
 const server = spawn(
     process.execPath,
@@ -14,15 +15,22 @@ const categoryId = '33333333-3333-4333-8333-333333333333';
 function period(month, amount) {
     return {
         from: month + '-01',
-        to: month + (month === '2026-09' ? '-30' : '-31'),
+        to: new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10),
         income: '1000',
         expenses: amount,
         contributions: '0',
         categories: [{ id: categoryId, name: 'Groceries', icon: 'basket', systemKey: null, amount }],
     };
 }
-const current = period('2026-09', '60'),
-    previous = period('2026-08', '40');
+const previous = period('2026-08', '40');
+function shiftMonth(month, offset) {
+    const date = new Date(month + '-01T12:00:00Z');
+    date.setUTCMonth(date.getUTCMonth() + offset);
+    return date.toISOString().slice(0, 7);
+}
+function snapshot(month) {
+    return period(month, month === '2026-09' ? '60' : '40');
+}
 let browser;
 try {
     for (let i = 0; i < 100; i++) {
@@ -37,10 +45,12 @@ try {
         [1440, true],
     ]) {
         const page = await browser.newPage({ viewport: { width, height: 900 } });
+        await page.clock.setFixedTime(new Date('2026-12-08T12:00:00Z'));
         const errors = [],
             requests = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.addInitScript(() => localStorage.setItem('i18nextLng', 'en'));
+        let failMonth = '';
         await page.route('**/api/v1/**', async (route) => {
             const url = new URL(route.request().url()),
                 path = url.pathname;
@@ -57,19 +67,21 @@ try {
                 };
             else if (path.endsWith('/' + householdId))
                 json = { id: householdId, name: 'Home', preferredCurrency: 'EUR', role: 'owner', members: [] };
-            else if (path.endsWith('/statistics/overview'))
+            else if (path.endsWith('/statistics/overview')) {
+                const month = url.searchParams.get('to').slice(0, 7);
+                if (month === failMonth) return route.fulfill({ status: 500, json: {} });
                 json = {
                     premium,
                     reviewReminder: false,
-                    current,
-                    previous,
-                    trend: [previous, current],
+                    current: snapshot(month),
+                    previous: snapshot(shiftMonth(month, -1)),
+                    trend: Array.from({ length: 12 }, (_, i) => snapshot(shiftMonth(month, i - 11))),
                     goals: [],
                     received: '350',
                     outstanding: '100',
                     wallet: null,
                 };
-            else if (path.endsWith('/entries'))
+            } else if (path.endsWith('/entries'))
                 json = [
                     {
                         transactionId: '44444444-4444-4444-8444-444444444444',
@@ -98,6 +110,96 @@ try {
         });
         await page.goto(origin + '/app/statistics?month=2026-09');
         await page.getByRole('heading', { name: 'Cash flow', exact: true }).waitFor();
+        const timeline = page.getByRole('region', { name: 'Cash-flow timeline', exact: true });
+        await timeline.getByRole('button').last().waitFor();
+        assert.equal(await timeline.getByRole('button').count(), 12);
+        const months = await timeline.locator('[data-month]').evaluateAll((nodes) => nodes.map((n) => n.dataset.month));
+        await timeline.locator('[data-month="2026-08"]').click();
+        await page.waitForURL(/month=2026-08/);
+        assert.deepEqual(
+            await timeline.locator('[data-month]').evaluateAll((nodes) => nodes.map((n) => n.dataset.month)),
+            months,
+        );
+        await timeline.locator('[data-month="2026-09"]').click();
+        await page.waitForURL(/month=2026-09/);
+        await timeline.focus();
+        await page.keyboard.press('End');
+        await page.getByRole('button', { name: 'Newer month', exact: true }).click();
+        await timeline.locator('[data-month="2026-10"]').waitFor();
+        assert.equal(await timeline.getByRole('button').count(), 13);
+        assert.ok(page.url().includes('month=2026-09'));
+        await page.getByRole('button', { name: 'Newer month', exact: true }).click();
+        await timeline.locator('[data-month="2026-11"]').waitFor();
+        await page.getByRole('button', { name: 'Newer month', exact: true }).click();
+        await timeline.locator('[data-month="2026-12"]').waitFor();
+        assert.equal(await page.getByRole('button', { name: 'Newer month', exact: true }).count(), 0);
+        await timeline.scrollIntoViewIfNeeded();
+        const bounds = await timeline.boundingBox();
+        const beforeDrag = await timeline.evaluate((el) => el.scrollLeft);
+        await page.mouse.move(bounds.x + 25, bounds.y + 60);
+        await page.mouse.down();
+        await page.mouse.move(bounds.x + bounds.width - 25, bounds.y + 60, { steps: 12 });
+        await page.mouse.up();
+        assert.ok(
+            (await timeline.evaluate((el) => el.scrollLeft)) < beforeDrag - 30,
+            'Mouse drag scrolls toward older months',
+        );
+        assert.ok(page.url().includes('month=2026-09'), 'Dragging does not select a bar');
+        if (width === 375) {
+            const touch = await page.context().newCDPSession(page);
+            const beforeSwipe = await timeline.evaluate((el) => el.scrollLeft);
+            const x = bounds.x + 30,
+                y = bounds.y + 70;
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+            for (let distance = 25; distance <= 200; distance += 25) {
+                await touch.send('Input.dispatchTouchEvent', {
+                    type: 'touchMove',
+                    touchPoints: [{ x: x + distance, y }],
+                });
+            }
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await page.waitForTimeout(350);
+            assert.ok(
+                (await timeline.evaluate((el) => el.scrollLeft)) < beforeSwipe,
+                'Touch swipe scrolls the timeline',
+            );
+            assert.ok(page.url().includes('month=2026-09'), 'Swiping does not select a bar');
+            await touch.detach();
+        }
+
+        await timeline.focus();
+        await page.keyboard.press('Home');
+        failMonth = '2025-09';
+        await page.getByRole('button', { name: 'Older month', exact: true }).click();
+        await page
+            .getByRole('alert')
+            .getByText(/month could not be loaded/)
+            .waitFor();
+        assert.equal(await timeline.getByRole('button').count(), 15);
+        failMonth = '';
+        await page.getByRole('button', { name: 'Older month', exact: true }).click();
+        await timeline.locator('[data-month="2025-09"]').waitFor();
+        assert.equal(await timeline.getByRole('button').count(), 16);
+        await timeline.focus();
+        await page.keyboard.press('End');
+        await page.getByRole('button', { name: 'Cash-flow figures', exact: true }).click();
+        await page.getByRole('dialog').getByText('Dec 2026', { exact: true }).waitFor();
+        await page.keyboard.press('Escape');
+        await page.locator('dialog[data-closing="true"]').waitFor();
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.getByRole('button', { name: 'Cash-flow figures', exact: true }).click();
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' });
+        const metric = page.getByRole('img', { name: /^Income from/ });
+        assert.ok((await metric.boundingBox()).width > 100, 'Metric trend spans the card');
+        await page.evaluate(() => {
+            document.activeElement?.blur();
+            window.scrollTo(0, 0);
+        });
+        await page.screenshot({ path: '../../test-results/statistics/reports-' + width + '.png', fullPage: true });
+
         await page
             .getByRole('button', { name: /Groceries/ })
             .last()
@@ -132,6 +234,7 @@ try {
             assert.ok(!requests.some((r) => r.pathname.endsWith('/statistics/review')));
         }
         await page.keyboard.press('Escape');
+        if (width < 640) await page.getByRole('button', { name: 'Filters', exact: true }).click();
         await Promise.all([
             page.waitForResponse(
                 (r) =>

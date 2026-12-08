@@ -13,8 +13,9 @@ import { formatDecimalAmount, subtractDecimalAmounts } from '../../../shared/mon
 import { householdQueries } from '../../household/householdQueries';
 import { getCategoryDisplayName } from '../categoryLocalization';
 import { reports } from '../../statistics/reportQueries';
-import { changes, net, reportEnd, savingsRate } from '../../statistics/reportMath';
+import { changes, reportEnd, savingsRate } from '../../statistics/reportMath';
 import { CategoryEntries, GoalEditor, ReportHeading, ReportStatus } from '../../statistics/ReportParts';
+import { CashFlowTimeline } from '../../statistics/CashFlowTimeline';
 import { PremiumReports, type PremiumTool } from '../../statistics/PremiumReports';
 import type { StatisticsCategory, StatisticsTotals } from '../../../shared/api/generated';
 
@@ -25,11 +26,14 @@ type Props = {
     filters: StatisticsFilters;
     onFilter: (filters: StatisticsFilters) => void;
 };
-type Panel = PremiumTool | 'settings' | 'upgrade' | 'figures' | StatisticsCategory;
+type Panel = PremiumTool | 'settings' | 'upgrade' | StatisticsCategory;
 
-function MetricTrend({ values }: { values: (number | null)[] }) {
+function MetricTrend({ values, months, label }: { values: (number | null)[]; months: string[]; label: string }) {
+    const { t, i18n } = useTranslation();
+    const monthName = (value: string) =>
+        parseISO(value).toLocaleDateString(i18n.language, { month: 'short', year: 'numeric' });
     const points = values.filter((value): value is number => value !== null);
-    if (points.length < 2) return null;
+    if (!points.length) return <p className="mt-3 text-xs text-slate-500">{t('stats.noTrend')}</p>;
     const min = Math.min(...points),
         max = Math.max(...points);
     const line = values
@@ -37,19 +41,39 @@ function MetricTrend({ values }: { values: (number | null)[] }) {
             v === null
                 ? ''
                 : (i === 0 || values[i - 1] === null ? 'M' : 'L') +
-                  (2 + (i * 60) / (values.length - 1)) +
+                  (4 + (i * 272) / Math.max(1, values.length - 1)) +
                   ' ' +
-                  (21 - ((v - min) / (max - min || 1)) * 18),
+                  (max === min ? 30 : 54 - ((v - min) / (max - min)) * 48),
         )
         .join(' ');
     return (
-        <svg
-            className="h-6 w-16 shrink-0 text-primary-600 dark:text-primary-300"
-            viewBox="0 0 64 24"
-            aria-hidden="true"
-        >
-            <path d={line} fill="none" stroke="currentColor" strokeWidth="2" />
-        </svg>
+        <figure className="mt-3 w-full">
+            <svg
+                className="h-16 w-full text-primary-600 dark:text-primary-300"
+                viewBox="0 0 280 60"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label={t('stats.trendLabel', {
+                    metric: label,
+                    from: monthName(months[0]),
+                    to: monthName(months.at(-1)!),
+                })}
+            >
+                <path d="M4 55H276" stroke="currentColor" strokeOpacity="0.15" />
+                <path
+                    d={line}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinecap="round"
+                />
+            </svg>
+            <figcaption className="mt-1 flex justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                <span>{monthName(months[0])}</span>
+                <span>{monthName(months.at(-1)!)}</span>
+            </figcaption>
+        </figure>
     );
 }
 
@@ -58,6 +82,8 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
     const [panel, setPanel] = useState<Panel | null>(null);
     const today = format(new Date(), 'yyyy-MM-dd');
     const month = filters.month ?? today.slice(0, 7);
+    const [timelineAnchor, setTimelineAnchor] = useState(month);
+    const [filtersOpen, setFiltersOpen] = useState(false);
     const personal = filters.personal ?? false;
     const household = useQuery(householdQueries.detail(userId, householdId));
     const currency = filters.reportCurrency ?? household.data?.preferredCurrency ?? 'EUR';
@@ -134,15 +160,14 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
             data.current.income !== '0' ||
             data.current.expenses !== '0' ||
             data.current.contributions !== '0');
-    const peak = Math.max(1, ...(data?.trend.flatMap((p) => [Number(p.income), Number(p.expenses)]) ?? []));
     return (
         <section className="grid min-w-0 gap-5">
             <header className="flex flex-wrap items-end justify-between gap-4">
-                <div>
+                <div className="min-w-0 flex-1">
                     <h2
                         id="statistics-title"
                         aria-label={t('transactionManagement.statistics')}
-                        className="flex items-center gap-1 text-3xl font-bold tracking-tight"
+                        className="flex items-center gap-1 text-xl font-bold tracking-tight sm:text-3xl"
                     >
                         {t('transactionManagement.statistics')}
                         <InfoPopover label={t('transactionManagement.statistics')}>{t('stats.scopeHelp')}</InfoPopover>
@@ -153,7 +178,23 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                         </p>
                     )}
                 </div>
-                <div className="flex flex-wrap gap-2 print:hidden">
+                <AverioButton
+                    size="icon"
+                    className="sm:hidden"
+                    aria-label={t('transactionManagement.filters')}
+                    aria-expanded={filtersOpen}
+                    aria-controls="statistics-filters"
+                    onClick={() => setFiltersOpen(!filtersOpen)}
+                >
+                    <ConceptIcon name="filters" />
+                </AverioButton>
+                <div
+                    id="statistics-filters"
+                    className={
+                        (filtersOpen ? 'grid' : 'hidden') +
+                        ' w-full grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex sm:w-auto sm:flex-wrap sm:gap-2 sm:border-0 sm:bg-transparent sm:p-0 dark:border-slate-700 dark:bg-[#0D1726] sm:dark:bg-transparent print:hidden'
+                    }
+                >
                     <AverioField>
                         {t('stats.month')}
                         <AverioInput
@@ -166,8 +207,10 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                     /^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value) &&
                                     e.target.value >= '0002-01' &&
                                     e.target.value <= today.slice(0, 7)
-                                )
+                                ) {
+                                    setTimelineAnchor(e.target.value);
                                     changeFilters({ month: e.target.value });
+                                }
                             }}
                         />
                     </AverioField>
@@ -194,10 +237,33 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                     </AverioField>
                 </div>
             </header>
+            <div className="flex flex-wrap gap-2 sm:hidden" aria-label={t('transactionManagement.filterSummary')}>
+                {[
+                    date(month + '-01', { month: 'short', year: 'numeric' }),
+                    t(personal ? 'stats.mine' : 'stats.household'),
+                    currency,
+                ].map((value) => (
+                    <span
+                        key={value}
+                        className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+                    >
+                        {value}
+                    </span>
+                ))}
+            </div>
             {query.isError ? (
                 <ReportStatus error retry={() => void query.refetch()} />
             ) : !data ? (
-                <ReportStatus />
+                <div role="status" className="grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-4">
+                    <span className="sr-only">{t('common.status.loading')}</span>
+                    {['income', 'expenses', 'rate', 'goals'].map((metric) => (
+                        <AverioCard key={metric} className="min-h-[221px] motion-safe:animate-pulse">
+                            <div className="h-4 w-20 rounded bg-slate-200 dark:bg-slate-700" />
+                            <div className="mt-3 h-6 w-24 rounded bg-slate-200 dark:bg-slate-700" />
+                            <div className="mt-8 h-16 rounded bg-slate-100 dark:bg-slate-800" />
+                        </AverioCard>
+                    ))}
+                </div>
             ) : (
                 <>
                     <div className="grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-4">
@@ -212,11 +278,13 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                 <strong className="mt-2 block break-words text-xl tracking-tight tabular-nums sm:text-2xl">
                                     {m.value}
                                 </strong>
-                                <div className="flex flex-wrap items-end justify-between gap-1">
+                                <div>
                                     <span className="text-xs text-slate-600 dark:text-slate-300">
                                         {m.delta} · {date(data.previous.from, { month: 'short' })}
                                     </span>
                                     <MetricTrend
+                                        label={t('stats.' + m.label)}
+                                        months={data.trend.slice(-6).map((p) => p.from)}
                                         values={data.trend
                                             .slice(-6)
                                             .map((p) =>
@@ -235,107 +303,43 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                             </AverioCard>
                         ))}
                     </div>
-                    <div className={section}>
-                        <div className="min-w-0 rounded-[17px] border-l-[3px] border-primary-500 bg-[#132b35] p-5 text-white">
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                                <h3 className="text-xl font-bold">{t('stats.cash')}</h3>
-                                <div className="flex gap-3 text-xs">
-                                    <span className="flex items-center gap-1">
-                                        <i className="size-2 rounded-sm bg-[#53ddb1]" />
-                                        {t('stats.income')}
-                                    </span>
-                                    <span className="flex items-center gap-1">
-                                        <i className="size-2 rounded-sm bg-[#a9a0e3]" />
-                                        {t('stats.expenses')}
-                                    </span>
-                                </div>
-                            </div>
-                            <p className="my-3 text-sm text-slate-200">
-                                {t('transactionManagement.net')}{' '}
-                                <b className="text-xl text-white">{signed(net(data.current))}</b>
-                            </p>
-                            <div className="grid grid-cols-12 gap-px border-b border-slate-500">
-                                {data.trend.map((p) => {
-                                    const h = (amount: string) => (Number(amount) / peak) * 85;
-                                    return (
-                                        <button
-                                            type="button"
-                                            key={p.from}
-                                            aria-pressed={p.from === data.current.from}
-                                            aria-label={
-                                                range(p) +
-                                                ', ' +
-                                                t('stats.income') +
-                                                ' ' +
-                                                money(p.income) +
-                                                ', ' +
-                                                t('stats.expenses') +
-                                                ' ' +
-                                                money(p.expenses)
-                                            }
-                                            className="min-w-0 rounded-t px-px py-1 text-center hover:bg-white/10 focus-visible:outline-2 aria-pressed:bg-white/15"
-                                            onClick={() => changeFilters({ month: p.from.slice(0, 7) })}
-                                        >
-                                            <svg
-                                                viewBox="0 0 22 90"
-                                                preserveAspectRatio="none"
-                                                className="h-24 w-full"
-                                                aria-hidden="true"
-                                            >
-                                                <rect
-                                                    x="3"
-                                                    y={90 - h(p.income)}
-                                                    width="7"
-                                                    height={h(p.income)}
-                                                    rx="2"
-                                                    fill="#53ddb1"
-                                                />
-                                                <rect
-                                                    x="12"
-                                                    y={90 - h(p.expenses)}
-                                                    width="7"
-                                                    height={h(p.expenses)}
-                                                    rx="2"
-                                                    fill="#a9a0e3"
-                                                />
-                                            </svg>
-                                            <span className="block overflow-hidden text-[9px] sm:text-xs">
-                                                {date(p.from, { month: 'short' })}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
+                </>
+            )}
+            <div className={section}>
+                <CashFlowTimeline
+                    key={currency + ':' + personal + ':' + timelineAnchor}
+                    scope={scope}
+                    anchorMonth={timelineAnchor}
+                    selectedMonth={month}
+                    today={today}
+                    enabled={Boolean(filters.reportCurrency) || !household.isPending}
+                    current={data?.current}
+                    onSelect={(next) => changeFilters({ month: next })}
+                />
+                {data && (
+                    <AverioCard>
+                        <ReportHeading title={t('stats.drivers')} help={t('stats.changeHelp')} />
+                        {drivers.length === 0 && <p>{t('stats.stable')}</p>}
+                        {drivers.slice(0, 3).map(({ category, delta }) => (
                             <button
-                                className="mt-2 min-h-11 text-sm font-semibold text-emerald-200 underline"
-                                onClick={() => setPanel('figures')}
+                                key={category.id ?? 'boundary'}
+                                onClick={() => setPanel(category)}
+                                className="flex min-h-11 w-full items-center justify-between gap-3 border-b border-slate-200 text-start dark:border-slate-700"
                             >
-                                {t('stats.figures')}
+                                <span>{name(category)}</span>
+                                <b>{signed(delta)}</b>
                             </button>
-                        </div>
-                        <AverioCard>
-                            <ReportHeading title={t('stats.drivers')} help={t('stats.changeHelp')} />
-                            {drivers.length === 0 && <p>{t('stats.stable')}</p>}
-                            {drivers.slice(0, 3).map(({ category, delta }) => (
-                                <button
-                                    key={category.id ?? 'boundary'}
-                                    onClick={() => setPanel(category)}
-                                    className="flex min-h-11 w-full items-center justify-between gap-3 border-b border-slate-200 text-start dark:border-slate-700"
-                                >
-                                    <span>{name(category)}</span>
-                                    <b>{signed(delta)}</b>
-                                </button>
-                            ))}
-                            <AverioButton
-                                className="mt-3"
-                                onClick={() => setPanel(data.premium ? 'review' : 'upgrade')}
-                            >
-                                <ConceptIcon name="statistics" />
-                                {t('stats.review')}
-                                {!data.premium && ' · Premium'}
-                            </AverioButton>
-                        </AverioCard>
-                    </div>
+                        ))}
+                        <AverioButton className="mt-3" onClick={() => setPanel(data.premium ? 'review' : 'upgrade')}>
+                            <ConceptIcon name="statistics" />
+                            {t('stats.review')}
+                            {!data.premium && ' · Premium'}
+                        </AverioButton>
+                    </AverioCard>
+                )}
+            </div>
+            {data && (
+                <>
                     <div className={section}>
                         <AverioCard>
                             <ReportHeading title={t('stats.categories')} help={t('stats.grossHelp')} />
@@ -447,6 +451,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                     {panel !== null && (
                         <AverioDialog
                             open
+                            animated
                             title={panelTitle}
                             closeLabel={t('common.actions.close')}
                             onDismiss={() => setPanel(null)}
@@ -459,36 +464,6 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                 )
                             ) : panel === 'settings' ? (
                                 <GoalEditor scope={scope} goals={data.goals} done={() => setPanel(null)} />
-                            ) : panel === 'figures' ? (
-                                <div className="overflow-auto">
-                                    <table className="w-full text-start text-sm">
-                                        <thead>
-                                            <tr>
-                                                {['month', 'income', 'expenses', 'net'].map((k) => (
-                                                    <th key={k} className="p-1 text-start">
-                                                        {t('stats.' + k)}
-                                                    </th>
-                                                ))}
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {data.trend.map((p) => (
-                                                <tr key={p.from}>
-                                                    {[
-                                                        date(p.from, { month: 'short', year: 'numeric' }),
-                                                        money(p.income),
-                                                        money(p.expenses),
-                                                        money(net(p)),
-                                                    ].map((v, i) => (
-                                                        <td key={i} className="p-1">
-                                                            {v}
-                                                        </td>
-                                                    ))}
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
                             ) : panel === 'upgrade' ? (
                                 <p>{t('stats.premiumHelp')}</p>
                             ) : (

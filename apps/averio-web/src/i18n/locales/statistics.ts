@@ -1,4 +1,12 @@
 export const statisticsEN = {
+    trendLabel: '{{metric}} from {{from}} to {{to}}',
+    noTrend: 'No trend available for this period.',
+    timeline: 'Cash-flow timeline',
+    timelineHelp:
+        'Swipe or drag to browse months. Select a month to view its report. Use the buttons at either edge to load one more month. Card lines show the last six months ending with your selected month. The current month includes recorded entries to date.',
+    loadOlder: 'Older month',
+    loadNewer: 'Newer month',
+    monthLoadError: 'The month could not be loaded. Use the month button to try again.',
     month: 'Month',
     scope: 'Report scope',
     household: 'Household',
@@ -106,6 +114,14 @@ export const statisticsEN = {
 };
 
 export const statisticsDE = {
+    trendLabel: '{{metric}} von {{from}} bis {{to}}',
+    noTrend: 'Für diesen Zeitraum ist kein Trend verfügbar.',
+    timeline: 'Cashflow-Zeitverlauf',
+    timelineHelp:
+        'Wische oder ziehe, um Monate zu durchsuchen. Wähle einen Monat für seinen Bericht. Die Schaltflächen an den Rändern laden jeweils einen weiteren Monat. Die Linien in den Karten zeigen die letzten sechs Monate bis zum ausgewählten Monat. Der aktuelle Monat enthält die bisher erfassten Einträge.',
+    loadOlder: 'Älterer Monat',
+    loadNewer: 'Neuerer Monat',
+    monthLoadError: 'Der Monat konnte nicht geladen werden. Versuche es über die Monatsschaltfläche erneut.',
     month: 'Monat',
     scope: 'Berichtsbereich',
     household: 'Haushalt',
@@ -213,6 +229,14 @@ export const statisticsDE = {
 };
 
 export const statisticsHU = {
+    trendLabel: '{{metric}} {{from}} és {{to}} között',
+    noTrend: 'Erre az időszakra nincs megjeleníthető trend.',
+    timeline: 'Pénzforgalmi idővonal',
+    timelineHelp:
+        'Lapozz vagy húzd az idővonalat a hónapok böngészéséhez. Válassz egy hónapot a kimutatáshoz. A széleken lévő gombok egy-egy további hónapot töltenek be. A kártyák vonalai a kiválasztott hónappal végződő hat hónapot mutatják. Az aktuális hónap az eddig rögzített tételeket tartalmazza.',
+    loadOlder: 'Korábbi hónap',
+    loadNewer: 'Későbbi hónap',
+    monthLoadError: 'Nem sikerült betölteni a hónapot. Próbáld újra a hónap gombjával.',
     month: 'Hónap',
     scope: 'Kimutatás köre',
     household: 'Háztartás',
