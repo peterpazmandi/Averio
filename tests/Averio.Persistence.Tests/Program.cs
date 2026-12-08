@@ -173,6 +173,8 @@ static async Task RunVerificationAsync(string connectionString)
         () => VerifyAtomicRollbackAsync(provider, currentUser, fixture));
 
     var transactions = await CreateTransactionsAsync(provider, fixture);
+    await CheckAsync("household and premium statistics privacy and reconciliation",
+        () => StatisticsReportVerification.RunAsync(provider, currentUser, fixture));
 
     await CheckAsync(
         "transaction detail, search, aggregates and balances persist",

@@ -37,6 +37,7 @@ export const en = {
             ReimbursementSubmissionDue: 'Submit your reimbursement claim',
             ReimbursementPaymentOverdue: 'Check an overdue reimbursement',
             RecurringConfirmationDue: 'Review a recurring transaction',
+            MonthlyStatisticsReview: 'Your monthly statistics review is ready',
             RecurringNeedsReview: 'Fix a recurring transaction rule',
             HouseholdTransactionCreated: 'Someone added a household transaction',
             HouseholdTransactionUpdated: 'Someone changed a household transaction',

@@ -1,0 +1,528 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { Link } from '@tanstack/react-router';
+import { addDays, addMonths, format, parseISO, startOfMonth } from 'date-fns';
+import type { StatisticsCategory, StatisticsOverview, StatisticsTotals } from '../../shared/api/generated';
+import { AverioButton } from '../../shared/components/ui/AverioButton';
+import { AverioField, AverioInput, AverioSelect } from '../../shared/components/ui/AverioFormControls';
+import {
+    formatDecimalAmount,
+    normalizeBalanceInput,
+    subtractDecimalAmounts,
+    sumDecimalAmounts,
+} from '../../shared/money/decimalAmount';
+import { getCategoryDisplayName } from '../transactions/categoryLocalization';
+import { reports, reportsApi, type ReportScope } from './reportQueries';
+import { changes, net, projectedBalances } from './reportMath';
+import { ReportHeading, ReportStatus } from './ReportParts';
+
+export type PremiumTool = 'review' | 'forecast' | 'trueCost' | 'compare' | 'scenario' | 'export';
+type Props = {
+    scope: ReportScope;
+    data: StatisticsOverview;
+    tool: PremiumTool;
+    to: string;
+    today: string;
+    onCategory: (c: StatisticsCategory) => void;
+};
+const iso = (d: Date) => format(d, 'yyyy-MM-dd');
+function useMoney(currency: string) {
+    const { i18n } = useTranslation();
+    return (v: string) => formatDecimalAmount(v, currency, i18n.language);
+}
+function Figures({ rows }: { rows: [string, string][] }) {
+    return (
+        <dl className="grid gap-2">
+            {rows.map(([key, value]) => (
+                <div
+                    key={key}
+                    className="flex flex-wrap justify-between gap-2 border-b border-slate-200 py-1 dark:border-slate-700"
+                >
+                    <dt>{key}</dt>
+                    <dd className="font-semibold tabular-nums">{value}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+export function PremiumReports(p: Props) {
+    switch (p.tool) {
+        case 'forecast':
+            return <Forecast {...p} />;
+        case 'compare':
+            return <Comparison {...p} />;
+        case 'scenario':
+            return <Scenario {...p} />;
+        case 'export':
+            return <ExportReport {...p} />;
+        default:
+            return <Review {...p} />;
+    }
+}
+function Review({ scope, data, to, tool, onCategory }: Props) {
+    const { t } = useTranslation();
+    const money = useMoney(scope.currency);
+    const [usual, setUsual] = useState(false);
+    const q = useQuery(reports.review(scope, to));
+    if (!q.isSuccess) return <ReportStatus error={q.isError} retry={() => void q.refetch()} />;
+    if (tool === 'trueCost')
+        return (
+            <div className="grid gap-4">
+                <ReportHeading title={t('stats.moneyBack')} help={t('stats.recoveryHelp')} />
+                {!q.data.recoveries.length && <p>{t('stats.noClaims')}</p>}
+                {q.data.recoveries.map((r) => (
+                    <section className="grid gap-2" key={r.transactionId}>
+                        <Link
+                            className="font-bold underline"
+                            to="/app/transactions"
+                            search={{ transaction: r.transactionId }}
+                        >
+                            {r.description}
+                        </Link>
+                        <Figures
+                            rows={[
+                                [t('stats.paid'), money(r.paid)],
+                                [t('stats.received'), money(r.received)],
+                                [t('stats.costNow'), money(subtractDecimalAmounts(r.paid, r.received))],
+                                [t('stats.outstanding'), money(r.outstanding)],
+                                [
+                                    t('stats.costLater'),
+                                    money(
+                                        subtractDecimalAmounts(
+                                            subtractDecimalAmounts(r.paid, r.received),
+                                            r.outstanding,
+                                        ),
+                                    ),
+                                ],
+                            ]}
+                        />
+                    </section>
+                ))}
+            </div>
+        );
+    const baseline = usual ? q.data.typical : data.previous;
+    const drivers = changes(data.current.categories, baseline.categories);
+    const change = subtractDecimalAmounts(data.current.expenses, baseline.expenses);
+    const title = (c: StatisticsCategory) => (c.id ? getCategoryDisplayName(c, t) : t('stats.boundary'));
+    const largest = drivers.slice(0, 3);
+    const remainder = subtractDecimalAmounts(change, sumDecimalAmounts(largest.map((x) => x.delta)));
+    return (
+        <div className="grid gap-3">
+            <AverioField>
+                {t('stats.compareWith')}
+                <AverioSelect value={usual ? 'avg' : 'prev'} onChange={(e) => setUsual(e.target.value === 'avg')}>
+                    <option value="prev">{t('stats.previous')}</option>
+                    <option value="avg">{t('stats.six')}</option>
+                </AverioSelect>
+            </AverioField>
+            <p>
+                {baseline.from} – {baseline.to}
+            </p>
+            <p className="text-xl font-semibold">
+                {t(change === '0' ? 'stats.stable' : Number(change) > 0 ? 'stats.increased' : 'stats.decreased', {
+                    amount: money(change.replace('-', '')),
+                })}
+            </p>
+            {largest.map(({ category, delta }) => (
+                <button
+                    key={category.id ?? 'boundary'}
+                    className="flex min-h-11 justify-between gap-2 text-start font-semibold underline"
+                    onClick={() => onCategory(category)}
+                >
+                    <span>{title(category)}</span>
+                    {money(delta)}
+                </button>
+            ))}
+            {remainder !== '0' && <Figures rows={[[t('stats.other'), money(remainder)]]} />}
+        </div>
+    );
+}
+function Forecast({ scope, today }: Props) {
+    const { t } = useTranslation();
+    const money = useMoney(scope.currency);
+    const [days, setDays] = useState(30),
+        [chosen, setChosen] = useState(''),
+        [estimate, setEstimate] = useState('0'),
+        [include, setInclude] = useState(false);
+    const q = useQuery(reports.forecast(scope, today, days));
+    if (!q.isSuccess) return <ReportStatus error={q.isError} retry={() => void q.refetch()} />;
+    const account = q.data.find((a) => a.id === chosen) ?? q.data[0];
+    if (!account) return <p>{t('stats.noAccounts')}</p>;
+    const dates = Array.from({ length: days }, (_, n) => iso(addDays(parseISO(today), n + 1)));
+    const daily = normalizeBalanceInput(estimate);
+    const valid = !include || (daily !== null && Number(daily) >= 0);
+    const series = projectedBalances(account.balance, dates, account.entries, include && valid ? daily! : '0');
+    const low = series.reduce((a, b) => (Number(subtractDecimalAmounts(b.balance, a.balance)) < 0 ? b : a), {
+        day: today,
+        balance: account.balance,
+    });
+    const values = [Number(account.balance), ...series.map((d) => Number(d.balance))];
+    const min = Math.min(...values),
+        max = Math.max(...values);
+    return (
+        <div className="grid gap-3">
+            <ReportHeading title={t('stats.forecast')} help={t('stats.forecastHelp')} />
+            <div className="grid gap-2 sm:grid-cols-2">
+                <AverioField>
+                    {t('stats.account')}
+                    <AverioSelect value={account.id} onChange={(e) => setChosen(e.target.value)}>
+                        {q.data.map((a) => (
+                            <option key={a.id} value={a.id}>
+                                {a.name}
+                            </option>
+                        ))}
+                    </AverioSelect>
+                </AverioField>
+                <AverioField>
+                    {t('stats.horizon')}
+                    <AverioSelect value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                        {[30, 60, 90].map((d) => (
+                            <option key={d} value={d}>
+                                {t('stats.days', { n: d })}
+                            </option>
+                        ))}
+                    </AverioSelect>
+                </AverioField>
+            </div>
+            <label>
+                <input type="checkbox" checked={include} onChange={(e) => setInclude(e.target.checked)} />{' '}
+                {t('stats.estimate')}
+            </label>
+            {include && (
+                <AverioField>
+                    {t('stats.daily')} · {scope.currency}
+                    <AverioInput inputMode="decimal" value={estimate} onChange={(e) => setEstimate(e.target.value)} />
+                </AverioField>
+            )}
+            {valid ? (
+                <>
+                    <Figures
+                        rows={[
+                            [t('stats.start') + ' · ' + today, money(account.balance)],
+                            [t('stats.low') + ' · ' + low.day, money(low.balance)],
+                            [t('stats.end') + ' · ' + dates.at(-1), money(series.at(-1)!.balance)],
+                        ]}
+                    />
+                    <svg
+                        viewBox="0 0 400 90"
+                        preserveAspectRatio="none"
+                        className="h-24 w-full text-emerald-500"
+                        aria-hidden="true"
+                    >
+                        <polyline
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            points={values
+                                .map((v, i) => 2 + (i * 396) / days + ',' + (86 - ((v - min) / (max - min || 1)) * 80))
+                                .join(' ')}
+                        />
+                    </svg>
+                </>
+            ) : (
+                <p role="alert">{t('stats.amountError')}</p>
+            )}
+            <h4 className="font-bold">{t('stats.scheduled')}</h4>
+            {account.entries.length ? (
+                account.entries.map((e, i) => (
+                    <div key={i} className="flex justify-between gap-2 text-sm">
+                        <span>
+                            {e.day} · {e.name}
+                        </span>
+                        <b>{money(e.amount)}</b>
+                    </div>
+                ))
+            ) : (
+                <p>{t('stats.noScheduled')}</p>
+            )}
+        </div>
+    );
+}
+type StoredComparison = { a: string; b: string; c: string; d: string; category: string; name: string };
+function validRange(a: string, b: string) {
+    return (
+        /^\d{4}-\d{2}-\d{2}$/.test(a) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(b) &&
+        a >= '0002-01-01' &&
+        a <= b &&
+        Date.parse(b) - Date.parse(a) <= 1096 * 86400000
+    );
+}
+function Comparison({ scope, data, to }: Props) {
+    const { t } = useTranslation();
+    const money = useMoney(scope.currency);
+    const key = ['averio-statistics', scope.userId, scope.householdId, scope.currency, scope.personal].join(':');
+    const [saved, setSaved] = useState<StoredComparison[]>(() => {
+        try {
+            const list: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+            return Array.isArray(list)
+                ? list.filter(
+                      (x) =>
+                          x &&
+                          typeof x.name === 'string' &&
+                          typeof x.category === 'string' &&
+                          validRange(x.a, x.b) &&
+                          validRange(x.c, x.d),
+                  )
+                : [];
+        } catch {
+            return [];
+        }
+    });
+    const [spec, set] = useState<StoredComparison>({
+        a: data.current.from,
+        b: to,
+        c: data.previous.from,
+        d: data.previous.to,
+        category: 'all',
+        name: '',
+    });
+    const [storageFailed, setStorageFailed] = useState(false);
+    const valid = validRange(spec.a, spec.b) && validRange(spec.c, spec.d);
+    const left = useQuery({ ...reports.comparison(scope, spec.a, spec.b), enabled: valid });
+    const right = useQuery({ ...reports.comparison(scope, spec.c, spec.d), enabled: valid });
+    const cats = new Map(
+        [...(left.data?.categories ?? []), ...(right.data?.categories ?? [])].map((c) => [c.id ?? 'boundary', c]),
+    );
+    const amount = (p: StatisticsTotals) =>
+        spec.category === 'all'
+            ? p.expenses
+            : (p.categories.find((c) => (c.id ?? 'boundary') === spec.category)?.amount ?? '0');
+    function save() {
+        const entry = { ...spec, name: spec.name.trim() };
+        if (!entry.name) return;
+        const next = [entry, ...saved.filter((s) => s.name !== entry.name)];
+        try {
+            localStorage.setItem(key, JSON.stringify(next));
+            setSaved(next);
+            setStorageFailed(false);
+        } catch {
+            setStorageFailed(true);
+        }
+    }
+    return (
+        <div className="grid gap-3">
+            {saved.length > 0 && (
+                <AverioField>
+                    {t('stats.saved')}
+                    <AverioSelect
+                        value=""
+                        onChange={(e) => {
+                            const s = saved[Number(e.target.value)];
+                            if (s) set(s);
+                        }}
+                    >
+                        <option value="">{t('stats.choose')}</option>
+                        {saved.map((s, i) => (
+                            <option key={s.name} value={i}>
+                                {s.name}
+                            </option>
+                        ))}
+                    </AverioSelect>
+                </AverioField>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+                {(['a', 'b', 'c', 'd'] as const).map((k) => (
+                    <AverioField key={k}>
+                        {t('stats.range' + k.toUpperCase())}
+                        <AverioInput
+                            type="date"
+                            value={spec[k]}
+                            onChange={(e) => set({ ...spec, [k]: e.target.value })}
+                        />
+                    </AverioField>
+                ))}
+            </div>
+            {!valid ? (
+                <p role="alert">{t('stats.rangeError')}</p>
+            ) : !left.isSuccess || !right.isSuccess ? (
+                <ReportStatus
+                    error={left.isError || right.isError}
+                    retry={() => {
+                        void left.refetch();
+                        void right.refetch();
+                    }}
+                />
+            ) : (
+                <>
+                    <AverioField>
+                        {t('stats.categories')}
+                        <AverioSelect
+                            value={spec.category}
+                            onChange={(e) => set({ ...spec, category: e.target.value })}
+                        >
+                            <option value="all">{t('stats.all')}</option>
+                            {[...cats].map(([id, c]) => (
+                                <option key={id} value={id}>
+                                    {c.id ? getCategoryDisplayName(c, t) : t('stats.boundary')}
+                                </option>
+                            ))}
+                            {spec.category !== 'all' && !cats.has(spec.category) && (
+                                <option value={spec.category}>{t('stats.noItems')}</option>
+                            )}
+                        </AverioSelect>
+                    </AverioField>
+                    <Figures
+                        rows={[
+                            [t('stats.periodA'), money(amount(left.data))],
+                            [t('stats.periodB'), money(amount(right.data))],
+                            [
+                                t('stats.difference'),
+                                money(subtractDecimalAmounts(amount(left.data), amount(right.data))),
+                            ],
+                        ]}
+                    />
+                    <AverioField>
+                        {t('stats.reportName')}
+                        <AverioInput
+                            maxLength={70}
+                            value={spec.name}
+                            onChange={(e) => set({ ...spec, name: e.target.value })}
+                        />
+                    </AverioField>
+                    <AverioButton disabled={!spec.name.trim()} onClick={save}>
+                        {t('stats.saveComparison')}
+                    </AverioButton>
+                    {storageFailed && <p role="alert">{t('stats.storeError')}</p>}
+                </>
+            )}
+        </div>
+    );
+}
+function Scenario({ data, scope, to }: Props) {
+    const { t, i18n } = useTranslation();
+    const money = useMoney(scope.currency);
+    const goals = data.goals.filter((g) => g.target && g.balance !== null);
+    const [chosen, setChosen] = useState(''),
+        [proposal, setProposal] = useState('');
+    const goal = goals.find((g) => g.accountId === chosen) ?? goals[0];
+    if (!goal) return <p>{t('stats.noGoals')}</p>;
+    const remaining = subtractDecimalAmounts(goal.target!, goal.balance!);
+    const proposed = normalizeBalanceInput(proposal);
+    const finish = (monthly: string) => {
+        if (Number(remaining) <= 0) return t('stats.reached');
+        if (Number(monthly) <= 0) return '—';
+        const periods = Math.ceil(Number(remaining) / Number(monthly));
+        if (periods > 1200) return t('stats.overCentury');
+        return addMonths(startOfMonth(parseISO(to)), periods).toLocaleDateString(i18n.language, {
+            month: 'long',
+            year: 'numeric',
+        });
+    };
+    return (
+        <div className="grid gap-3">
+            <AverioField>
+                {t('stats.goal')}
+                <AverioSelect value={goal.accountId} onChange={(e) => setChosen(e.target.value)}>
+                    {goals.map((g) => (
+                        <option key={g.accountId} value={g.accountId}>
+                            {g.name}
+                        </option>
+                    ))}
+                </AverioSelect>
+            </AverioField>
+            <Figures
+                rows={[
+                    [t('stats.target'), money(goal.target!)],
+                    [t('stats.balance'), money(goal.balance!)],
+                    [t('stats.atCurrent') + ' · ' + money(goal.contributions), finish(goal.contributions)],
+                ]}
+            />
+            <AverioField>
+                {t('stats.trial')} · {scope.currency}
+                <AverioInput inputMode="decimal" value={proposal} onChange={(e) => setProposal(e.target.value)} />
+            </AverioField>
+            {proposed && Number(proposed) >= 0 ? (
+                <Figures rows={[[t('stats.projected'), finish(proposed)]]} />
+            ) : proposal ? (
+                <p role="alert">{t('stats.amountError')}</p>
+            ) : null}
+        </div>
+    );
+}
+function ExportReport({ scope, data, to }: Props) {
+    const { t } = useTranslation(),
+        cache = useQueryClient();
+    const [printError, setPrintError] = useState(false);
+    const toggle = useMutation({
+        mutationFn: (enabled: boolean) =>
+            reportsApi.apiV1HouseholdsHouseholdIdStatisticsReviewReminderPut({
+                householdId: scope.householdId,
+                enabled,
+            }),
+        onSuccess: () => cache.invalidateQueries({ queryKey: ['statistics', scope.userId, scope.householdId] }),
+    });
+    const review = changes(data.current.categories, data.previous.categories);
+    const label = (c: StatisticsCategory) => (c.id ? getCategoryDisplayName(c, t) : t('stats.boundary'));
+    const rows: string[][] = [
+        [t('stats.month'), data.current.from + ' – ' + to],
+        [t('stats.scope'), t(scope.personal ? 'stats.mine' : 'stats.household')],
+        [t('categorySpending.currency'), scope.currency],
+        [t('stats.income'), data.current.income],
+        [t('stats.expenses'), data.current.expenses],
+        [t('stats.net'), net(data.current)],
+        [t('stats.goals'), data.current.contributions],
+        [t('stats.received'), data.received],
+        [t('stats.outstanding'), data.outstanding],
+        ...data.current.categories.map((c) => [label(c), c.amount]),
+        ...data.goals.filter((g) => g.target).map((g) => [g.name, g.contributions]),
+        [t('stats.review'), data.previous.from + ' – ' + data.previous.to],
+        ...review.map((r) => [label(r.category), r.delta]),
+    ];
+    function csv() {
+        const cell = (s: string) =>
+            '"' +
+            s.replace(/^([\s]*[=+@-])/, (v) => (/^-\d+(\.\d+)?$/.test(s) ? v : "'" + v)).replaceAll('"', '""') +
+            '"';
+        const blob = new Blob(['\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], {
+            type: 'text/csv;charset=utf-8',
+        });
+        const url = URL.createObjectURL(blob),
+            a = document.createElement('a');
+        a.href = url;
+        a.download = 'averio-' + to + '-' + scope.currency + '.csv';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    function print() {
+        const w = window.open('', '_blank');
+        if (!w) {
+            setPrintError(true);
+            return;
+        }
+        w.opener = null;
+        w.document.title = 'Averio · ' + t('stats.review');
+        const h = w.document.createElement('h1');
+        h.textContent = w.document.title;
+        w.document.body.append(h);
+        const table = w.document.createElement('table');
+        w.document.body.append(table);
+        for (const row of rows) {
+            const tr = table.insertRow();
+            for (const cell of row) tr.insertCell().textContent = cell;
+        }
+        w.document.close();
+        w.focus();
+        w.print();
+    }
+    return (
+        <div className="grid gap-3">
+            <div className="flex flex-wrap gap-2">
+                <AverioButton onClick={csv}>{t('stats.csv')}</AverioButton>
+                <AverioButton onClick={print}>{t('stats.print')}</AverioButton>
+            </div>
+            {printError && <p role="alert">{t('stats.printError')}</p>}
+            <label>
+                <input
+                    type="checkbox"
+                    checked={data.reviewReminder}
+                    disabled={toggle.isPending}
+                    onChange={(e) => toggle.mutate(e.target.checked)}
+                />{' '}
+                {t('stats.reminder')}
+            </label>
+            {toggle.isError && <p role="alert">{t('errors.genericDescription')}</p>}
+        </div>
+    );
+}

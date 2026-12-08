@@ -6,8 +6,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Averio.Infrastructure.Persistence.Repositories;
 
-public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, INotificationChangePublisher changes) : INotificationInbox
+public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, INotificationChangePublisher changes, Averio.Application.Statistics.Reports.StatisticsBetaPlans plans) : INotificationInbox
 {
+    private const string MonthlyReview = "MonthlyStatisticsReview";
+    private static string? ReviewMonth(DateTimeOffset now, DateTimeOffset? enabled)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Budapest");
+        var local = TimeZoneInfo.ConvertTime(now, zone);
+        var month = new DateOnly(local.Year, local.Month, 1);
+        return enabled.HasValue && DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(enabled.Value, zone).DateTime) < month
+            ? month.AddMonths(-1).ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture) : null;
+    }
     private const int PageSize = 100;
     private const string Submission = "ReimbursementSubmissionDue";
     private const string Overdue = "ReimbursementPaymentOverdue";
@@ -18,7 +27,7 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
     private const string TransferCreated = "HouseholdTransferCreated";
     private const string TransferUpdated = "HouseholdTransferUpdated";
     private static bool IsClaim(string type) => type is Submission or Overdue;
-    private static bool IsReminder(string type) => type is Submission or Overdue or Confirmation or Review;
+    private static bool IsReminder(string type) => type is Submission or Overdue or Confirmation or Review or MonthlyReview;
     private sealed record Scope(Guid HouseholdId, Guid MemberId,
         HashSet<(string Type, Guid TargetId, string OccurrenceKey)> Current,
         HashSet<Guid> Transactions, HashSet<Guid> Transfers);
@@ -27,7 +36,7 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
     {
         if (candidates.Count == 0) return [];
         var memberships = await db.HouseholdMembers.AsNoTracking().Where(m => m.UserId == userId && m.LeftAtUtc == null)
-            .Select(m => new { m.HouseholdId, MemberId = m.Id }).ToArrayAsync(ct);
+            .Select(m => new { m.HouseholdId, MemberId = m.Id, m.ReviewReminderEnabledAt }).ToArrayAsync(ct);
         var result = new List<Scope>(memberships.Length);
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         foreach (var membership in memberships)
@@ -75,6 +84,8 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
                 else if (!rule.Automatic && rule.NextDueOn is DateOnly next && next <= today)
                     current.Add((Confirmation, rule.Id, next.ToString("yyyy-MM-dd")));
             }
+            if (plans.Households.Contains(membership.HouseholdId) && ReviewMonth(clock.GetUtcNow(), membership.ReviewReminderEnabledAt) is string reviewMonth)
+                current.Add((MonthlyReview, membership.MemberId, reviewMonth));
             result.Add(new(membership.HouseholdId, membership.MemberId, current,
                 visibleTransactions.ToHashSet(), visibleTransfers.ToHashSet()));
         }
@@ -97,10 +108,12 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var memberships = await db.HouseholdMembers.AsNoTracking()
             .Where(m => m.UserId == userId && m.LeftAtUtc == null)
-            .Select(m => new { m.HouseholdId, MemberId = m.Id }).ToArrayAsync(ct);
+            .Select(m => new { m.HouseholdId, MemberId = m.Id, m.ReviewReminderEnabledAt }).ToArrayAsync(ct);
         var due = new List<UserNotification>();
         foreach (var scope in memberships)
         {
+            if (plans.Households.Contains(scope.HouseholdId) && ReviewMonth(now, scope.ReviewReminderEnabledAt) is string reviewMonth)
+                due.Add(UserNotification.Create(userId, scope.HouseholdId, scope.MemberId, MonthlyReview, scope.MemberId, reviewMonth, now));
             var claims = await ReimbursementRepository.Visible(db, scope.HouseholdId, scope.MemberId)
                 .AsNoTracking().Include(c => c.Payments).Where(c =>
                     (c.Status == ReimbursementStatus.NeedsSubmission && c.SubmissionReminderOn <= today
@@ -135,7 +148,7 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
         }
         var activeHouseholds = memberships.Select(m => m.HouseholdId).ToArray();
         var existing = await db.UserNotifications.Where(n => n.RecipientUserId == userId && n.ResolvedAt == null
-            && (n.Type == Submission || n.Type == Overdue || n.Type == Confirmation || n.Type == Review
+            && (n.Type == Submission || n.Type == Overdue || n.Type == Confirmation || n.Type == Review || n.Type == MonthlyReview
                 || !activeHouseholds.Contains(n.HouseholdId))).ToArrayAsync(ct);
         var keys = due.Select(n => (n.Type, n.TargetId, n.OccurrenceKey)).ToHashSet();
         var stale = existing.Where(n =>

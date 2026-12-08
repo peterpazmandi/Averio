@@ -94,7 +94,7 @@ internal sealed class WebPushDelivery(
 
         var categoryEnabled = notification.Type switch
         {
-            "ReimbursementSubmissionDue" or "ReimbursementPaymentOverdue" or "RecurringConfirmationDue" or "RecurringNeedsReview"
+            "ReimbursementSubmissionDue" or "ReimbursementPaymentOverdue" or "RecurringConfirmationDue" or "RecurringNeedsReview" or "MonthlyStatisticsReview"
                 => user.NotificationPushReminders,
             "HouseholdTransactionCreated" or "HouseholdTransactionUpdated" or "HouseholdTransferCreated" or "HouseholdTransferUpdated"
                 => user.NotificationPushHouseholdActivity,

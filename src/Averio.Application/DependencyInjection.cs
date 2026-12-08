@@ -85,6 +85,7 @@ public static class DependencyInjection
         services.AddScoped<Transactions.Common.TransactionReferenceResolver>();
         services.AddScoped<Transactions.Common.TransactionAggregateWriter>();
         services.AddScoped<Statistics.GetCashFlow.GetCashFlowHandler>();
+        services.AddScoped<Statistics.Reports.StatisticsReports>();
         services.AddScoped<Statistics.GetBoundaryCashFlow.BoundaryCashFlowHandler>();
         services.AddScoped<Statistics.GetCategoryCashFlow.GetCategoryCashFlowHandler>();
         services.AddScoped<Categories.ManageCategories.CategoryManagementHandler>();

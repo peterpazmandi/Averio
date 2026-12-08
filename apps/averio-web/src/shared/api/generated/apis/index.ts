@@ -25,6 +25,7 @@ export * from './ReimbursementsApi';
 export * from './SavedTransactionViewsApi';
 export * from './SecurityApi';
 export * from './StatisticsApi';
+export * from './StatisticsReportsApi';
 export * from './SystemApi';
 export * from './TransactionsApi';
 export * from './TransfersApi';

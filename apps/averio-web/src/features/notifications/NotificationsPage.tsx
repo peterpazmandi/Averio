@@ -8,6 +8,12 @@ import { notificationsApi, notificationKeys } from './notificationsApi';
 import { NotificationPreferencesPanel } from './NotificationPreferencesPanel';
 import { ConceptIcon } from '../../shared/components/concept/ConceptIcon';
 
+function previousReviewMonth(createdAt: string) {
+    const parts = new Intl.DateTimeFormat('en', { timeZone: 'Europe/Budapest', year: 'numeric', month: 'numeric' }).formatToParts(new Date(createdAt));
+    const part = (key: string) => Number(parts.find(p => p.type === key)?.value);
+    return new Date(Date.UTC(part('year'), part('month') - 2, 1)).toISOString().slice(0, 7);
+}
+
 export function NotificationsPage({ userId, householdId, focusedNotificationId, onClearFocus }: {
     userId: string; householdId: string; focusedNotificationId?: string; onClearFocus?: () => void;
 }) {
@@ -83,7 +89,9 @@ export function NotificationsPage({ userId, householdId, focusedNotificationId, 
                 </time>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-                {row.type.startsWith('Reimbursement')
+                {row.type === 'MonthlyStatisticsReview'
+                    ? <Link to="/app/statistics" search={{ month: previousReviewMonth(row.createdAt) }} onClick={() => { if (!row.readAt) read.mutate(row.id); }} className="font-semibold text-primary-700 underline dark:text-primary-300">{t('stats.review')}</Link>
+                    : row.type.startsWith('Reimbursement')
                     ? <Link to="/app/money-back" search={{ claim: row.targetId }} onClick={() => { if (!row.readAt) read.mutate(row.id); }}
                         className="inline-flex min-h-11 items-center rounded-xl px-3 font-semibold text-emerald-700 focus-visible:outline-2 dark:text-emerald-300">{t('inbox.review')}</Link>
                     : row.type.startsWith('HouseholdTransaction')
