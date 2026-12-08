@@ -462,11 +462,9 @@ function ExportReport({ scope, data, to }: Props) {
         [t('stats.income'), data.current.income],
         [t('stats.expenses'), data.current.expenses],
         [t('stats.net'), net(data.current)],
-        [t('stats.goals'), data.current.contributions],
         [t('stats.received'), data.received],
         [t('stats.outstanding'), data.outstanding],
         ...data.current.categories.map((c) => [label(c), c.amount]),
-        ...data.goals.filter((g) => g.target).map((g) => [g.name, g.contributions]),
         [t('stats.review'), data.previous.from + ' – ' + data.previous.to],
         ...review.map((r) => [label(r.category), r.delta]),
     ];

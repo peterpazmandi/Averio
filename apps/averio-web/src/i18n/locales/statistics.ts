@@ -3,16 +3,18 @@ export const statisticsEN = {
     noTrend: 'No trend available for this period.',
     timeline: 'Cash-flow timeline',
     timelineHelp:
-        'Swipe or drag to browse months. Select a month to view its report. Use the buttons at either edge to load one more month. Card lines show the last six months ending with your selected month. The current month includes recorded entries to date.',
-    loadOlder: 'Older month',
-    loadNewer: 'Newer month',
-    monthLoadError: 'The month could not be loaded. Use the month button to try again.',
+        'Swipe, drag or use the arrows to browse months. At either end, the arrows load more months.\n\nSelect a month to view its report. Hover over a month or focus it to see its income, expenses and net cash flow.',
+    loadOlder: 'Browse earlier months',
+    loadNewer: 'Browse later months',
+    loadingOlder: 'Loading earlier months',
+    loadingNewer: 'Loading later months',
+    monthLoadError: 'The month could not be loaded. Use the arrow to try again.',
     month: 'Month',
     scope: 'Report scope',
     household: 'Household',
     mine: 'My personal accounts',
     scopeHelp:
-        'Household reports include shared entries on participating accounts. My personal accounts includes the personal accounts you hold. Each report uses one currency.',
+        'The household view includes shared transactions on accounts included in household reports. The personal view includes transactions on your own personal accounts.\n\nEach report shows one currency at a time.',
     income: 'Income',
     expenses: 'Expenses',
     rate: 'Savings rate',
@@ -24,11 +26,11 @@ export const statisticsEN = {
     net: 'Net cash flow',
     figures: 'Cash-flow figures',
     changeHelp:
-        'Changes are ranked by amount. An incomplete month is compared with the same elapsed days of the previous month.',
+        'Changes are ranked by amount.\n\nAn incomplete month is compared with the same elapsed days of the previous month.',
     stable: 'Spending was unchanged.',
     categories: 'Spending by category',
     grossHelp:
-        'Expenses show gross purchases on their payment date, plus transfers leaving the report scope. Money received includes refunds on their receipt date. Savings rate is net cash flow divided by income.',
+        'Expenses include the original purchase amount on the purchase date and transfers leaving the selected scope.\n\nRefunds count as income on the date received. Savings rate is net cash flow divided by income.',
     empty: 'No recorded spending in this period and currency.',
     boundary: 'Transfers out of scope',
     boundaryHelp:
@@ -46,7 +48,7 @@ export const statisticsEN = {
     received: 'Received',
     outstanding: 'Outstanding',
     recoveryHelp:
-        'Current recovery status for purchases in the selected month. Includes visible refunds and your own eligible reimbursement claims.',
+        'Current recovery status for purchases in the selected month.\n\nIncludes visible refunds and your own eligible reimbursement claims.',
     wallet: 'My personal money',
     opening: 'Rolled over',
     granted: 'Allocated',
@@ -61,7 +63,7 @@ export const statisticsEN = {
     export: 'Exports and reminders',
     upgrade: 'Premium household statistics',
     premiumHelp:
-        'Premium households can review spending changes, forecast account balances, compare periods, model savings goals and export monthly reports.',
+        'Premium households can review spending changes, forecast account balances, compare periods and export monthly reports.',
     compareWith: 'Compare with',
     previous: 'Previous month',
     six: 'Average of previous six calendar months',
@@ -73,7 +75,7 @@ export const statisticsEN = {
     costNow: 'Cost to date',
     costLater: 'Cost if outstanding claims are paid',
     forecastHelp:
-        'Starts from today’s tracked balance. Includes your active recurring rules for this account. Use the daily estimate for additional everyday spending.',
+        'Starts from today’s tracked balance and includes your active recurring rules for this account.\n\nUse the daily estimate for additional everyday spending.',
     noAccounts: 'No eligible account with a recorded starting balance.',
     horizon: 'Forecast period',
     days: '{{n}} days',
@@ -118,16 +120,18 @@ export const statisticsDE = {
     noTrend: 'Für diesen Zeitraum ist kein Trend verfügbar.',
     timeline: 'Cashflow-Zeitverlauf',
     timelineHelp:
-        'Wische oder ziehe, um Monate zu durchsuchen. Wähle einen Monat für seinen Bericht. Die Schaltflächen an den Rändern laden jeweils einen weiteren Monat. Die Linien in den Karten zeigen die letzten sechs Monate bis zum ausgewählten Monat. Der aktuelle Monat enthält die bisher erfassten Einträge.',
-    loadOlder: 'Älterer Monat',
-    loadNewer: 'Neuerer Monat',
-    monthLoadError: 'Der Monat konnte nicht geladen werden. Versuche es über die Monatsschaltfläche erneut.',
+        'Wische, ziehe oder nutze die Pfeile, um Monate anzusehen. Am Rand laden die Pfeile weitere Monate.\n\nWähle einen Monat für seinen Bericht. Zeige mit der Maus auf einen Monat oder fokussiere ihn, um Einnahmen, Ausgaben und den Nettogeldfluss zu sehen.',
+    loadOlder: 'Frühere Monate anzeigen',
+    loadNewer: 'Spätere Monate anzeigen',
+    loadingOlder: 'Frühere Monate werden geladen',
+    loadingNewer: 'Spätere Monate werden geladen',
+    monthLoadError: 'Der Monat konnte nicht geladen werden. Versuche es mit dem Pfeil erneut.',
     month: 'Monat',
     scope: 'Berichtsbereich',
     household: 'Haushalt',
     mine: 'Meine persönlichen Konten',
     scopeHelp:
-        'Haushaltsberichte enthalten gemeinsame Buchungen auf einbezogenen Konten. Deine persönliche Ansicht umfasst deine eigenen persönlichen Konten. Jeder Bericht verwendet eine Währung.',
+        'Die Haushaltsansicht enthält gemeinsame Buchungen auf Konten, die in Haushaltsberichte einbezogen sind. Die persönliche Ansicht enthält Buchungen auf deinen eigenen persönlichen Konten.\n\nJeder Bericht zeigt jeweils eine Währung.',
     income: 'Einnahmen',
     expenses: 'Ausgaben',
     rate: 'Sparquote',
@@ -139,11 +143,11 @@ export const statisticsDE = {
     net: 'Nettogeldfluss',
     figures: 'Geldfluss in Zahlen',
     changeHelp:
-        'Die Sortierung erfolgt nach Betrag. Laufende Monate werden mit denselben Tagen des Vormonats verglichen.',
+        'Die Sortierung erfolgt nach Betrag.\n\nLaufende Monate werden mit denselben Tagen des Vormonats verglichen.',
     stable: 'Die Ausgaben blieben gleich.',
     categories: 'Ausgaben nach Kategorie',
     grossHelp:
-        'Ausgaben enthalten Bruttoeinkäufe am Zahlungstag und ausgehende Überträge aus dem Berichtsbereich. Rückzahlungen zählen am Eingangstag zu den Einnahmen. Die Sparquote ist der Nettogeldfluss geteilt durch die Einnahmen.',
+        'Ausgaben enthalten den ursprünglichen Kaufbetrag am Kauftag und Überträge aus dem gewählten Bereich.\n\nRückzahlungen zählen am Tag ihres Eingangs zu den Einnahmen. Die Sparquote ist der Nettogeldfluss geteilt durch die Einnahmen.',
     empty: 'Für diesen Zeitraum und diese Währung sind keine Ausgaben erfasst.',
     boundary: 'Überträge aus dem Berichtsbereich',
     boundaryHelp:
@@ -161,7 +165,7 @@ export const statisticsDE = {
     received: 'Erhalten',
     outstanding: 'Ausstehend',
     recoveryHelp:
-        'Aktueller Erstattungsstand für Käufe im gewählten Monat. Enthält sichtbare Rückzahlungen und deine eigenen berechtigten Kostenerstattungen.',
+        'Aktueller Erstattungsstand für Käufe im gewählten Monat.\n\nEnthält sichtbare Rückzahlungen und deine eigenen berechtigten Kostenerstattungen.',
     wallet: 'Mein persönliches Geld',
     opening: 'Übertrag',
     granted: 'Zugewiesen',
@@ -176,7 +180,7 @@ export const statisticsDE = {
     export: 'Exporte und Erinnerungen',
     upgrade: 'Premium-Haushaltsstatistik',
     premiumHelp:
-        'Premium-Haushalte können Veränderungen auswerten, Kontostände prognostizieren, Zeiträume vergleichen, Sparziele simulieren und Monatsberichte exportieren.',
+        'Premium-Haushalte können Veränderungen auswerten, Kontostände prognostizieren, Zeiträume vergleichen und Monatsberichte exportieren.',
     compareWith: 'Vergleichen mit',
     previous: 'Vormonat',
     six: 'Durchschnitt der letzten sechs Kalendermonate',
@@ -188,7 +192,7 @@ export const statisticsDE = {
     costNow: 'Bisherige Kosten',
     costLater: 'Kosten nach offenen Erstattungen',
     forecastHelp:
-        'Ausgangspunkt ist der heutige erfasste Kontostand. Enthalten sind deine aktiven wiederkehrenden Regeln für dieses Konto. Ergänze alltägliche Ausgaben über die Tagesschätzung.',
+        'Ausgangspunkt ist der heutige erfasste Kontostand. Enthalten sind deine aktiven wiederkehrenden Regeln für dieses Konto.\n\nErgänze alltägliche Ausgaben über die Tagesschätzung.',
     noAccounts: 'Kein geeignetes Konto mit erfasstem Anfangssaldo.',
     horizon: 'Prognosezeitraum',
     days: '{{n}} Tage',
@@ -233,16 +237,18 @@ export const statisticsHU = {
     noTrend: 'Erre az időszakra nincs megjeleníthető trend.',
     timeline: 'Pénzforgalmi idővonal',
     timelineHelp:
-        'Lapozz vagy húzd az idővonalat a hónapok böngészéséhez. Válassz egy hónapot a kimutatáshoz. A széleken lévő gombok egy-egy további hónapot töltenek be. A kártyák vonalai a kiválasztott hónappal végződő hat hónapot mutatják. Az aktuális hónap az eddig rögzített tételeket tartalmazza.',
-    loadOlder: 'Korábbi hónap',
-    loadNewer: 'Későbbi hónap',
-    monthLoadError: 'Nem sikerült betölteni a hónapot. Próbáld újra a hónap gombjával.',
+        'A hónapok között lapozással, húzással vagy a nyilakkal böngészhetsz. Az idővonal szélén a nyilakkal további hónapokat tölthetsz be.\n\nVálassz egy hónapot a kimutatásához. Vidd az egeret egy hónap fölé, vagy válaszd ki billentyűzettel a bevételek, kiadások és a nettó pénzforgalom megtekintéséhez.',
+    loadOlder: 'Korábbi hónapok megtekintése',
+    loadNewer: 'Későbbi hónapok megtekintése',
+    loadingOlder: 'Korábbi hónapok betöltése',
+    loadingNewer: 'Későbbi hónapok betöltése',
+    monthLoadError: 'Nem sikerült betölteni a hónapot. Próbáld újra a nyíllal.',
     month: 'Hónap',
     scope: 'Kimutatás köre',
     household: 'Háztartás',
     mine: 'Saját személyes számláim',
     scopeHelp:
-        'A háztartási kimutatásban a bevont számlák közös tételei szerepelnek. A személyes nézetben a saját személyes számláidat látod. Minden kimutatás egy pénznemet használ.',
+        'A háztartási nézet a háztartási kimutatásokba bevont számlák közös tételeit mutatja. A személyes nézetben a saját személyes számláid tételei szerepelnek.\n\nEgyszerre egy pénznem adatait láthatod.',
     income: 'Bevételek',
     expenses: 'Kiadások',
     rate: 'Megtakarítási ráta',
@@ -254,11 +260,11 @@ export const statisticsHU = {
     net: 'Nettó pénzáramlás',
     figures: 'Pénzáramlás számokban',
     changeHelp:
-        'A változásokat összeg szerint rendezzük. Tört hónapnál az előző hónap azonos számú napjával hasonlítunk össze.',
+        'A változásokat összeg szerint rendezzük.\n\nTört hónapnál az előző hónap azonos számú napjával hasonlítunk össze.',
     stable: 'A kiadások nem változtak.',
     categories: 'Kiadások kategóriánként',
     grossHelp:
-        'A kiadások a vásárlás napján fizetett teljes összeget és a kimutatás köréből kimenő átvezetéseket tartalmazzák. A visszatérítés a beérkezése napján bevétel. A megtakarítási ráta a nettó pénzáramlás osztva a bevétellel.',
+        'A kiadások között a vásárlás eredeti összege a vásárlás napján, a kiválasztott körből kimenő átvezetések pedig az átvezetés napján szerepelnek.\n\nA pénzvisszatérítés a beérkezés napján bevételként jelenik meg. A megtakarítási ráta a nettó pénzforgalom és a bevétel hányadosa.',
     empty: 'Ebben az időszakban és pénznemben nincs rögzített kiadás.',
     boundary: 'A kimutatás köréből kimenő átvezetések',
     boundaryHelp:
@@ -276,7 +282,7 @@ export const statisticsHU = {
     received: 'Beérkezett',
     outstanding: 'Hátralévő',
     recoveryHelp:
-        'A kiválasztott hónap vásárlásaihoz tartozó jelenlegi állapot. A látható pénzvisszatérítéseket és a saját jogosult költségtérítéseidet tartalmazza.',
+        'A kiválasztott hónap vásárlásaihoz tartozó jelenlegi állapot.\n\nA látható pénzvisszatérítéseket és a saját jogosult költségtérítéseidet tartalmazza.',
     wallet: 'Saját költőpénzem',
     opening: 'Áthozott egyenleg',
     granted: 'Jóváírt keret',
@@ -291,7 +297,7 @@ export const statisticsHU = {
     export: 'Exportálás és emlékeztetők',
     upgrade: 'Prémium háztartási statisztikák',
     premiumHelp:
-        'A prémium háztartások elemezhetik a változásokat, előre jelezhetik az egyenleget, összevethetik az időszakokat, modellezhetik a célokat és exportálhatják a havi kimutatást.',
+        'A prémium háztartások elemezhetik a változásokat, előre jelezhetik az egyenleget, összevethetik az időszakokat és exportálhatják a havi kimutatást.',
     compareWith: 'Összehasonlítás alapja',
     previous: 'Előző hónap',
     six: 'Az előző hat naptári hónap átlaga',
@@ -303,7 +309,7 @@ export const statisticsHU = {
     costNow: 'Eddigi tényleges költség',
     costLater: 'Költség a hátralévő térítés után',
     forecastHelp:
-        'A kiindulópont a ma nyilvántartott egyenleg. A számítás a számlához tartozó saját aktív ismétlődő szabályaidat veszi figyelembe. A további napi kiadásaidhoz állíts be becslést.',
+        'A kiindulópont a ma nyilvántartott egyenleg. A számítás a számlához tartozó saját aktív ismétlődő szabályaidat veszi figyelembe.\n\nA további napi kiadásaidhoz állíts be becslést.',
     noAccounts: 'Nincs megfelelő számla rögzített nyitóegyenleggel.',
     horizon: 'Előrejelzési időszak',
     days: '{{n}} nap',

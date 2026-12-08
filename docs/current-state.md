@@ -126,6 +126,11 @@ The dashboard endpoint returns visible accounts with current balances,
 household balances by currency, six months of cash flow, and the latest visible
 transactions. The statistics page presents monthly cash flow and yearly
 category totals without combining currencies.
+Dashboard and statistics charts use the same income, expense, and net cash-flow
+presentation. Statistics loads earlier timeline months using the existing
+12-month overview, with directional loading feedback and retry on failure.
+Goal management and goal scenarios remain marked as coming soon;
+existing savings-target data is retained.
 
 The dashboard category card shows month-to-date household-reportable expenses using daily aggregates through today (UTC), separate currencies, exact totals, and the largest four direct categories plus Other. It replaces the category placeholder with the canonical donut/legend design, localized states and browser verification. See [Dashboard category spending](dashboard-category-spending.md).
 

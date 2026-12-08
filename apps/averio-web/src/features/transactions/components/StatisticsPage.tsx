@@ -14,7 +14,7 @@ import { householdQueries } from '../../household/householdQueries';
 import { getCategoryDisplayName } from '../categoryLocalization';
 import { reports } from '../../statistics/reportQueries';
 import { changes, reportEnd, savingsRate } from '../../statistics/reportMath';
-import { CategoryEntries, GoalEditor, ReportHeading, ReportStatus } from '../../statistics/ReportParts';
+import { CategoryEntries, ReportHeading, ReportStatus } from '../../statistics/ReportParts';
 import { CashFlowTimeline } from '../../statistics/CashFlowTimeline';
 import { PremiumReports, type PremiumTool } from '../../statistics/PremiumReports';
 import type { StatisticsCategory, StatisticsTotals } from '../../../shared/api/generated';
@@ -26,7 +26,7 @@ type Props = {
     filters: StatisticsFilters;
     onFilter: (filters: StatisticsFilters) => void;
 };
-type Panel = PremiumTool | 'settings' | 'upgrade' | StatisticsCategory;
+type Panel = PremiumTool | 'upgrade' | StatisticsCategory;
 
 function MetricTrend({ values, months, label }: { values: (number | null)[]; months: string[]; label: string }) {
     const { t, i18n } = useTranslation();
@@ -144,15 +144,9 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                               }).format(now - prior),
                           }),
             },
-            {
-                label: 'goals',
-                icon: 'goals',
-                value: money(current.contributions),
-                delta: signed(subtractDecimalAmounts(current.contributions, previous.contributions)),
-            },
         );
     }
-    const tools: PremiumTool[] = ['review', 'forecast', 'trueCost', 'compare', 'scenario', 'export'];
+    const tools: PremiumTool[] = ['review', 'forecast', 'trueCost', 'compare', 'export'];
     const section = 'grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]';
     const hasData =
         data &&
@@ -191,50 +185,56 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                 <div
                     id="statistics-filters"
                     className={
-                        (filtersOpen ? 'grid' : 'hidden') +
-                        ' w-full grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex sm:w-auto sm:flex-wrap sm:gap-2 sm:border-0 sm:bg-transparent sm:p-0 dark:border-slate-700 dark:bg-[#0D1726] sm:dark:bg-transparent print:hidden'
+                        'grid w-full transition-[grid-template-rows,opacity,visibility,margin] duration-300 ease-out motion-reduce:transition-none sm:mt-0 sm:w-auto sm:grid-rows-[1fr] sm:visible sm:opacity-100 print:hidden ' +
+                        (filtersOpen
+                            ? 'mt-0 grid-rows-[1fr] visible opacity-100'
+                            : '-mt-4 grid-rows-[0fr] invisible opacity-0')
                     }
                 >
-                    <AverioField>
-                        {t('stats.month')}
-                        <AverioInput
-                            type="month"
-                            min="0002-01"
-                            max={today.slice(0, 7)}
-                            value={month}
-                            onChange={(e) => {
-                                if (
-                                    /^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value) &&
-                                    e.target.value >= '0002-01' &&
-                                    e.target.value <= today.slice(0, 7)
-                                ) {
-                                    setTimelineAnchor(e.target.value);
-                                    changeFilters({ month: e.target.value });
-                                }
-                            }}
-                        />
-                    </AverioField>
-                    <AverioField>
-                        {t('stats.scope')}
-                        <AverioSelect
-                            value={personal ? 'me' : 'hh'}
-                            onChange={(e) => changeFilters({ personal: e.target.value === 'me' })}
-                        >
-                            <option value="hh">{t('stats.household')}</option>
-                            <option value="me">{t('stats.mine')}</option>
-                        </AverioSelect>
-                    </AverioField>
-                    <AverioField>
-                        {t('categorySpending.currency')}
-                        <AverioSelect
-                            value={currency}
-                            onChange={(e) => changeFilters({ reportCurrency: e.target.value })}
-                        >
-                            {['EUR', 'HUF', 'USD'].map((c) => (
-                                <option key={c}>{c}</option>
-                            ))}
-                        </AverioSelect>
-                    </AverioField>
+                    <div className="min-h-0 overflow-hidden">
+                        <div className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex sm:flex-wrap sm:gap-2 sm:border-0 sm:bg-transparent sm:p-0 dark:border-slate-700 dark:bg-[#0D1726] sm:dark:bg-transparent">
+                            <AverioField>
+                                {t('stats.month')}
+                                <AverioInput
+                                    type="month"
+                                    min="0002-01"
+                                    max={today.slice(0, 7)}
+                                    value={month}
+                                    onChange={(e) => {
+                                        if (
+                                            /^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value) &&
+                                            e.target.value >= '0002-01' &&
+                                            e.target.value <= today.slice(0, 7)
+                                        ) {
+                                            setTimelineAnchor(e.target.value);
+                                            changeFilters({ month: e.target.value });
+                                        }
+                                    }}
+                                />
+                            </AverioField>
+                            <AverioField>
+                                {t('stats.scope')}
+                                <AverioSelect
+                                    value={personal ? 'me' : 'hh'}
+                                    onChange={(e) => changeFilters({ personal: e.target.value === 'me' })}
+                                >
+                                    <option value="hh">{t('stats.household')}</option>
+                                    <option value="me">{t('stats.mine')}</option>
+                                </AverioSelect>
+                            </AverioField>
+                            <AverioField>
+                                {t('categorySpending.currency')}
+                                <AverioSelect
+                                    value={currency}
+                                    onChange={(e) => changeFilters({ reportCurrency: e.target.value })}
+                                >
+                                    {['EUR', 'HUF', 'USD'].map((c) => (
+                                        <option key={c}>{c}</option>
+                                    ))}
+                                </AverioSelect>
+                            </AverioField>
+                        </div>
+                    </div>
                 </div>
             </header>
             <div className="flex flex-wrap gap-2 sm:hidden" aria-label={t('transactionManagement.filterSummary')}>
@@ -291,9 +291,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                                 m.label === 'rate'
                                                     ? savingsRate(p)
                                                     : Number(
-                                                          m.label === 'goals'
-                                                              ? p.contributions
-                                                              : m.label === 'income'
+                                                          m.label === 'income'
                                                                 ? p.income
                                                                 : p.expenses,
                                                       ),
@@ -302,6 +300,13 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                 </div>
                             </AverioCard>
                         ))}
+                        <AverioCard>
+                            <div className="flex items-center gap-2 text-sm font-semibold">
+                                <span className="text-primary-600 dark:text-primary-300"><ConceptIcon name="goals" /></span>
+                                {t('stats.goals')}
+                            </div>
+                            <span className="mt-3 inline-block rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{t('concept.soon')}</span>
+                        </AverioCard>
                     </div>
                 </>
             )}
@@ -356,51 +361,47 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                     </Link>
                                 </div>
                             )}
-                            {[...data.current.categories]
-                                .sort((a, b) => Number(b.amount) - Number(a.amount))
-                                .map((c) => (
-                                    <button
-                                        className="flex min-h-12 w-full items-center justify-between gap-2 border-b border-slate-200 text-start dark:border-slate-700"
-                                        key={c.id ?? 'boundary'}
-                                        onClick={() => setPanel(c)}
-                                    >
-                                        <span className="min-w-0 flex-1">{name(c)}</span>
-                                        <svg
-                                            className="hidden h-2 w-20 shrink-0 text-emerald-500 sm:block"
-                                            viewBox="0 0 100 8"
-                                            aria-hidden="true"
+                            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,48%)] sm:grid-cols-[minmax(0,1fr)_minmax(0,40%)]">
+                                {[...data.current.categories]
+                                    .sort((a, b) => Number(b.amount) - Number(a.amount))
+                                    .map((c) => (
+                                        <button
+                                            className="col-span-2 grid min-h-12 grid-cols-subgrid items-center gap-3 border-b border-slate-200 py-2 text-start dark:border-slate-700"
+                                            key={c.id ?? 'boundary'}
+                                            onClick={() => setPanel(c)}
                                         >
-                                            <rect width="100" height="8" rx="4" fill="currentColor" opacity=".14" />
-                                            <rect
-                                                width={Math.min(
-                                                    100,
-                                                    (100 * Number(c.amount)) / Number(data.current.expenses),
-                                                )}
-                                                height="8"
-                                                rx="4"
-                                                fill="currentColor"
-                                            />
-                                        </svg>
-                                        <span className="text-end">
-                                            <b>{money(c.amount)}</b>
-                                            <small className="block text-slate-600 dark:text-slate-300">
-                                                {rate((Number(c.amount) / Number(data.current.expenses)) * 100)}
-                                            </small>
-                                        </span>
-                                    </button>
-                                ))}
+                                            <span className="min-w-0">
+                                                <span className="block break-words">{name(c)}</span>
+                                                <svg
+                                                    className="mt-1 h-2 w-full max-w-24 text-emerald-500"
+                                                    viewBox="0 0 100 8"
+                                                    aria-hidden="true"
+                                                >
+                                                    <rect width="100" height="8" rx="4" fill="currentColor" opacity=".14" />
+                                                    <rect
+                                                        width={Math.min(
+                                                            100,
+                                                            (100 * Number(c.amount)) / Number(data.current.expenses),
+                                                        )}
+                                                        height="8"
+                                                        rx="4"
+                                                        fill="currentColor"
+                                                    />
+                                                </svg>
+                                            </span>
+                                            <span className="min-w-0 text-end tabular-nums">
+                                                <b className="block overflow-x-auto whitespace-nowrap">{money(c.amount)}</b>
+                                                <small className="block text-slate-600 dark:text-slate-300">
+                                                    {rate((Number(c.amount) / Number(data.current.expenses)) * 100)}
+                                                </small>
+                                            </span>
+                                        </button>
+                                    ))}
+                            </div>
                         </AverioCard>
                         <AverioCard>
-                            <ReportHeading title={t('stats.goals')} help={t('stats.goalHelp')} />
-                            {data.goals
-                                .filter((g) => g.target)
-                                .map((g) => (
-                                    <div key={g.accountId} className="flex justify-between gap-2 py-1">
-                                        <span>{g.name}</span>
-                                        <b>{money(g.contributions)}</b>
-                                    </div>
-                                ))}
-                            <AverioButton onClick={() => setPanel('settings')}>{t('stats.settings')}</AverioButton>
+                            <ReportHeading title={t('stats.goals')} />
+                            <span className="inline-block rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{t('concept.soon')}</span>
                             <div className="mt-4 border-t border-slate-200 pt-2 dark:border-slate-700">
                                 <ReportHeading title={t('stats.moneyBack')} help={t('stats.recoveryHelp')} />
                                 <dl className="grid grid-cols-2 gap-2">
@@ -462,8 +463,6 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                 ) : (
                                     <p>{t('stats.boundaryHelp')}</p>
                                 )
-                            ) : panel === 'settings' ? (
-                                <GoalEditor scope={scope} goals={data.goals} done={() => setPanel(null)} />
                             ) : panel === 'upgrade' ? (
                                 <p>{t('stats.premiumHelp')}</p>
                             ) : (

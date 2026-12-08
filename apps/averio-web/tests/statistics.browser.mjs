@@ -17,9 +17,12 @@ function period(month, amount) {
         from: month + '-01',
         to: new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10),
         income: '1000',
-        expenses: amount,
+        expenses: month === '2026-10' ? '1200' : amount,
         contributions: '0',
-        categories: [{ id: categoryId, name: 'Groceries', icon: 'basket', systemKey: null, amount }],
+        categories: [
+            { id: categoryId, name: 'Groceries', icon: 'basket', systemKey: null, amount },
+            { id: '55555555-5555-4555-8555-555555555555', name: 'A much longer category name', icon: 'basket', systemKey: null, amount: '5' },
+        ],
     };
 }
 const previous = period('2026-08', '40');
@@ -49,8 +52,12 @@ try {
         const errors = [],
             requests = [];
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.addInitScript(() => localStorage.setItem('i18nextLng', 'en'));
+        await page.addInitScript(() => localStorage.setItem('i18nextLng', localStorage.getItem('i18nextLng') ?? 'en'));
         let failMonth = '';
+        let dashboardMonths = 2;
+        let delayedMonth = '';
+        let releaseMonth;
+        let monthGate;
         await page.route('**/api/v1/**', async (route) => {
             const url = new URL(route.request().url()),
                 path = url.pathname;
@@ -67,9 +74,22 @@ try {
                 };
             else if (path.endsWith('/' + householdId))
                 json = { id: householdId, name: 'Home', preferredCurrency: 'EUR', role: 'owner', members: [] };
+            else if (path.endsWith('/dashboard'))
+                json = {
+                    displayName: 'Alex', reportingCurrency: 'EUR', householdBalances: [], accounts: [],
+                    cashFlow: [
+                        ...(dashboardMonths === 6 ? ['05', '06', '07', '08'].map((month) => ({
+                            currency: 'EUR', periodStart: `2026-${month}-01`, incomeAmount: '1000', expenseAmount: '60', transactionCount: 1,
+                        })) : []),
+                        { currency: 'EUR', periodStart: '2026-09-01', incomeAmount: '1000', expenseAmount: '60', transactionCount: 1 },
+                        { currency: 'EUR', periodStart: '2026-10-01', incomeAmount: '1000', expenseAmount: '1200', transactionCount: 1 },
+                    ],
+                    latestTransactions: [],
+                };
             else if (path.endsWith('/statistics/overview')) {
                 const month = url.searchParams.get('to').slice(0, 7);
                 if (month === failMonth) return route.fulfill({ status: 500, json: {} });
+                if (month === delayedMonth) await monthGate;
                 json = {
                     premium,
                     reviewReminder: false,
@@ -81,6 +101,10 @@ try {
                     outstanding: '100',
                     wallet: null,
                 };
+                if (url.searchParams.get('currency') === 'HUF') {
+                    json.current.expenses = '424245';
+                    json.current.categories[0].amount = '162731';
+                }
             } else if (path.endsWith('/entries'))
                 json = [
                     {
@@ -110,9 +134,64 @@ try {
         });
         await page.goto(origin + '/app/statistics?month=2026-09');
         await page.getByRole('heading', { name: 'Cash flow', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'About Spending by category' }).click();
+        const help = page.getByRole('dialog', { name: 'Spending by category' });
+        await help.waitFor({ state: 'visible' });
+        assert.equal(await help.getByRole('paragraph').count(), 2, 'Calculation help is split into paragraphs');
+        await page.keyboard.press('Escape');
+        if (width === 375) {
+            const toggle = page.getByRole('button', { name: 'Filters', exact: true });
+            const panel = page.locator('#statistics-filters');
+            assert.equal(await page.getByRole('combobox', { name: 'Report scope' }).count(), 0);
+            assert.equal(await panel.locator('select').first().evaluate((el) => {
+                el.focus();
+                return document.activeElement === el;
+            }), false, 'Collapsed filters cannot receive focus');
+            assert.notEqual(await panel.evaluate((el) => getComputedStyle(el).transitionDuration), '0s');
+            await toggle.click();
+            await page.getByRole('combobox', { name: 'Report scope' }).waitFor({ state: 'visible' });
+            await toggle.click();
+            await page.getByRole('combobox', { name: 'Report scope' }).waitFor({ state: 'hidden' });
+            assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            assert.equal(await panel.evaluate((el) => getComputedStyle(el).transitionDuration), '0s');
+            await page.emulateMedia({ reducedMotion: 'no-preference' });
+        } else {
+            assert.equal(await page.getByRole('combobox', { name: 'Report scope' }).isVisible(), true);
+        }
         const timeline = page.getByRole('region', { name: 'Cash-flow timeline', exact: true });
         await timeline.getByRole('button').last().waitFor();
+        const earlier = page.getByRole('button', { name: 'Browse earlier months' });
+        const later = page.getByRole('button', { name: 'Browse later months' });
+        const leftNav = await earlier.boundingBox();
+        const rightNav = await later.boundingBox();
+        const chartBounds = await timeline.boundingBox();
+        assert.ok(leftNav.x + leftNav.width <= chartBounds.x && rightNav.x >= chartBounds.x + chartBounds.width,
+            'Navigation sits in separate gutters on either side of the chart');
+        for (const nav of [leftNav, rightNav]) {
+            assert.ok(nav.width >= 44 && nav.height >= 44, 'Navigation has a comfortable touch target');
+            assert.ok(Math.abs((nav.y + nav.height / 2) - (chartBounds.y + chartBounds.height / 2)) <= 1,
+                'Navigation is vertically centered beside the chart');
+        }
         assert.equal(await timeline.getByRole('button').count(), 12);
+        const positive = timeline.locator('[data-month="2026-09"]');
+        await positive.hover();
+        const tooltip = page.getByRole('tooltip');
+        await tooltip.getByText('€940.00', { exact: true }).waitFor();
+        assert.ok((await tooltip.getByText('€940.00').getAttribute('class')).includes('text-primary'));
+        await positive.focus();
+        await page.keyboard.press('Escape');
+        assert.equal(await tooltip.count(), 0, 'Escape dismisses the keyboard tooltip');
+        const barColors = await positive.locator('svg rect').evaluateAll((bars) => bars.map((bar) => getComputedStyle(bar).fill));
+        assert.notEqual(barColors[0], barColors[1], 'Income and expenses use different bar colors');
+        assert.equal(await page.getByRole('button', { name: 'Manage goal links' }).count(), 0);
+        assert.equal(await page.getByRole('button', { name: 'Goal scenarios' }).count(), 0);
+        assert.ok(await page.getByText('Coming soon', { exact: true }).count() >= 2);
+        const categories = page.getByRole('heading', { name: 'Spending by category' }).locator('..')
+            .getByRole('button', { name: /Groceries|A much longer category name/ });
+        const positions = await categories.evaluateAll((rows) => rows.map((row) =>
+            [...row.children].map((cell) => Math.round(cell.getBoundingClientRect().left))));
+        assert.deepEqual(positions[0], positions[1], 'Category columns align across rows');
         const months = await timeline.locator('[data-month]').evaluateAll((nodes) => nodes.map((n) => n.dataset.month));
         await timeline.locator('[data-month="2026-08"]').click();
         await page.waitForURL(/month=2026-08/);
@@ -122,17 +201,47 @@ try {
         );
         await timeline.locator('[data-month="2026-09"]').click();
         await page.waitForURL(/month=2026-09/);
+        if (width === 375) {
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            await timeline.focus();
+            await page.keyboard.press('End');
+            const atEnd = await timeline.evaluate((el) => el.scrollLeft);
+            await earlier.click();
+            await page.waitForFunction(([el, end]) => el.scrollLeft < end, [await timeline.elementHandle(), atEnd]);
+            await later.click();
+            await page.waitForFunction(([el, end]) => el.scrollLeft >= end - 2, [await timeline.elementHandle(), atEnd]);
+            assert.equal(await timeline.getByRole('button').count(), 12, 'Browsing within loaded months does not fetch another');
+            await page.emulateMedia({ reducedMotion: 'no-preference' });
+        }
         await timeline.focus();
         await page.keyboard.press('End');
-        await page.getByRole('button', { name: 'Newer month', exact: true }).click();
+        if (width === 375) {
+            delayedMonth = '2026-10';
+            monthGate = new Promise((resolve) => { releaseMonth = resolve; });
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+        }
+        await page.getByRole('button', { name: 'Browse later months', exact: true }).click();
+        if (width === 375) {
+            await page.getByRole('status').getByText('Loading later months').waitFor();
+            const spinner = later.locator('.animate-spin');
+            assert.equal(await spinner.count(), 1);
+            assert.equal(await spinner.evaluate((el) => getComputedStyle(el).animationName), 'none',
+                'Loading indicator respects reduced motion');
+            delayedMonth = '';
+            releaseMonth();
+            await page.emulateMedia({ reducedMotion: 'no-preference' });
+        }
         await timeline.locator('[data-month="2026-10"]').waitFor();
+        await timeline.locator('[data-month="2026-10"]').hover();
+        await tooltip.getByText('-€200.00', { exact: true }).waitFor();
+        assert.ok((await tooltip.getByText('-€200.00').getAttribute('class')).includes('text-red'));
         assert.equal(await timeline.getByRole('button').count(), 13);
         assert.ok(page.url().includes('month=2026-09'));
-        await page.getByRole('button', { name: 'Newer month', exact: true }).click();
+        await page.getByRole('button', { name: 'Browse later months', exact: true }).click();
         await timeline.locator('[data-month="2026-11"]').waitFor();
-        await page.getByRole('button', { name: 'Newer month', exact: true }).click();
+        await page.getByRole('button', { name: 'Browse later months', exact: true }).click();
         await timeline.locator('[data-month="2026-12"]').waitFor();
-        assert.equal(await page.getByRole('button', { name: 'Newer month', exact: true }).count(), 0);
+        assert.equal(await page.getByRole('button', { name: 'Browse later months', exact: true }).isDisabled(), true);
         await timeline.scrollIntoViewIfNeeded();
         const bounds = await timeline.boundingBox();
         const beforeDrag = await timeline.evaluate((el) => el.scrollLeft);
@@ -169,17 +278,53 @@ try {
 
         await timeline.focus();
         await page.keyboard.press('Home');
+        const figures = page.getByRole('button', { name: 'Cash-flow figures', exact: true });
+        const figuresBefore = (await figures.boundingBox()).y - (await timeline.boundingBox()).y;
         failMonth = '2025-09';
-        await page.getByRole('button', { name: 'Older month', exact: true }).click();
+        await page.getByRole('button', { name: 'Browse earlier months', exact: true }).click();
         await page
             .getByRole('alert')
             .getByText(/month could not be loaded/)
             .waitFor();
         assert.equal(await timeline.getByRole('button').count(), 15);
         failMonth = '';
-        await page.getByRole('button', { name: 'Older month', exact: true }).click();
+        delayedMonth = '2025-09';
+        monthGate = new Promise((resolve) => { releaseMonth = resolve; });
+        await earlier.focus();
+        await page.getByRole('button', { name: 'Browse earlier months', exact: true }).click();
+        await page.getByRole('status').getByText('Loading earlier months').waitFor();
+        if (width === 375) await page.screenshot({ path: '../../test-results/statistics/loading-375.png' });
+        assert.equal(await earlier.getAttribute('aria-disabled'), 'true');
+        assert.equal(await earlier.evaluate((el) => document.activeElement === el), true, 'Loading preserves keyboard focus');
+        assert.equal(await timeline.getByRole('button').count(), 15, 'Existing months stay usable while loading');
+        assert.equal((await figures.boundingBox()).y - (await timeline.boundingBox()).y, figuresBefore, 'Loading does not shift the layout');
+        assert.equal(await earlier.locator('.animate-spin').count(), 1);
+        const beforeRetry = requests.filter((r) => r.pathname.endsWith('/statistics/overview') && r.searchParams.get('to')?.startsWith('2025-09')).length;
+        await earlier.evaluate((el) => el.click());
+        assert.equal(requests.filter((r) => r.pathname.endsWith('/statistics/overview') && r.searchParams.get('to')?.startsWith('2025-09')).length, beforeRetry);
+        delayedMonth = '';
+        releaseMonth();
         await timeline.locator('[data-month="2025-09"]').waitFor();
-        assert.equal(await timeline.getByRole('button').count(), 16);
+        assert.equal(await timeline.getByRole('button').count(), 27, 'Earlier months are loaded as a batch');
+        const loadedMonths = await timeline.locator('[data-month]').evaluateAll((nodes) => nodes.map((n) => n.dataset.month));
+        assert.equal(new Set(loadedMonths).size, loadedMonths.length, 'Loaded periods do not overlap');
+        assert.equal(loadedMonths[0], '2024-10');
+        assert.ok(await timeline.evaluate((el) => el.scrollLeft > 0), 'Batch loading does not jump to the earliest loaded month');
+        if (width === 375) {
+            await timeline.focus();
+            await page.keyboard.press('Home');
+            delayedMonth = '2024-09';
+            monthGate = new Promise((resolve) => { releaseMonth = resolve; });
+            await earlier.click();
+            await page.getByRole('status').getByText('Loading earlier months').waitFor();
+            await timeline.focus();
+            await page.keyboard.press('End');
+            delayedMonth = '';
+            releaseMonth();
+            await timeline.locator('[data-month="2024-09"]').waitFor();
+            assert.ok(await timeline.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft < 3),
+                'User navigation during loading is not overwritten by the response');
+        }
         await timeline.focus();
         await page.keyboard.press('End');
         await page.getByRole('button', { name: 'Cash-flow figures', exact: true }).click();
@@ -246,7 +391,66 @@ try {
         assert.ok(requests.some((r) => r.searchParams.get('personal') === 'true'));
         await page.getByRole('combobox', { name: 'Currency' }).selectOption('HUF');
         await page.waitForURL(/reportCurrency=HUF/);
+        await categories.first().getByText(/162,731/).waitFor();
+        const amount = categories.first().locator('b');
+        assert.equal(await amount.evaluate((el) => el.scrollWidth <= el.clientWidth), true, 'Currency and amount fit without wrapping or clipping');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        if (width === 375) {
+            await page.evaluate(() => localStorage.setItem('i18nextLng', 'hu'));
+            await page.reload();
+            const hungarianCategories = page.getByRole('heading', { name: 'Kiadások kategóriánként' }).locator('..')
+                .getByRole('button', { name: /Groceries|A much longer category name/ });
+            await hungarianCategories.first().locator('b').waitFor();
+            for (const mobileWidth of [375, 320]) {
+                await page.setViewportSize({ width: mobileWidth, height: 900 });
+                const huf = hungarianCategories.first().locator('b');
+                assert.match(await huf.textContent(), /162\s*731,00\s*Ft/);
+                assert.equal(await huf.evaluate((el) => el.scrollWidth <= el.clientWidth), true, `Hungarian HUF amount fits at ${mobileWidth}px`);
+                const cells = await hungarianCategories.evaluateAll((rows) => rows.map((row) =>
+                    [...row.children].map((cell) => Math.round(cell.getBoundingClientRect().left))));
+                assert.deepEqual(cells[0], cells[1], 'Hungarian category columns remain aligned');
+                assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            }
+            await page.evaluate(() => localStorage.setItem('i18nextLng', 'en'));
+        }
+        await page.goto(origin + '/app');
+        const dashboardChart = page.getByRole('region', { name: 'Cash-flow timeline', exact: true });
+        await dashboardChart.locator('[data-month="2026-10"]').hover();
+        await page.getByRole('tooltip').getByText('-€200.00', { exact: true }).waitFor();
+        assert.equal(await dashboardChart.locator('[data-month]').count(), 2);
+        assert.equal(await page.getByRole('button', { name: 'Browse earlier months' }).count(), 0,
+            'Dashboard does not reserve gutters when all months fit');
+        if (width === 375) {
+            dashboardMonths = 6;
+            await page.reload();
+            await dashboardChart.locator('[data-month="2026-05"]').waitFor();
+            const dashboardEarlier = page.getByRole('button', { name: 'Browse earlier months' });
+            const dashboardLater = page.getByRole('button', { name: 'Browse later months' });
+            await dashboardEarlier.waitFor();
+            const dashboardBounds = await dashboardChart.boundingBox();
+            assert.ok((await dashboardEarlier.boundingBox()).x + 44 <= dashboardBounds.x);
+            assert.ok((await dashboardLater.boundingBox()).x >= dashboardBounds.x + dashboardBounds.width);
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            const dashboardEnd = await dashboardChart.evaluate((el) => el.scrollLeft);
+            await dashboardEarlier.click();
+            await page.waitForFunction(([el, end]) => el.scrollLeft < end, [await dashboardChart.elementHandle(), dashboardEnd]);
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await dashboardEarlier.waitFor({ state: 'hidden' });
+            await page.setViewportSize({ width: 320, height: 900 });
+            await dashboardEarlier.waitFor({ state: 'visible' });
+        }
+        if (width === 1440) {
+            await page.goto(origin + '/app/statistics?month=0003-01');
+            const earliestTimeline = page.getByRole('region', { name: 'Cash-flow timeline', exact: true });
+            await earliestTimeline.locator('[data-month="0002-02"]').waitFor();
+            await earliestTimeline.focus();
+            await page.keyboard.press('Home');
+            const oldest = page.getByRole('button', { name: 'Browse earlier months' });
+            await oldest.click();
+            await earliestTimeline.locator('[data-month="0002-01"]').waitFor();
+            assert.equal(await earliestTimeline.getByRole('button').count(), 13);
+            assert.equal(await oldest.isDisabled(), true, 'History stops at the supported date boundary');
+        }
         assert.deepEqual(errors, []);
         await page.close();
     }

@@ -1,6 +1,5 @@
 import { ReimbursementsPanel } from '../../reimbursements/ReimbursementsPanel';
 import { InfoPopover } from '../../../shared/components/ui/InfoPopover';
-import { useState } from 'react';
 import { PersonalMoneyCard } from './PersonalMoneyCard';
 import { CategorySpendingCard } from './CategorySpendingCard';
 import { useQuery } from '@tanstack/react-query';
@@ -15,57 +14,12 @@ import { ConceptIcon } from '../../../shared/components/concept/ConceptIcon';
 import type { ConceptIconName } from '../../../shared/components/concept/ConceptIcon';
 import { AccountOwnershipSummary } from '../../accounts/components/AccountOwnershipSummary';
 import { dashboardQueries } from '../api/dashboardQueries';
+import { CashFlowChart } from '../../statistics/CashFlowChart';
 
 interface DashboardPageProps { userId: string; householdId: string; }
 
-interface DashboardCashFlowBarProps {
-    id: string;
-    tone: 'income' | 'expense';
-    label: string;
-    value: string;
-    height: number;
-    active: boolean;
-    onToggle: () => void;
-}
-
-function DashboardCashFlowBar({
-    id,
-    tone,
-    label,
-    value,
-    height,
-    active,
-    onToggle,
-}: DashboardCashFlowBarProps) {
-    return (
-        <button
-            type="button"
-            className={
-                `av-dashboard-bar ${tone}`
-                + (active ? ' is-active' : '')
-                + (height === 0 ? ' is-zero' : '')
-            }
-            style={{ height: `${height === 0 ? 2 : height}%` }}
-            aria-label={`${label}: ${value}`}
-            aria-pressed={active}
-            aria-describedby={`${id}-tooltip`}
-            onClick={onToggle}
-        >
-            <span
-                id={`${id}-tooltip`}
-                className="av-dashboard-bar-tooltip"
-                role="tooltip"
-            >
-                <span>{label}</span>
-                <strong>{value}</strong>
-            </span>
-        </button>
-    );
-}
-
 export function DashboardPage({ userId, householdId }: DashboardPageProps) {
     const { t, i18n } = useTranslation();
-    const [activeCashFlowBar, setActiveCashFlowBar] = useState<string | null>(null);
     const dashboardQuery = useQuery(dashboardQueries.household(userId, householdId));
 
     if (dashboardQuery.isPending) {
@@ -89,9 +43,6 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
         formatDecimalAmount(amount, currency, language);
     const date = (value: string) => new Intl.DateTimeFormat(language, {
         dateStyle: 'medium', timeZone: 'UTC',
-    }).format(new Date(value + 'T00:00:00Z'));
-    const monthLabel = (value: string) => new Intl.DateTimeFormat(language, {
-        month: 'short', timeZone: 'UTC',
     }).format(new Date(value + 'T00:00:00Z'));
     const reportedAccounts = dashboard.accounts.filter(account =>
         account.includeInHouseholdReports && account.visibility !== 'Private');
@@ -191,7 +142,7 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                 <AverioCard className="av-span-8">
                     <div className="av-card-head">
                         <div>
-                            <h3 aria-label={t('transactionManagement.dashboardCashFlow')}>{t('transactionManagement.dashboardCashFlow')} <InfoPopover label={t('transactionManagement.dashboardCashFlow')}>{t('transactionManagement.dashboardCashFlowHelp')}</InfoPopover></h3>
+                            <h3 aria-label={t('transactionManagement.dashboardCashFlow')}>{t('transactionManagement.dashboardCashFlow')} <InfoPopover label={t('transactionManagement.dashboardCashFlow')}>{t('transactionManagement.dashboardCashFlowHelp') + '\n\n' + t('transactionManagement.reportingNote')}</InfoPopover></h3>
                         </div>
                         <Link className="av-btn" to="/app/statistics">{t('concept.viewReport')}</Link>
                     </div>
@@ -202,121 +153,18 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                         </div>
                     ) : (
                         <div className="av-dashboard-cashflows">
-                            {[...cashFlowByCurrency.entries()].map(([currency, periods]) => {
-                                const max = Math.max(1, ...periods.flatMap(period => [
-                                    Number(period.incomeAmount),
-                                    Number(period.expenseAmount),
-                                ]));
-                                return (
-                                    <div className="av-dashboard-cashflow" key={currency}>
-                                        <div className="av-dashboard-chart-title">
-                                            <span className="av-badge">{currency}</span>
-                                            <span>{t('transactionManagement.reportingNote')}</span>
-                                        </div>
-                                        <div className="av-dashboard-bars">
-                                            {periods.map(period => {
-                                                const month = monthLabel(
-                                                    period.periodStart,
-                                                );
-                                                const income = Number(
-                                                    period.incomeAmount,
-                                                );
-                                                const expense = Number(
-                                                    period.expenseAmount,
-                                                );
-                                                const incomeId =
-                                                    `dashboard-${currency}-${period.periodStart}-income`;
-                                                const expenseId =
-                                                    `dashboard-${currency}-${period.periodStart}-expense`;
-
-                                                return (
-                                                    <div
-                                                        className="av-dashboard-month"
-                                                        key={period.periodStart}
-                                                    >
-                                                        <div className="av-dashboard-columns">
-                                                            <DashboardCashFlowBar
-                                                                id={incomeId}
-                                                                tone="income"
-                                                                label={
-                                                                    `${month} · ${
-                                                                        t('statistics.income')
-                                                                    }`
-                                                                }
-                                                                value={money(
-                                                                    period.incomeAmount,
-                                                                    currency,
-                                                                )}
-                                                                height={
-                                                                    income === 0
-                                                                        ? 0
-                                                                        : Math.max(
-                                                                            4,
-                                                                            income / max * 100,
-                                                                        )
-                                                                }
-                                                                active={
-                                                                    activeCashFlowBar
-                                                                    === incomeId
-                                                                }
-                                                                onToggle={() =>
-                                                                    setActiveCashFlowBar(
-                                                                        current =>
-                                                                            current
-                                                                            === incomeId
-                                                                                ? null
-                                                                                : incomeId,
-                                                                    )}
-                                                            />
-
-                                                            <DashboardCashFlowBar
-                                                                id={expenseId}
-                                                                tone="expense"
-                                                                label={
-                                                                    `${month} · ${
-                                                                        t('statistics.expenses')
-                                                                    }`
-                                                                }
-                                                                value={money(
-                                                                    period.expenseAmount,
-                                                                    currency,
-                                                                )}
-                                                                height={
-                                                                    expense === 0
-                                                                        ? 0
-                                                                        : Math.max(
-                                                                            4,
-                                                                            expense / max * 100,
-                                                                        )
-                                                                }
-                                                                active={
-                                                                    activeCashFlowBar
-                                                                    === expenseId
-                                                                }
-                                                                onToggle={() =>
-                                                                    setActiveCashFlowBar(
-                                                                        current =>
-                                                                            current
-                                                                            === expenseId
-                                                                                ? null
-                                                                                : expenseId,
-                                                                    )}
-                                                            />
-                                                        </div>
-                                                        <small>{month}</small>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                );
-                            })}
+                            {[...cashFlowByCurrency.entries()].map(([currency, periods]) => (
+                                <div className="min-w-0 space-y-2" key={currency}>
+                                    <span className="av-badge">{currency}</span>
+                                    <CashFlowChart currency={currency} periods={periods.map((period) => ({
+                                        from: period.periodStart,
+                                        income: period.incomeAmount,
+                                        expenses: period.expenseAmount,
+                                    }))} />
+                                </div>
+                            ))}
                         </div>
                     )}
-                    <div className="av-chart-legend">
-                        <span><i className="income" />{t('statistics.income')}</span>
-                        <span><i className="expense" />{t('statistics.expenses')}</span>
-                    </div>
                 </AverioCard>
 
                 <AverioCard className="av-span-4" aria-label={t('transactionManagement.dashboardMonth')}>
