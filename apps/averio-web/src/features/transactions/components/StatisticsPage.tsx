@@ -27,6 +27,32 @@ type Props = {
 };
 type Panel = PremiumTool | 'settings' | 'upgrade' | 'figures' | StatisticsCategory;
 
+function MetricTrend({ values }: { values: (number | null)[] }) {
+    const points = values.filter((value): value is number => value !== null);
+    if (points.length < 2) return null;
+    const min = Math.min(...points),
+        max = Math.max(...points);
+    const line = values
+        .map((v, i) =>
+            v === null
+                ? ''
+                : (i === 0 || values[i - 1] === null ? 'M' : 'L') +
+                  (2 + (i * 60) / (values.length - 1)) +
+                  ' ' +
+                  (21 - ((v - min) / (max - min || 1)) * 18),
+        )
+        .join(' ');
+    return (
+        <svg
+            className="h-6 w-16 shrink-0 text-primary-600 dark:text-primary-300"
+            viewBox="0 0 64 24"
+            aria-hidden="true"
+        >
+            <path d={line} fill="none" stroke="currentColor" strokeWidth="2" />
+        </svg>
+    );
+}
+
 export function StatisticsPage({ userId, householdId, filters, onFilter }: Props) {
     const { t, i18n } = useTranslation();
     const [panel, setPanel] = useState<Panel | null>(null);
@@ -37,7 +63,10 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
     const currency = filters.reportCurrency ?? household.data?.preferredCurrency ?? 'EUR';
     const scope = { userId, householdId, currency, personal };
     const to = reportEnd(month, today);
-    const query = useQuery(reports.overview(scope, to));
+    const query = useQuery({
+        ...reports.overview(scope, to),
+        enabled: Boolean(filters.reportCurrency) || !household.isPending,
+    });
     const data = query.data;
     const money = (s: string) => formatDecimalAmount(s, currency, i18n.language);
     const date = (s: string, opts: Intl.DateTimeFormatOptions) => parseISO(s).toLocaleDateString(i18n.language, opts);
@@ -99,9 +128,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
     }
     const tools: PremiumTool[] = ['review', 'forecast', 'trueCost', 'compare', 'scenario', 'export'];
     const section = 'grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]';
-    const hasData =
-        data &&
-        (data.current.categories.length > 0 || data.current.income !== '0' || data.current.contributions !== '0');
+    const peak = Math.max(1, ...(data?.trend.flatMap((p) => [Number(p.income), Number(p.expenses)]) ?? []));
     return (
         <section className="grid min-w-0 gap-5">
             <header className="flex flex-wrap items-end justify-between gap-4">
@@ -179,9 +206,26 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                 <strong className="mt-2 block break-words text-xl tracking-tight tabular-nums sm:text-2xl">
                                     {m.value}
                                 </strong>
-                                <span className="text-xs text-slate-600 dark:text-slate-300">
-                                    {m.delta} · {date(data.previous.from, { month: 'short' })}
-                                </span>
+                                <div className="flex flex-wrap items-end justify-between gap-1">
+                                    <span className="text-xs text-slate-600 dark:text-slate-300">
+                                        {m.delta} · {date(data.previous.from, { month: 'short' })}
+                                    </span>
+                                    <MetricTrend
+                                        values={data.trend
+                                            .slice(-6)
+                                            .map((p) =>
+                                                m.label === 'rate'
+                                                    ? savingsRate(p)
+                                                    : Number(
+                                                          m.label === 'goals'
+                                                              ? p.contributions
+                                                              : m.label === 'income'
+                                                                ? p.income
+                                                                : p.expenses,
+                                                      ),
+                                            )}
+                                    />
+                                </div>
                             </AverioCard>
                         ))}
                     </div>
@@ -206,10 +250,6 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                             </p>
                             <div className="grid grid-cols-12 gap-px border-b border-slate-500">
                                 {data.trend.map((p) => {
-                                    const peak = Math.max(
-                                        1,
-                                        ...data.trend.flatMap((x) => [Number(x.income), Number(x.expenses)]),
-                                    );
                                     const h = (amount: string) => (Number(amount) / peak) * 85;
                                     return (
                                         <button
@@ -293,7 +333,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                     <div className={section}>
                         <AverioCard>
                             <ReportHeading title={t('stats.categories')} help={t('stats.grossHelp')} />
-                            {!hasData && (
+                            {!data.current.categories.length && (
                                 <div className="grid justify-items-center gap-3 py-5">
                                     <ConceptIcon name="statistics" />
                                     <p>{t('stats.empty')}</p>
@@ -314,7 +354,23 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                         key={c.id ?? 'boundary'}
                                         onClick={() => setPanel(c)}
                                     >
-                                        <span>{name(c)}</span>
+                                        <span className="min-w-0 flex-1">{name(c)}</span>
+                                        <svg
+                                            className="hidden h-2 w-20 shrink-0 text-emerald-500 sm:block"
+                                            viewBox="0 0 100 8"
+                                            aria-hidden="true"
+                                        >
+                                            <rect width="100" height="8" rx="4" fill="currentColor" opacity=".14" />
+                                            <rect
+                                                width={Math.min(
+                                                    100,
+                                                    (100 * Number(c.amount)) / Number(data.current.expenses),
+                                                )}
+                                                height="8"
+                                                rx="4"
+                                                fill="currentColor"
+                                            />
+                                        </svg>
                                         <span className="text-end">
                                             <b>{money(c.amount)}</b>
                                             <small className="block text-slate-600 dark:text-slate-300">
