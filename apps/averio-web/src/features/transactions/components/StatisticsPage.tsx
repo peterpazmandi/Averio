@@ -9,7 +9,7 @@ import { AverioDialog } from '../../../shared/components/ui/AverioDialog';
 import { AverioField, AverioInput, AverioSelect } from '../../../shared/components/ui/AverioFormControls';
 import { InfoPopover } from '../../../shared/components/ui/InfoPopover';
 import { ConceptIcon, type ConceptIconName } from '../../../shared/components/concept/ConceptIcon';
-import { formatDecimalAmount, subtractDecimalAmounts } from '../../../shared/money/decimalAmount';
+import { formatDecimalAmount, subtractDecimalAmounts, sumDecimalAmounts } from '../../../shared/money/decimalAmount';
 import { householdQueries } from '../../household/householdQueries';
 import { getCategoryDisplayName } from '../categoryLocalization';
 import { reports } from '../../statistics/reportQueries';
@@ -26,7 +26,7 @@ type Props = {
     filters: StatisticsFilters;
     onFilter: (filters: StatisticsFilters) => void;
 };
-type Panel = PremiumTool | 'upgrade' | StatisticsCategory;
+type Panel = PremiumTool | 'upgrade' | { category: StatisticsCategory; periods: { from: string; to: string }[] };
 
 function MetricTrend({ values, months, label }: { values: (number | null)[]; months: string[]; label: string }) {
     const { t, i18n } = useTranslation();
@@ -84,6 +84,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
     const month = filters.month ?? today.slice(0, 7);
     const [timelineAnchor, setTimelineAnchor] = useState(month);
     const [filtersOpen, setFiltersOpen] = useState(false);
+    const [categoryPeriod, setCategoryPeriod] = useState<'month' | 'year'>('month');
     const personal = filters.personal ?? false;
     const household = useQuery(householdQueries.detail(userId, householdId));
     const currency = filters.reportCurrency ?? household.data?.preferredCurrency ?? 'EUR';
@@ -107,7 +108,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
     };
     const signed = (s: string) => (Number(s) > 0 ? '+' : '') + money(s);
     const drivers = data ? changes(data.current.categories, data.previous.categories) : [];
-    const panelTitle = typeof panel === 'object' && panel ? name(panel) : panel ? t('stats.' + panel) : '';
+    const panelTitle = typeof panel === 'object' && panel ? name(panel.category) : panel ? t('stats.' + panel) : '';
     const metrics: { label: string; icon: ConceptIconName; value: string; delta: string }[] = [];
     const rate = (v: number | null) =>
         v == null
@@ -148,12 +149,24 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
     }
     const tools: PremiumTool[] = ['review', 'forecast', 'trueCost', 'compare', 'export'];
     const section = 'grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]';
-    const hasData =
-        data &&
-        (data.current.categories.length > 0 ||
-            data.current.income !== '0' ||
-            data.current.expenses !== '0' ||
-            data.current.contributions !== '0');
+    const yearPeriods = data?.trend.filter((p) => p.from.slice(0, 4) === month.slice(0, 4)) ?? [];
+    const yearCategories = new Map<string | null, StatisticsCategory>();
+    for (const period of yearPeriods) {
+        for (const category of period.categories) {
+            const existing = yearCategories.get(category.id);
+            yearCategories.set(category.id, {
+                ...category,
+                amount: sumDecimalAmounts([existing?.amount ?? '0', category.amount]),
+            });
+        }
+    }
+    const categories = categoryPeriod === 'year' ? [...yearCategories.values()] : data?.current.categories ?? [];
+    const categoryTotal = categoryPeriod === 'year'
+        ? sumDecimalAmounts(yearPeriods.map((p) => p.expenses))
+        : data?.current.expenses ?? '0';
+    const categoryRange = { from: categoryPeriod === 'year' ? month.slice(0, 4) + '-01-01' : data?.current.from ?? '', to };
+    const annualIncome = sumDecimalAmounts(data?.trend.map((p) => p.income) ?? []);
+    const annualExpenses = sumDecimalAmounts(data?.trend.map((p) => p.expenses) ?? []);
     return (
         <section className="grid min-w-0 gap-5">
             <header className="flex flex-wrap items-end justify-between gap-4">
@@ -320,6 +333,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                     enabled={Boolean(filters.reportCurrency) || !household.isPending}
                     current={data?.current}
                     onSelect={(next) => changeFilters({ month: next })}
+                    onAnchorChange={setTimelineAnchor}
                 />
                 {data && (
                     <AverioCard>
@@ -328,7 +342,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                         {drivers.slice(0, 3).map(({ category, delta }) => (
                             <button
                                 key={category.id ?? 'boundary'}
-                                onClick={() => setPanel(category)}
+                                onClick={() => setPanel({ category, periods: [data.current, data.previous] })}
                                 className="flex min-h-11 w-full items-center justify-between gap-3 border-b border-slate-200 text-start dark:border-slate-700"
                             >
                                 <span>{name(category)}</span>
@@ -354,7 +368,15 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                     <div className={section}>
                         <AverioCard>
                             <ReportHeading title={t('stats.categories')} help={t('stats.grossHelp')} />
-                            {!hasData && (
+                            <AverioField className="mt-3">
+                                {t('stats.categoryPeriod')}
+                                <AverioSelect value={categoryPeriod} onChange={(event) => setCategoryPeriod(event.target.value === 'year' ? 'year' : 'month')}>
+                                    <option value="month">{t('stats.selectedMonth')}</option>
+                                    <option value="year">{t('stats.yearToDate')}</option>
+                                </AverioSelect>
+                            </AverioField>
+                            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{categoryRange.from} – {categoryRange.to} · {currency}</p>
+                            {categories.length === 0 && (
                                 <div className="grid justify-items-center gap-3 py-5">
                                     <ConceptIcon name="statistics" />
                                     <p>{t('stats.empty')}</p>
@@ -368,13 +390,13 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                 </div>
                             )}
                             <div className="grid grid-cols-[minmax(0,1fr)_max-content]">
-                                {[...data.current.categories]
+                                {[...categories]
                                     .sort((a, b) => Number(b.amount) - Number(a.amount))
                                     .map((c) => (
                                         <button
                                             className="col-span-2 grid min-h-12 grid-cols-subgrid items-center gap-3 border-b border-slate-200 py-2 text-start dark:border-slate-700"
                                             key={c.id ?? 'boundary'}
-                                            onClick={() => setPanel(c)}
+                                            onClick={() => setPanel({ category: c, periods: [categoryRange] })}
                                         >
                                             <span className="min-w-0">
                                                 <span className="block break-words">{name(c)}</span>
@@ -387,7 +409,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                                     <rect
                                                         width={Math.min(
                                                             100,
-                                                            (100 * Number(c.amount)) / Number(data.current.expenses),
+                                                            (100 * Number(c.amount)) / Number(categoryTotal),
                                                         )}
                                                         height="8"
                                                         rx="4"
@@ -398,7 +420,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                             <span className="min-w-0 text-end tabular-nums">
                                                 <b className="block overflow-x-auto whitespace-nowrap">{money(c.amount)}</b>
                                                 <small className="block text-slate-600 dark:text-slate-300">
-                                                    {rate((Number(c.amount) / Number(data.current.expenses)) * 100)}
+                                                    {rate(Number(categoryTotal) === 0 ? null : (Number(c.amount) / Number(categoryTotal)) * 100)}
                                                 </small>
                                             </span>
                                         </button>
@@ -406,9 +428,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                             </div>
                         </AverioCard>
                         <AverioCard>
-                            <ReportHeading title={t('stats.goals')} />
-                            <span className="inline-block rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{t('concept.soon')}</span>
-                            <div className="mt-4 border-t border-slate-200 pt-2 dark:border-slate-700">
+                            <div>
                                 <ReportHeading title={t('stats.moneyBack')} help={t('stats.recoveryHelp')} />
                                 <dl className="grid grid-cols-2 gap-2">
                                     {[
@@ -428,6 +448,21 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                     {t('moneyBack.title')}
                                 </Link>
                             </div>
+                            <AverioCard>
+                                <ReportHeading title={t('stats.twelveMonths')} help={t('stats.twelveMonthsHelp')} />
+                                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                                    {data.trend[0].from} – {data.current.to} · {currency}
+                                </p>
+                                <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                    {([
+                                        ['income', annualIncome],
+                                        ['expenses', annualExpenses],
+                                        ['net', subtractDecimalAmounts(annualIncome, annualExpenses)],
+                                    ] as const).map(([key, value]) => (
+                                        <div key={key}><dt>{t('stats.' + key)}</dt><dd className="font-bold tabular-nums">{money(value)}</dd></div>
+                                    ))}
+                                </dl>
+                            </AverioCard>
                         </AverioCard>
                     </div>
                     {data.wallet && (
@@ -471,8 +506,15 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                             onDismiss={() => setPanel(null)}
                         >
                             {typeof panel === 'object' ? (
-                                panel.id ? (
-                                    <CategoryEntries scope={scope} id={panel.id} from={data.current.from} to={to} />
+                                panel.category.id ? (
+                                    <div className="grid gap-5">
+                                        {panel.periods.map((period, index) => (
+                                            <section key={period.from}>
+                                                {panel.periods.length > 1 && <h3 className="font-semibold">{index === 0 ? t('stats.currentPeriod') : t('stats.comparisonPeriod')}</h3>}
+                                                <CategoryEntries scope={scope} id={panel.category.id!} from={period.from} to={period.to} />
+                                            </section>
+                                        ))}
+                                    </div>
                                 ) : (
                                     <p>{t('stats.boundaryHelp')}</p>
                                 )
@@ -486,7 +528,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                     tool={panel}
                                     to={to}
                                     today={today}
-                                    onCategory={setPanel}
+                                    onCategory={(category, periods) => setPanel({ category, periods })}
                                 />
                             )}
                         </AverioDialog>

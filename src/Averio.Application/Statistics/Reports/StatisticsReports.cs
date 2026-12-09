@@ -74,6 +74,19 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         var length = DateTime.DaysInMonth(start.Year, start.Month);
         return start.AddDays((end.Day == DateTime.DaysInMonth(end.Year, end.Month) ? length : Math.Min(end.Day, length)) - 1);
     }
+    public static StatisticsTotals Typical(IEnumerable<StatisticsAmount> rows, DateOnly to)
+    {
+        var start = Start(to);
+        var partialMonth = to.Day < DateTime.DaysInMonth(to.Year, to.Month);
+        var comparable = Enumerable.Range(-6, 6).SelectMany(n =>
+        {
+            var monthStart = start.AddMonths(n);
+            var days = DateTime.DaysInMonth(monthStart.Year, monthStart.Month);
+            var monthEnd = monthStart.AddDays((partialMonth ? Math.Min(to.Day, days) : days) - 1);
+            return rows.Where(r => r.Day >= monthStart && r.Day <= monthEnd);
+        });
+        return Total(comparable, start.AddMonths(-6), start.AddDays(-1), 6);
+    }
     public async Task<StatisticsOverview> OverviewAsync(Guid id, string currency, bool personal, DateOnly to, CancellationToken ct)
     {
         Range(to, to);
@@ -82,7 +95,7 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         var rows = await reader.ReadAsync(scope, start.AddMonths(-11), to, ct);
         var trend = Enumerable.Range(-11, 12).Select(n => {
             var first = start.AddMonths(n);
-            return Total(rows, first, n == 0 ? to : first.AddMonths(1).AddDays(-1)) with { Categories = [] };
+            return Total(rows, first, n == 0 ? to : first.AddMonths(1).AddDays(-1));
         }).ToList();
         var recoveries = await reader.RecoveriesAsync(scope, start, to, ct);
         return new(plans.Households.Contains(id), member.ReviewReminderEnabledAt.HasValue, Total(rows, start, to),
@@ -100,13 +113,7 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         var baselineStart = start.AddMonths(-6);
         var baselineEnd = start.AddDays(-1);
         var rows = await reader.ReadAsync(scope, baselineStart, baselineEnd, ct);
-        var comparable = Enumerable.Range(-6, 6).SelectMany(n =>
-        {
-            var monthStart = start.AddMonths(n);
-            var monthEnd = monthStart.AddMonths(1).AddDays(-1);
-            return rows.Where(r => r.Day >= monthStart && r.Day <= monthEnd);
-        });
-        return new(Total(comparable, baselineStart, baselineEnd, 6),
+        return new(Typical(rows, to),
             await reader.RecoveriesAsync(scope, start, to, ct));
     }
     public async Task<StatisticsTotals> CompareAsync(Guid id, string currency, bool personal, DateOnly from, DateOnly to, CancellationToken ct)

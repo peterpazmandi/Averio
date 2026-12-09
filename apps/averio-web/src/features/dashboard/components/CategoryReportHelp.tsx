@@ -6,5 +6,6 @@ export function CategoryReportHelp({ kind }: { kind: 'Expense' | 'Income' }) {
     return <InfoPopover label={t(kind === 'Income' ? 'categorySpending.incomeTitle' : 'categorySpending.title')}>
         <span className="block">{t(kind === 'Income' ? 'categorySpending.incomeHelp' : 'categorySpending.help')}</span>
         <span className="mt-2 block">{t('categorySpending.details')}</span>
+        <span className="mt-2 block">{t('categorySpending.refunds')}</span>
     </InfoPopover>;
 }

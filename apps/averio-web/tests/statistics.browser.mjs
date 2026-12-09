@@ -34,6 +34,40 @@ function shiftMonth(month, offset) {
 function snapshot(month) {
     return period(month, month === '2026-09' ? '60' : '40');
 }
+async function assertTooltipLayout(page) {
+    const chart = page.locator('[role="region"]:has([data-month="2026-09"])');
+    const bar = chart.locator('[data-month="2026-09"]');
+    await bar.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.mouse.move(0, 0);
+    await bar.hover();
+    const tooltip = page.getByRole('tooltip');
+    await tooltip.waitFor();
+    const layout = await tooltip.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return {
+            left: bounds.left,
+            right: bounds.right,
+            viewport: innerWidth,
+            clipped: element.scrollWidth > element.clientWidth,
+            rows: [...element.querySelectorAll(':scope > div')].map((row) => ({
+                height: row.getBoundingClientRect().height,
+                lineHeight: parseFloat(getComputedStyle(row).lineHeight),
+                labelLines: row.querySelector('span').getClientRects().length,
+                valueLines: row.querySelector('b').getClientRects().length,
+            })),
+        };
+    });
+    assert.ok(layout.left >= 11 && layout.right <= layout.viewport - 11, 'Tooltip remains inside the viewport');
+    assert.equal(layout.clipped, false, 'Typical large amounts fit without clipping');
+    for (const row of layout.rows) {
+        assert.ok(row.height <= row.lineHeight + 1 && row.labelLines === 1 && row.valueLines === 1,
+            'Each tooltip label and amount stays on one line');
+    }
+    const axis = chart.locator('..').getByTestId('cash-flow-axis-maximum').locator('[aria-hidden="true"]');
+    assert.equal(await axis.evaluate((el) => getComputedStyle(el.parentElement).whiteSpace), 'nowrap');
+    await page.keyboard.press('Escape');
+}
 let browser;
 try {
     for (let i = 0; i < 100; i++) {
@@ -101,9 +135,21 @@ try {
                     outstanding: '100',
                     wallet: null,
                 };
+                json.current.to = url.searchParams.get('to');
+                json.trend.at(-1).to = json.current.to;
+                if (month === '2026-09') {
+                    json.previous.categories.push({ id: '66666666-6666-4666-8666-666666666666', name: 'Previous only', icon: 'basket', systemKey: null, amount: '25' });
+                }
+                if (month === '2026-07') {
+                    json.current.categories = [];
+                    json.current.expenses = '0';
+                }
                 if (url.searchParams.get('currency') === 'HUF') {
-                    json.current.expenses = '424245';
+                    json.current.income = '2279174';
+                    json.current.expenses = '14684908';
                     json.current.categories[0].amount = '162731';
+                    json.trend.at(-1).income = json.current.income;
+                    json.trend.at(-1).expenses = json.current.expenses;
                 }
             } else if (path.endsWith('/entries'))
                 json = [
@@ -117,7 +163,9 @@ try {
                 ];
             else if (path.endsWith('/statistics/review'))
                 json = {
-                    typical: previous,
+                    typical: url.searchParams.get('to').startsWith('2026-12')
+                        ? { ...previous, categories: previous.categories.map((category, index) => index === 0 ? { ...category, amount: '20' } : category) }
+                        : previous,
                     recoveries: [
                         {
                             transactionId: '44444444-4444-4444-8444-444444444444',
@@ -138,6 +186,9 @@ try {
         const help = page.getByRole('dialog', { name: 'Spending by category' });
         await help.waitFor({ state: 'visible' });
         assert.equal(await help.getByRole('paragraph').count(), 2, 'Calculation help is split into paragraphs');
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: 'About Cash flow' }).click();
+        await page.getByRole('dialog', { name: 'Cash flow' }).getByText(/same scale across all loaded months/).waitFor();
         await page.keyboard.press('Escape');
         if (width === 375) {
             const toggle = page.getByRole('button', { name: 'Filters', exact: true });
@@ -161,6 +212,16 @@ try {
         }
         const timeline = page.getByRole('region', { name: 'Cash-flow timeline', exact: true });
         await timeline.getByRole('button').last().waitFor();
+        const axis = timeline.locator('..').getByTestId('cash-flow-axis-maximum');
+        assert.equal(await axis.locator('[aria-hidden="true"]').textContent(), '≈€1K');
+        assert.match(await axis.textContent(), /Chart scale: up to €1,000\.00/);
+        const axisBounds = await axis.boundingBox();
+        const plotBounds = await timeline.locator('[data-month="2026-09"] svg').boundingBox();
+        assert.ok(axisBounds.y + axisBounds.height <= plotBounds.y + 8, 'Maximum label sits at the top of the vertical axis');
+        assert.deepEqual(await timeline.evaluate((el) => ({
+            width: getComputedStyle(el).scrollbarWidth,
+            webkit: getComputedStyle(el, '::-webkit-scrollbar').display,
+        })), { width: 'none', webkit: 'none' }, 'Chart scrollbar is hidden without disabling scrolling');
         const earlier = page.getByRole('button', { name: 'Browse earlier months' });
         const later = page.getByRole('button', { name: 'Browse later months' });
         const leftNav = await earlier.boundingBox();
@@ -179,7 +240,15 @@ try {
         const tooltip = page.getByRole('tooltip');
         await tooltip.getByText('€940.00', { exact: true }).waitFor();
         assert.ok((await tooltip.getByText('€940.00').getAttribute('class')).includes('text-primary'));
+        await tooltip.hover();
+        assert.equal(await tooltip.isVisible(), true, 'Tooltip remains visible while hovered');
+        await page.keyboard.press('Escape');
+        assert.equal(await tooltip.count(), 0, 'Escape dismisses a mouse-triggered tooltip');
         await positive.focus();
+        await page.keyboard.press('ArrowLeft');
+        assert.equal(await timeline.locator('[data-month="2026-08"]').evaluate((el) => document.activeElement === el), true,
+            'Arrow keys move focus between months');
+        assert.equal(await timeline.locator('[data-month][tabindex="0"]').count(), 1, 'Only one chart bar is in the tab order');
         await page.keyboard.press('Escape');
         assert.equal(await tooltip.count(), 0, 'Escape dismisses the keyboard tooltip');
         const barColors = await positive.locator('svg rect').evaluateAll((bars) => bars.map((bar) => getComputedStyle(bar).fill));
@@ -192,6 +261,20 @@ try {
         const positions = await categories.evaluateAll((rows) => rows.map((row) =>
             [...row.children].map((cell) => Math.round(cell.getBoundingClientRect().left))));
         assert.deepEqual(positions[0], positions[1], 'Category columns align across rows');
+        await page.getByRole('combobox', { name: 'Category period' }).selectOption('year');
+        await page.getByRole('button', { name: /Groceries/ }).last().getByText('€380.00').waitFor();
+        await page.getByRole('button', { name: /Groceries/ }).last().click();
+        await page.getByRole('dialog').getByText('2026-01-01 – 2026-09-30 · EUR').waitFor();
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        await page.getByRole('combobox', { name: 'Category period' }).selectOption('month');
+        await page.getByRole('heading', { name: 'Last 12 months' }).locator('..').getByText('€12,000.00').waitFor();
+        await page.getByRole('button', { name: /Previous only/ }).click();
+        const changeDialog = page.getByRole('dialog');
+        await changeDialog.getByText('2026-08-01 – 2026-08-31 · EUR').waitFor();
+        await changeDialog.getByText('2026-09-01 – 2026-09-30 · EUR').waitFor();
+        await page.keyboard.press('Escape');
+        await changeDialog.waitFor({ state: 'hidden' });
         const months = await timeline.locator('[data-month]').evaluateAll((nodes) => nodes.map((n) => n.dataset.month));
         await timeline.locator('[data-month="2026-08"]').click();
         await page.waitForURL(/month=2026-08/);
@@ -199,6 +282,10 @@ try {
             await timeline.locator('[data-month]').evaluateAll((nodes) => nodes.map((n) => n.dataset.month)),
             months,
         );
+        await timeline.locator('[data-month="2026-09"]').click();
+        await page.waitForURL(/month=2026-09/);
+        await timeline.locator('[data-month="2026-07"]').click();
+        await page.getByText('No recorded spending in this period and currency.').waitFor();
         await timeline.locator('[data-month="2026-09"]').click();
         await page.waitForURL(/month=2026-09/);
         if (width === 375) {
@@ -232,6 +319,7 @@ try {
             await page.emulateMedia({ reducedMotion: 'no-preference' });
         }
         await timeline.locator('[data-month="2026-10"]').waitFor();
+        await axis.getByText('≈€1.2K').waitFor();
         await timeline.locator('[data-month="2026-10"]').hover();
         await tooltip.getByText('-€200.00', { exact: true }).waitFor();
         assert.ok((await tooltip.getByText('-€200.00').getAttribute('class')).includes('text-red'));
@@ -284,14 +372,15 @@ try {
         await page.getByRole('button', { name: 'Browse earlier months', exact: true }).click();
         await page
             .getByRole('alert')
-            .getByText(/month could not be loaded/)
+            .getByText(/months could not be loaded/)
             .waitFor();
+        const retry = page.getByRole('alert').getByRole('button', { name: 'Try again' });
+        assert.equal(await retry.count(), 1);
         assert.equal(await timeline.getByRole('button').count(), 15);
         failMonth = '';
         delayedMonth = '2025-09';
         monthGate = new Promise((resolve) => { releaseMonth = resolve; });
-        await earlier.focus();
-        await page.getByRole('button', { name: 'Browse earlier months', exact: true }).click();
+        await retry.click();
         await page.getByRole('status').getByText('Loading earlier months').waitFor();
         if (width === 375) await page.screenshot({ path: '../../test-results/statistics/loading-375.png' });
         assert.equal(await earlier.getAttribute('aria-disabled'), 'true');
@@ -359,6 +448,11 @@ try {
         if (premium) {
             await dialog.getByText('Spending rose by €20.00.').waitFor();
             await dialog.getByRole('combobox').selectOption('avg');
+            await dialog.getByRole('button', { name: /Groceries/ }).click();
+            await dialog.getByText('2026-03-01 – 2026-03-31 · EUR').waitFor();
+            await dialog.getByText('2026-08-01 – 2026-08-31 · EUR').waitFor();
+            assert.equal(await dialog.getByRole('heading', { name: 'Comparison period' }).count(), 6,
+                'Six-month average drilldown shows each contributing month');
             await page.keyboard.press('Escape');
             await page.getByRole('button', { name: 'True cost after money back' }).click();
             await dialog.getByText('€250.00', { exact: true }).waitFor();
@@ -392,6 +486,7 @@ try {
         await page.getByRole('combobox', { name: 'Currency' }).selectOption('HUF');
         await page.waitForURL(/reportCurrency=HUF/);
         await categories.first().getByText(/162,731/).waitFor();
+        await assertTooltipLayout(page);
         const amount = categories.first().locator('b');
         assert.equal(await amount.evaluate((el) => el.scrollWidth <= el.clientWidth), true, 'Currency and amount fit without wrapping or clipping');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -410,12 +505,42 @@ try {
                     [...row.children].map((cell) => Math.round(cell.getBoundingClientRect().left))));
                 assert.deepEqual(cells[0], cells[1], 'Hungarian category columns remain aligned');
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+                await assertTooltipLayout(page);
             }
+            await page.evaluate(() => localStorage.setItem('i18nextLng', 'de'));
+            await page.reload();
+            await assertTooltipLayout(page);
             await page.evaluate(() => localStorage.setItem('i18nextLng', 'en'));
+        }
+        if (premium) {
+            await page.goto(origin + '/app/statistics?month=2026-12');
+            await page.getByRole('button', { name: /Explain this month/ }).first().click();
+            const partialReview = page.getByRole('dialog');
+            await partialReview.getByRole('combobox').selectOption('avg');
+            await partialReview.getByRole('button', { name: /Groceries/ }).click();
+            await partialReview.getByText('2026-06-01 – 2026-06-08 · EUR').waitFor();
+            await partialReview.getByText('2026-11-01 – 2026-11-08 · EUR').waitFor();
+            await page.keyboard.press('Escape');
+
+            await page.goto(origin + '/app/statistics?month=2024-01');
+            const historyChart = page.getByRole('region', { name: 'Cash-flow timeline', exact: true });
+            await historyChart.locator('[data-month="2024-01"]').waitFor();
+            await page.getByLabel('Month', { exact: true }).fill('2026-12');
+            await historyChart.locator('[data-month="2026-12"]').waitFor();
+            await page.goBack();
+            await page.waitForURL(/month=2024-01/);
+            await historyChart.locator('[data-month="2024-01"]').waitFor();
         }
         await page.goto(origin + '/app');
         const dashboardChart = page.getByRole('region', { name: 'Cash-flow timeline', exact: true });
         await dashboardChart.locator('[data-month="2026-10"]').hover();
+        assert.equal(await dashboardChart.locator('..').getByTestId('cash-flow-axis-maximum').locator('[aria-hidden="true"]').textContent(), '≈€1.2K');
+        await page.getByRole('button', { name: 'About Income vs expenses' }).click();
+        await page.getByRole('dialog', { name: 'Income vs expenses' }).getByText(/same scale across all loaded months/).waitFor();
+        await page.keyboard.press('Escape');
+        await dashboardChart.locator('[data-month="2026-10"]').hover();
+        assert.equal(await dashboardChart.evaluate((el) => getComputedStyle(el).scrollbarWidth), 'none',
+            'Dashboard chart also hides its scrollbar');
         await page.getByRole('tooltip').getByText('-€200.00', { exact: true }).waitFor();
         assert.equal(await dashboardChart.locator('[data-month]').count(), 2);
         assert.equal(await page.getByRole('button', { name: 'Browse earlier months' }).count(), 0,

@@ -1,4 +1,4 @@
-import { endOfMonth, format, parseISO } from 'date-fns';
+import { addMonths, endOfMonth, format, parseISO, startOfMonth } from 'date-fns';
 import type { StatisticsCategory, StatisticsTotals } from '../../shared/api/generated';
 import { subtractDecimalAmounts, sumDecimalAmounts } from '../../shared/money/decimalAmount';
 
@@ -22,6 +22,16 @@ export function changes(current: StatisticsCategory[], previous: StatisticsCateg
         }))
         .filter((r) => r.delta !== '0')
         .sort((a, b) => Math.abs(Number(b.delta)) - Math.abs(Number(a.delta)));
+}
+export function baselineMonths(to: string) {
+    const end = parseISO(to);
+    const partial = end.getDate() < endOfMonth(end).getDate();
+    return Array.from({ length: 6 }, (_, index) => {
+        const from = addMonths(startOfMonth(end), index - 6);
+        const last = endOfMonth(from);
+        if (partial) last.setDate(Math.min(end.getDate(), last.getDate()));
+        return { from: format(from, 'yyyy-MM-dd'), to: format(last, 'yyyy-MM-dd') };
+    });
 }
 export function projectedBalances(
     start: string,

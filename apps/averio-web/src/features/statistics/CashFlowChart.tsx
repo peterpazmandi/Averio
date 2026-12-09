@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { parseISO } from 'date-fns';
 import { useTranslation } from 'react-i18next';
 import { formatDecimalAmount, subtractDecimalAmounts } from '../../shared/money/decimalAmount';
@@ -33,25 +33,58 @@ export function CashFlowChart({
     const scrollRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<HTMLDivElement>(null);
     const rowRef = useRef<HTMLDivElement>(null);
+    const tooltipRef = useRef<HTMLDivElement>(null);
     const drag = useRef<{ x: number; left: number } | null>(null);
     const suppressClick = useRef(false);
     const positioned = useRef(false);
     const edgeAfterLoad = useRef<{ edge: 'start' | 'end'; width: number; left: number; advance: boolean } | null>(null);
     const [edges, setEdges] = useState({ start: false, end: true });
     const [overflows, setOverflows] = useState(false);
-    const [active, setActive] = useState<{ from: string; left: number } | null>(null);
+    const [active, setActive] = useState<{ from: string; center: number } | null>(null);
+    const [focusedMonth, setFocusedMonth] = useState(selectedMonth);
+    const hovering = useRef(false);
     const tooltipId = useId();
+    const patternId = useId();
     const money = (value: string) => formatDecimalAmount(value, currency, i18n.language);
     const monthName = (date: string) =>
         parseISO(date).toLocaleDateString(i18n.language, {
             month: 'short',
             year: 'numeric',
         });
-    const peak = Math.max(1, ...periods.flatMap((p) => [Number(p.income), Number(p.expenses)]));
-    const height = (value: string) => (Math.max(0, Number(value)) / peak) * 132;
+    const peakAmount = periods.flatMap((p) => [p.income, p.expenses])
+        .reduce((largest, value) => subtractDecimalAmounts(value, largest).startsWith('-') ? largest : value, '0');
+    const peak = Number(peakAmount);
+    const compactPeak = new Intl.NumberFormat(i18n.language, {
+        style: 'currency',
+        currency,
+        notation: 'compact',
+        maximumSignificantDigits: 3,
+    }).format(peak);
+    const height = (value: string) => (Math.max(0, Number(value)) / (peak || 1)) * 132;
     const first = periods[0]?.from;
     const last = periods.at(-1)?.from;
     const activePeriod = periods.find((p) => p.from === active?.from);
+    const tabMonth = periods.some((p) => p.from.slice(0, 7) === focusedMonth)
+        ? focusedMonth : (periods.find((p) => p.from.slice(0, 7) === selectedMonth) ?? periods.at(-1))?.from.slice(0, 7);
+
+    useEffect(() => {
+        if (!active) return;
+        const dismiss = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setActive(null);
+        };
+        document.addEventListener('keydown', dismiss);
+        return () => document.removeEventListener('keydown', dismiss);
+    }, [active]);
+
+    useLayoutEffect(() => {
+        const chart = chartRef.current;
+        const tooltip = tooltipRef.current;
+        if (!active || !chart || !tooltip) return;
+        const bounds = chart.getBoundingClientRect();
+        const min = 12 - bounds.left;
+        const max = window.innerWidth - 12 - bounds.left - tooltip.offsetWidth;
+        tooltip.style.left = `${Math.max(min, Math.min(max, active.center - tooltip.offsetWidth / 2))}px`;
+    }, [active, activePeriod?.income, activePeriod?.expenses, currency, i18n.language]);
 
     useLayoutEffect(() => {
         const el = scrollRef.current;
@@ -93,7 +126,7 @@ export function CashFlowChart({
         const button = element.getBoundingClientRect();
         setActive({
             from,
-            left: Math.max(0, Math.min(chart.width - 190, button.left + button.width / 2 - chart.left - 95)),
+            center: button.left + button.width / 2 - chart.left,
         });
     }
 
@@ -113,14 +146,29 @@ export function CashFlowChart({
     }
 
     return (
-        <div ref={chartRef} className="relative min-w-0">
+        <div
+            ref={chartRef}
+            className="relative min-w-0"
+            onMouseEnter={() => { hovering.current = true; }}
+            onMouseLeave={() => {
+                hovering.current = false;
+                if (!chartRef.current?.contains(document.activeElement)) setActive(null);
+            }}
+        >
+            <svg aria-hidden="true" className="absolute size-0">
+                <defs>
+                    <pattern id={patternId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                        <path d="M0 0V6" stroke="white" strokeOpacity=".7" strokeWidth="2" />
+                    </pattern>
+                </defs>
+            </svg>
             <div className="flex gap-3 text-xs">
                 <span className="flex items-center gap-1">
                     <i className="size-2 rounded-sm bg-primary-500" />
                     {t('stats.income')}
                 </span>
                 <span className="flex items-center gap-1">
-                    <i className="size-2 rounded-sm bg-red-500" />
+                    <svg aria-hidden="true" className="size-3"><rect width="12" height="12" fill="#ef4444" /><rect width="12" height="12" fill={`url(#${patternId})`} /></svg>
                     {t('stats.expenses')}
                 </span>
             </div>
@@ -128,6 +176,7 @@ export function CashFlowChart({
             {(overflows || hasOlder || hasNewer) && (
                 <button
                     type="button"
+                    data-edge="start"
                     aria-label={t('stats.loadOlder')}
                     disabled={!loading && edges.start && !hasOlder}
                     aria-disabled={loading || (edges.start && !hasOlder)}
@@ -143,12 +192,18 @@ export function CashFlowChart({
                     )}
                 </button>
             )}
+            <div className="relative min-w-0 flex-1">
+            <div data-testid="cash-flow-axis-maximum" className="pointer-events-none absolute start-1 top-1 whitespace-nowrap text-xs opacity-90">
+                <span aria-hidden="true">≈{compactPeak}</span>
+                <span className="sr-only">{t('stats.scale', { amount: money(peakAmount) })}</span>
+            </div>
+            <div aria-hidden="true" className="pointer-events-none absolute start-0 top-9 h-[132px] border-s border-slate-400/40" />
             <div
                 ref={scrollRef}
                 role="region"
                 aria-label={t('stats.timeline')}
                 tabIndex={0}
-                className="min-w-0 flex-1 cursor-grab overflow-x-auto overscroll-x-contain rounded-lg border-b border-slate-400 pb-2 select-none focus-visible:outline-2 focus-visible:outline-primary-500 active:cursor-grabbing"
+                className="min-w-0 cursor-grab overflow-x-auto overscroll-x-contain rounded-lg border-b border-slate-400 pt-5 pb-2 select-none [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-primary-500 active:cursor-grabbing [&::-webkit-scrollbar]:hidden"
                 onPointerDown={(event) => {
                     suppressClick.current = false;
                     if (edgeAfterLoad.current) {
@@ -213,17 +268,28 @@ export function CashFlowChart({
                             <button
                                 key={p.from}
                                 type="button"
+                                tabIndex={p.from.slice(0, 7) === tabMonth ? 0 : -1}
                                 data-month={p.from.slice(0, 7)}
                                 aria-pressed={onSelect ? p.from.slice(0, 7) === selectedMonth : undefined}
                                 aria-describedby={active?.from === p.from ? tooltipId : undefined}
                                 aria-label={`${monthName(p.from)}, ${t('stats.income')} ${money(p.income)}, ${t('stats.expenses')} ${money(p.expenses)}, ${t('stats.net')} ${money(profit)}`}
                                 className="w-20 shrink-0 rounded-lg px-2 py-2 text-center hover:bg-slate-500/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500 aria-pressed:bg-slate-500/20"
                                 onMouseEnter={(event) => showTooltip(event.currentTarget, p.from)}
-                                onMouseLeave={() => setActive(null)}
-                                onFocus={(event) => showTooltip(event.currentTarget, p.from)}
-                                onBlur={() => setActive(null)}
+                                onFocus={(event) => {
+                                    setFocusedMonth(p.from.slice(0, 7));
+                                    showTooltip(event.currentTarget, p.from);
+                                }}
+                                onBlur={() => { if (!hovering.current) setActive(null); }}
                                 onKeyDown={(event) => {
-                                    if (event.key === 'Escape') setActive(null);
+                                    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                                    const buttons = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button[data-month]') ?? []);
+                                    const index = buttons.indexOf(event.currentTarget);
+                                    const next = buttons[index + (event.key === 'ArrowLeft' ? -1 : 1)];
+                                    if (next) {
+                                        next.focus();
+                                        next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                                    }
+                                    event.preventDefault();
                                 }}
                                 onClick={(event) => {
                                     showTooltip(event.currentTarget, p.from);
@@ -247,6 +313,7 @@ export function CashFlowChart({
                                         rx="4"
                                         className="fill-red-500"
                                     />
+                                    <rect x="36" y={140 - height(p.expenses)} width="20" height={height(p.expenses)} rx="4" fill={`url(#${patternId})`} />
                                     <path d="M4 140H60" stroke="#94a3b8" strokeOpacity="0.4" />
                                 </svg>
                                 <span className="mt-2 block text-xs font-semibold">{monthName(p.from)}</span>
@@ -255,9 +322,11 @@ export function CashFlowChart({
                     })}
                 </div>
             </div>
+            </div>
             {(overflows || hasOlder || hasNewer) && (
                 <button
                     type="button"
+                    data-edge="end"
                     aria-label={t('stats.loadNewer')}
                     disabled={!loading && edges.end && !hasNewer}
                     aria-disabled={loading || (edges.end && !hasNewer)}
@@ -279,27 +348,27 @@ export function CashFlowChart({
             </span>
             {active && activePeriod && (
                 <div
+                    ref={tooltipRef}
                     id={tooltipId}
                     role="tooltip"
-                    style={{ left: active.left }}
-                    className="pointer-events-none absolute top-12 z-10 w-[190px] rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-900 shadow-lg dark:border-slate-600 dark:bg-slate-900 dark:text-white"
+                    className="absolute bottom-full z-10 w-max min-w-[190px] max-w-[calc(100vw-24px)] overflow-x-auto rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-900 shadow-lg dark:border-slate-600 dark:bg-slate-900 dark:text-white"
                 >
                     <strong>{monthName(activePeriod.from)}</strong>
-                    <div className="mt-1 flex justify-between gap-2">
-                        <span>{t('stats.income')}</span>
-                        <b className="text-primary-700 dark:text-primary-300">{money(activePeriod.income)}</b>
+                    <div className="mt-1 flex w-max min-w-full justify-between gap-3">
+                        <span className="whitespace-nowrap">{t('stats.income')}</span>
+                        <b className="whitespace-nowrap text-primary-700 dark:text-primary-300">{money(activePeriod.income)}</b>
                     </div>
-                    <div className="flex justify-between gap-2">
-                        <span>{t('stats.expenses')}</span>
-                        <b className="text-red-600 dark:text-red-400">{money(activePeriod.expenses)}</b>
+                    <div className="flex w-max min-w-full justify-between gap-3">
+                        <span className="whitespace-nowrap">{t('stats.expenses')}</span>
+                        <b className="whitespace-nowrap text-red-600 dark:text-red-400">{money(activePeriod.expenses)}</b>
                     </div>
-                    <div className="flex justify-between gap-2">
-                        <span>{t('stats.net')}</span>
+                    <div className="flex w-max min-w-full justify-between gap-3">
+                        <span className="whitespace-nowrap">{t('stats.net')}</span>
                         <b
                             className={
                                 Number(subtractDecimalAmounts(activePeriod.income, activePeriod.expenses)) < 0
-                                    ? 'text-red-600 dark:text-red-400'
-                                    : 'text-primary-700 dark:text-primary-300'
+                                    ? 'whitespace-nowrap text-red-600 dark:text-red-400'
+                                    : 'whitespace-nowrap text-primary-700 dark:text-primary-300'
                             }
                         >
                             {money(subtractDecimalAmounts(activePeriod.income, activePeriod.expenses))}

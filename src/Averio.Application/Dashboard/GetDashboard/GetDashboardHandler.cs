@@ -2,6 +2,7 @@ using Averio.Application.Accounts.Common;
 using Averio.Application.Common.Abstractions;
 using Averio.Application.Common.Exceptions;
 using Averio.Application.Identity;
+using Averio.Application.Statistics.Reports;
 using Averio.Application.Transactions.GetTransactions;
 using Averio.Domain.Accounts;
 using Averio.Domain.Transactions;
@@ -16,6 +17,7 @@ public sealed class GetDashboardHandler(
     IAccountBalanceReader accountBalanceReader,
     ITransactionRepository transactionRepository,
     ITransactionAggregateRepository aggregateRepository,
+    IStatisticsReportReader statisticsReader,
     HouseholdMemberDirectory memberDirectory,
     TimeProvider timeProvider)
 {
@@ -112,14 +114,27 @@ public sealed class GetDashboardHandler(
             TransactionAggregatePeriod.Month,
             cancellationToken);
 
-        var cashFlow = cashFlowRows
-            .Select(row => new DashboardCashFlowPeriodResult(
-                row.Currency,
-                row.PeriodStart,
-                row.IncomeAmount,
-                row.ExpenseAmount,
-                row.TransactionCount))
-            .ToArray();
+        var allVisibleAccounts = await accountRepository.GetVisibleAsync(householdId, membership.Id, true, cancellationToken);
+        var currencies = allVisibleAccounts
+            .Where(a => a.Visibility == AccountVisibility.Household && a.IncludeInHouseholdReports)
+            .Select(a => a.Currency).Distinct().ToArray();
+        var cashFlow = new List<DashboardCashFlowPeriodResult>();
+        foreach (var currency in currencies)
+        {
+            var rows = await statisticsReader.ReadAsync(
+                new StatisticsContext(householdId, membership.Id, currency, false), sixMonthStart, today, cancellationToken);
+            var counts = cashFlowRows.Where(row => row.Currency == currency.Value)
+                .ToDictionary(row => row.PeriodStart, row => row.TransactionCount);
+            if (!rows.Any(row => row.Income != 0m || row.Expense != 0m) && counts.Count == 0) continue;
+            foreach (var first in Enumerable.Range(0, 6).Select(offset => sixMonthStart.AddMonths(offset)))
+            {
+                var end = first == currentMonth ? today : first.AddMonths(1).AddDays(-1);
+                var period = rows.Where(row => row.Day >= first && row.Day <= end);
+                cashFlow.Add(new DashboardCashFlowPeriodResult(
+                    currency.Value, first, period.Sum(row => row.Income), period.Sum(row => row.Expense),
+                    counts.GetValueOrDefault(first)));
+            }
+        }
 
         var latestRows = await transactionRepository.GetLatestVisibleAsync(
             household.Id,

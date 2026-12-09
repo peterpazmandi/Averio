@@ -37,6 +37,7 @@ var checks = new (string Name, Action Run)[]
     ("money-back overview query translates for PostgreSQL", () => MoneyBackQueryChecks.RunAsync().GetAwaiter().GetResult()),
     ("merchant item refunds and net receipt costs", MerchantRefundChecks.Run),
     ("recurring calendar anchors", RecurringChecks.Calendar),
+    ("statistics comparable six-month baseline", StatisticsChecks.Baseline),
     ("recurring lifecycle", RecurringChecks.Lifecycle),
     ("category lifecycle and hierarchy invariants", CategoryChecks.Invariants),
     ("transfer domain invariants and lifecycle", TransferChecks.Invariants),

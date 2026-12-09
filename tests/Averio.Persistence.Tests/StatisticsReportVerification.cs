@@ -1,5 +1,6 @@
 using Averio.Application.Common.Exceptions;
 using Averio.Application.Statistics.Reports;
+using Averio.Application.Dashboard.GetDashboard;
 using Microsoft.Extensions.DependencyInjection;
 
 internal static class StatisticsReportVerification
@@ -13,6 +14,12 @@ internal static class StatisticsReportVerification
         var household = await reports.OverviewAsync(f.HouseholdId, "EUR", false, end, ct);
         Check(!household.Premium && household.Trend.Count == 12 && household.Current.Expenses == "20"
             && household.Current.Income == "1000" && household.Previous.To == new DateOnly(2026, 8, 21), "Household snapshot");
+        Check(household.Trend[^1].Categories.Single().Amount == "20", "Free trend includes category totals");
+        var dashboard = await scope.ServiceProvider.GetRequiredService<GetDashboardHandler>().HandleAsync(f.HouseholdId, ct);
+        var dashMonth = dashboard.CashFlow.Single(p => p.Currency == "EUR" && p.PeriodStart == new DateOnly(2026, 9, 1));
+        Check(StatisticsReports.Money(dashMonth.IncomeAmount) == household.Current.Income
+            && StatisticsReports.Money(dashMonth.ExpenseAmount) == household.Current.Expenses,
+            "Dashboard and Statistics reconcile for the same scope and dates");
         var items = await reports.EntriesAsync(f.HouseholdId, "EUR", false, TestIds.Groceries, end, end, 0, ct);
         Check(items.Count == 2 && items.All(i => i.Item is "Milk" or "Bread"), "Only household receipt items");
         var mine = await reports.OverviewAsync(f.HouseholdId, "EUR", true, end, ct);

@@ -14,8 +14,9 @@ import {
 } from '../../shared/money/decimalAmount';
 import { getCategoryDisplayName } from '../transactions/categoryLocalization';
 import { reports, reportsApi, type ReportScope } from './reportQueries';
-import { changes, net, projectedBalances } from './reportMath';
+import { baselineMonths, changes, net, projectedBalances } from './reportMath';
 import { ReportHeading, ReportStatus } from './ReportParts';
+import { InfoPopover } from '../../shared/components/ui/InfoPopover';
 
 export type PremiumTool = 'review' | 'forecast' | 'trueCost' | 'compare' | 'scenario' | 'export';
 type Props = {
@@ -24,7 +25,7 @@ type Props = {
     tool: PremiumTool;
     to: string;
     today: string;
-    onCategory: (c: StatisticsCategory) => void;
+    onCategory: (c: StatisticsCategory, periods: { from: string; to: string }[]) => void;
 };
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 function useMoney(currency: string) {
@@ -109,13 +110,16 @@ function Review({ scope, data, to, tool, onCategory }: Props) {
     const remainder = subtractDecimalAmounts(change, sumDecimalAmounts(largest.map((x) => x.delta)));
     return (
         <div className="grid gap-3">
-            <AverioField>
-                {t('stats.compareWith')}
-                <AverioSelect value={usual ? 'avg' : 'prev'} onChange={(e) => setUsual(e.target.value === 'avg')}>
+            <div>
+                <div className="flex items-center gap-1">
+                    <label htmlFor="review-baseline" className="text-sm font-semibold">{t('stats.compareWith')}</label>
+                    <InfoPopover label={t('stats.compareWith')}>{t('stats.sixHelp')}</InfoPopover>
+                </div>
+                <AverioSelect id="review-baseline" value={usual ? 'avg' : 'prev'} onChange={(e) => setUsual(e.target.value === 'avg')}>
                     <option value="prev">{t('stats.previous')}</option>
                     <option value="avg">{t('stats.six')}</option>
                 </AverioSelect>
-            </AverioField>
+            </div>
             <p>
                 {baseline.from} – {baseline.to}
             </p>
@@ -128,7 +132,7 @@ function Review({ scope, data, to, tool, onCategory }: Props) {
                 <button
                     key={category.id ?? 'boundary'}
                     className="flex min-h-11 justify-between gap-2 text-start font-semibold underline"
-                    onClick={() => onCategory(category)}
+                    onClick={() => onCategory(category, [data.current, ...(usual ? baselineMonths(to) : [data.previous])])}
                 >
                     <span>{title(category)}</span>
                     {money(delta)}

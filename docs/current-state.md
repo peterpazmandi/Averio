@@ -124,15 +124,24 @@ so current account visibility/reporting rules are applied when reading them.
 
 The dashboard endpoint returns visible accounts with current balances,
 household balances by currency, six months of cash flow, and the latest visible
-transactions. The statistics page presents monthly cash flow and yearly
-category totals without combining currencies.
-Dashboard and statistics charts use the same income, expense, and net cash-flow
-presentation. Statistics loads earlier timeline months using the existing
-12-month overview, with directional loading feedback and retry on failure.
-Goal management and goal scenarios remain marked as coming soon;
-existing savings-target data is retained.
+transactions. Dashboard and Statistics cash flow use the same household report
+scope and gross-purchase, refund-receipt and boundary-transfer rules from
+[ADR-064](decisions/ADR-064-household-statistics.md). Archived reportable
+accounts remain included in history; currencies are never combined. Dashboard
+transaction counts retain their existing aggregate definition.
 
-The dashboard category card shows month-to-date household-reportable expenses using daily aggregates through today (UTC), separate currencies, exact totals, and the largest four direct categories plus Other. It replaces the category placeholder with the canonical donut/legend design, localized states and browser verification. See [Dashboard category spending](dashboard-category-spending.md).
+The free Statistics view includes year-to-date category totals and a rolling
+12-month cash-flow summary ending on the selected report date. Earlier timeline
+months load through the 12-month overview, with directional loading feedback
+and an explicit retry. The Premium six-month comparison uses the same elapsed
+days in each prior month for an incomplete month, and six full calendar months
+for a completed month; shorter months are capped at month-end. Category
+drilldowns show the selected and applicable comparison periods separately.
+Goal management and goal scenarios remain marked as coming soon;
+existing savings-target data is retained. ADR-064 describes goal management as
+implemented, but the current UI intentionally keeps it unavailable.
+
+The dashboard category card shows month-to-date household-reportable expenses using daily aggregates through today (UTC), separate currencies, exact totals, and the largest four direct categories plus Other. Unlike the gross cash-flow report, these category aggregates reflect net item expenses after refunds and exclude boundary transfers; their totals therefore need not match Statistics cash-flow expenses. See [Dashboard category spending](dashboard-category-spending.md).
 
 ## Personal Money foundation — in this PR (not yet merged)
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { addMonths, format, parseISO } from 'date-fns';
 import { useTranslation } from 'react-i18next';
@@ -19,13 +19,15 @@ type Props = {
     enabled: boolean;
     current?: StatisticsTotals;
     onSelect: (month: string) => void;
+    onAnchorChange: (month: string) => void;
 };
 const adjacentMonth = (date: string, offset: number) => format(addMonths(parseISO(date), offset), 'yyyy-MM');
 
-export function CashFlowTimeline({ scope, anchorMonth, selectedMonth, today, enabled, current, onSelect }: Props) {
+export function CashFlowTimeline({ scope, anchorMonth, selectedMonth, today, enabled, current, onSelect, onAnchorChange }: Props) {
     const { t, i18n } = useTranslation();
     const cache = useQueryClient();
     const [figuresOpen, setFiguresOpen] = useState(false);
+    const chartRef = useRef<HTMLDivElement>(null);
     const query = useInfiniteQuery({
         queryKey: reports.timelineKey(scope, anchorMonth, today),
         initialPageParam: anchorMonth,
@@ -41,7 +43,12 @@ export function CashFlowTimeline({ scope, anchorMonth, selectedMonth, today, ena
         getNextPageParam: (last) =>
             last.at(-1)!.from.slice(0, 7) < today.slice(0, 7) ? adjacentMonth(last.at(-1)!.from, 1) : undefined,
     });
-    const periods = query.data?.pages.flat() ?? [];
+    const periods = useMemo(() => query.data?.pages.flat() ?? [], [query.data]);
+    useEffect(() => {
+        if (query.isSuccess && !periods.some((period) => period.from.slice(0, 7) === selectedMonth)) {
+            onAnchorChange(selectedMonth);
+        }
+    }, [onAnchorChange, periods, query.isSuccess, selectedMonth]);
     const money = (value: string) => formatDecimalAmount(value, scope.currency, i18n.language);
     const monthName = (date: string) =>
         parseISO(date).toLocaleDateString(i18n.language, { month: 'short', year: 'numeric' });
@@ -54,7 +61,7 @@ export function CashFlowTimeline({ scope, anchorMonth, selectedMonth, today, ena
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 aria-label={t('stats.cash')} className="flex items-center gap-1 text-xl font-bold">
                     {t('stats.cash')}
-                    <InfoPopover label={t('stats.cash')}>{t('stats.timelineHelp')}</InfoPopover>
+                    <InfoPopover label={t('stats.cash')}>{t('stats.timelineHelp') + '\n\n' + t('stats.scaleHelp')}</InfoPopover>
                 </h3>
             </div>
             <p className="my-3 text-sm text-slate-200">
@@ -65,6 +72,7 @@ export function CashFlowTimeline({ scope, anchorMonth, selectedMonth, today, ena
                 <ReportStatus error={query.isError} retry={() => void query.refetch()} />
             ) : (
                 <>
+                    <div ref={chartRef}>
                     <CashFlowChart
                         periods={periods}
                         currency={scope.currency}
@@ -77,8 +85,18 @@ export function CashFlowTimeline({ scope, anchorMonth, selectedMonth, today, ena
                         onLoadOlder={() => void loadMonth('start')}
                         onLoadNewer={() => void loadMonth('end')}
                     />
+                    </div>
                     {!query.isFetching && (query.isFetchNextPageError || query.isFetchPreviousPageError) ? (
-                        <p role="alert">{t('stats.monthLoadError')}</p>
+                        <div role="alert" className="flex flex-wrap items-center gap-3">
+                            <span>{t('stats.monthLoadError')}</span>
+                            <button className="min-h-11 font-semibold underline" onClick={() => {
+                                const edge = query.isFetchPreviousPageError ? 'start' : 'end';
+                                chartRef.current?.querySelector<HTMLButtonElement>(`button[data-edge="${edge}"]`)?.focus();
+                                void loadMonth(edge);
+                            }}>
+                                {t('moneyBack.retry')}
+                            </button>
+                        </div>
                     ) : null}
                     <button
                         className="min-h-11 text-sm font-semibold text-emerald-200 underline"

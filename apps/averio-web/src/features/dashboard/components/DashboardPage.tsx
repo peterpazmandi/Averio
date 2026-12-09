@@ -142,7 +142,7 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                 <AverioCard className="av-span-8">
                     <div className="av-card-head">
                         <div>
-                            <h3 aria-label={t('transactionManagement.dashboardCashFlow')}>{t('transactionManagement.dashboardCashFlow')} <InfoPopover label={t('transactionManagement.dashboardCashFlow')}>{t('transactionManagement.dashboardCashFlowHelp') + '\n\n' + t('transactionManagement.reportingNote')}</InfoPopover></h3>
+                            <h3 aria-label={t('transactionManagement.dashboardCashFlow')}>{t('transactionManagement.dashboardCashFlow')} <InfoPopover label={t('transactionManagement.dashboardCashFlow')}>{t('transactionManagement.dashboardCashFlowHelp') + '\n\n' + t('transactionManagement.reportingNote') + '\n\n' + t('stats.scaleHelp')}</InfoPopover></h3>
                         </div>
                         <Link className="av-btn" to="/app/statistics">{t('concept.viewReport')}</Link>
                     </div>
