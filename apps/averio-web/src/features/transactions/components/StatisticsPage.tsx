@@ -335,10 +335,16 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                 <b>{signed(delta)}</b>
                             </button>
                         ))}
-                        <AverioButton className="mt-3" onClick={() => setPanel(data.premium ? 'review' : 'upgrade')}>
+                        <AverioButton
+                            className="mt-3"
+                            aria-description={t('stats.premiumFeature')}
+                            onClick={() => setPanel(data.premium ? 'review' : 'upgrade')}
+                        >
                             <ConceptIcon name="statistics" />
                             {t('stats.review')}
-                            {!data.premium && ' · Premium'}
+                            <span className="text-amber-600 dark:text-amber-300">
+                                <ConceptIcon name="crown" />
+                            </span>
                         </AverioButton>
                     </AverioCard>
                 )}
@@ -361,7 +367,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                     </Link>
                                 </div>
                             )}
-                            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,48%)] sm:grid-cols-[minmax(0,1fr)_minmax(0,40%)]">
+                            <div className="grid grid-cols-[minmax(0,1fr)_max-content]">
                                 {[...data.current.categories]
                                     .sort((a, b) => Number(b.amount) - Number(a.amount))
                                     .map((c) => (
@@ -442,8 +448,15 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                             <ReportHeading title={t('stats.planning')} />
                             <div className="grid gap-2 sm:grid-cols-3">
                                 {tools.map((tool) => (
-                                    <AverioButton key={tool} onClick={() => setPanel(tool)}>
+                                    <AverioButton
+                                        key={tool}
+                                        aria-description={t('stats.premiumFeature')}
+                                        onClick={() => setPanel(tool)}
+                                    >
                                         {t('stats.' + tool)}
+                                        <span className="text-amber-600 dark:text-amber-300">
+                                            <ConceptIcon name="crown" />
+                                        </span>
                                     </AverioButton>
                                 ))}
                             </div>

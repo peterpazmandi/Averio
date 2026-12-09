@@ -1,4 +1,5 @@
 const paths = {
+    crown: 'M3 6l4 4 5-7 5 7 4-4-2 12H5L3 6ZM5 21h14',
     transfers: 'M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4',
     bank: 'M3 9h18L12 3 3 9ZM5 10v8M10 10v8M14 10v8M19 10v8M3 21h18M3 18h18',
     savings: 'M4 10c0-3 3-5 7-5h3l4-3v5l3 3v5h-3l-1 5h-3l-1-3H9l-1 3H5l-1-6H2v-4h2ZM9 8h4M16 10h.01',
