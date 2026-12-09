@@ -41,7 +41,10 @@ export function projectedBalances(
 ) {
     let balance = start;
     const daily = new Map<string, string[]>();
-    for (const entry of entries) daily.set(entry.day, [...(daily.get(entry.day) ?? []), entry.amount]);
+    for (const entry of entries) {
+        const day = days[0] && entry.day < days[0] ? days[0] : entry.day;
+        daily.set(day, [...(daily.get(day) ?? []), entry.amount]);
+    }
     return days.map((day) => {
         balance = subtractDecimalAmounts(sumDecimalAmounts([balance, ...(daily.get(day) ?? [])]), estimatedDaily);
         return { day, balance };

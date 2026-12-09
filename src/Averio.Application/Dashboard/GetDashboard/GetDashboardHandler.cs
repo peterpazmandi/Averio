@@ -111,7 +111,7 @@ public sealed class GetDashboardHandler(
             household.Id,
             sixMonthStart,
             today,
-            TransactionAggregatePeriod.Month,
+            TransactionAggregatePeriod.Day,
             cancellationToken);
 
         var allVisibleAccounts = await accountRepository.GetVisibleAsync(householdId, membership.Id, true, cancellationToken);
@@ -124,7 +124,8 @@ public sealed class GetDashboardHandler(
             var rows = await statisticsReader.ReadAsync(
                 new StatisticsContext(householdId, membership.Id, currency, false), sixMonthStart, today, cancellationToken);
             var counts = cashFlowRows.Where(row => row.Currency == currency.Value)
-                .ToDictionary(row => row.PeriodStart, row => row.TransactionCount);
+                .GroupBy(row => new DateOnly(row.PeriodStart.Year, row.PeriodStart.Month, 1))
+                .ToDictionary(group => group.Key, group => group.Sum(row => row.TransactionCount));
             if (!rows.Any(row => row.Income != 0m || row.Expense != 0m) && counts.Count == 0) continue;
             foreach (var first in Enumerable.Range(0, 6).Select(offset => sixMonthStart.AddMonths(offset)))
             {

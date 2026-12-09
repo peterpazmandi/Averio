@@ -81,7 +81,7 @@ try {
         [375, false],
         [1440, true],
     ]) {
-        const page = await browser.newPage({ viewport: { width, height: 900 } });
+        const page = await browser.newPage({ viewport: { width, height: 900 }, timezoneId: width === 375 ? 'Pacific/Kiritimati' : 'America/Los_Angeles' });
         await page.clock.setFixedTime(new Date('2026-12-08T12:00:00Z'));
         const errors = [],
             requests = [];
@@ -89,6 +89,7 @@ try {
         await page.addInitScript(() => localStorage.setItem('i18nextLng', localStorage.getItem('i18nextLng') ?? 'en'));
         let failMonth = '';
         let dashboardMonths = 2;
+        let categoryCount = 0;
         let delayedMonth = '';
         let releaseMonth;
         let monthGate;
@@ -151,6 +152,15 @@ try {
                     json.trend.at(-1).income = json.current.income;
                     json.trend.at(-1).expenses = json.current.expenses;
                 }
+                if (categoryCount) {
+                    for (const report of [json.current, ...json.trend]) {
+                        report.categories = Array.from({ length: categoryCount }, (_, index) => ({
+                            id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+                            name: `Category ${index + 1}`, icon: 'basket', systemKey: null, amount: String(index + 1),
+                        }));
+                        report.expenses = String(categoryCount * (categoryCount + 1) / 2);
+                    }
+                }
             } else if (path.endsWith('/entries'))
                 json = [
                     {
@@ -177,7 +187,11 @@ try {
                     ],
                 };
             else if (path.endsWith('/statistics/forecast'))
-                json = [{ id: 'one', name: 'Checking', balance: '500', entries: [] }];
+                json = [{ id: 'one', name: 'Checking', balance: '500', entries: [
+                    { day: '2026-12-07', name: 'Overdue bill', amount: '-40' },
+                    { day: '2026-12-08', name: 'Today bill', amount: '-30' },
+                    { day: '2026-12-09', name: 'Future income', amount: '10' },
+                ] }];
             await route.fulfill({ json });
         });
         await page.goto(origin + '/app/statistics?month=2026-09');
@@ -258,6 +272,8 @@ try {
         assert.ok(await page.getByText('Coming soon', { exact: true }).count() >= 2);
         const categories = page.getByRole('heading', { name: 'Spending by category' }).locator('..')
             .getByRole('button', { name: /Groceries|A much longer category name/ });
+        assert.equal(await page.getByRole('button', { name: 'Load more', exact: true }).count(), 0,
+            'No load-more button appears for ten or fewer categories');
         const positions = await categories.evaluateAll((rows) => rows.map((row) =>
             [...row.children].map((cell) => Math.round(cell.getBoundingClientRect().left))));
         assert.deepEqual(positions[0], positions[1], 'Category columns align across rows');
@@ -460,7 +476,10 @@ try {
             await page.keyboard.press('Escape');
             await page.getByRole('button', { name: 'Cash-flow forecast' }).click();
             await dialog.getByRole('combobox').last().selectOption('90');
-            await dialog.getByText('No scheduled entries in this window.').waitFor();
+            await dialog.getByText('Unconfirmed entries due today or earlier are included on the first forecast day. Their original due dates are shown below.').waitFor();
+            await dialog.getByText('2026-12-07 · Overdue bill').waitFor();
+            await dialog.getByText('2026-12-08 · Today bill').waitFor();
+            await dialog.getByText('€440.00', { exact: true }).first().waitFor();
             await page.keyboard.press('Escape');
             await page.getByRole('button', { name: 'Exports and reminders' }).click();
             const file = page.waitForEvent('download');
@@ -545,6 +564,25 @@ try {
         assert.equal(await dashboardChart.locator('[data-month]').count(), 2);
         assert.equal(await page.getByRole('button', { name: 'Browse earlier months' }).count(), 0,
             'Dashboard does not reserve gutters when all months fit');
+        if (width === 1440) {
+            dashboardMonths = 6;
+            await page.reload();
+            await dashboardChart.locator('[data-month="2026-05"]').waitFor();
+            const layout = await dashboardChart.evaluate((element) => {
+                const bounds = element.getBoundingClientRect();
+                const bars = [...element.querySelectorAll('[data-month]')].map((bar) => bar.getBoundingClientRect());
+                return {
+                    left: bars[0].left - bounds.left,
+                    right: bounds.right - bars.at(-1).right,
+                    gaps: bars.slice(1).map((bar, index) => bar.left - bars[index].right),
+                    scrollWidth: element.scrollWidth,
+                    width: element.clientWidth,
+                };
+            });
+            assert.ok(Math.abs(layout.left - layout.right) < 2, 'Months fill the chart with balanced outer spacing');
+            assert.ok(Math.max(...layout.gaps) - Math.min(...layout.gaps) < 2, 'Months are evenly spaced');
+            assert.ok(layout.scrollWidth <= layout.width + 2, 'A wide dashboard does not scroll');
+        }
         if (width === 375) {
             dashboardMonths = 6;
             await page.reload();
@@ -575,6 +613,80 @@ try {
             await earliestTimeline.locator('[data-month="0002-01"]').waitFor();
             assert.equal(await earliestTimeline.getByRole('button').count(), 13);
             assert.equal(await oldest.isDisabled(), true, 'History stops at the supported date boundary');
+        }
+        categoryCount = 23;
+        await page.goto(origin + '/app/statistics?month=2026-09');
+        await page.reload();
+        const categoryCard = page.getByRole('heading', { name: 'Spending by category' }).locator('..');
+        const rows = categoryCard.locator('[data-category-entry]');
+        await rows.first().waitFor();
+        assert.equal(await rows.count(), 10, 'Only the ten largest categories are initially shown');
+        assert.match(await rows.first().textContent(), /Category 23/);
+        assert.match(await rows.nth(9).textContent(), /Category 14/);
+        assert.match(await rows.first().textContent(), /8\.3%/, 'Shares use all 23 categories');
+        const loadMore = categoryCard.getByRole('button', { name: 'Load more', exact: true });
+        assert.equal(await loadMore.textContent(), 'Load more');
+        assert.equal(await loadMore.locator('svg[aria-hidden="true"]').count(), 1, 'Load more includes a decorative icon');
+        const buttonBounds = await loadMore.boundingBox();
+        const categoryBounds = await rows.first().boundingBox();
+        assert.ok(Math.abs((buttonBounds.x + buttonBounds.width / 2) - (categoryBounds.x + categoryBounds.width / 2)) <= 1,
+            'Load more is centered under the category list');
+        assert.equal(await categoryCard.getByRole('status').textContent(), 'Showing 10 of 23 categories.');
+        await loadMore.click();
+        assert.equal(await rows.count(), 20);
+        assert.match(await rows.first().textContent(), /8\.3%/, 'Shares do not change when more categories are shown');
+        assert.equal(await categoryCard.getByRole('status').textContent(), 'Showing 20 of 23 categories.');
+        await loadMore.click();
+        assert.equal(await rows.count(), 23);
+        assert.equal(await loadMore.count(), 0, 'Load more disappears after the final batch');
+        assert.equal(await rows.nth(20).evaluate((element) => document.activeElement === element), true,
+            'Focus moves to newly revealed categories when the button disappears');
+        await rows.last().click();
+        await page.getByRole('dialog', { name: /Category 1/ }).waitFor();
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        await categoryCard.getByRole('combobox', { name: 'Category period' }).selectOption('year');
+        assert.equal(await rows.count(), 10, 'Changing the category period resets the list');
+        await loadMore.click();
+        await categoryCard.getByRole('combobox', { name: 'Category period' }).selectOption('month');
+        assert.equal(await rows.count(), 10, 'Returning to a previous period resets the list');
+        if (width === 375) await page.getByRole('button', { name: 'Filters', exact: true }).click();
+        for (const [label, value] of [['Currency', 'HUF'], ['Report scope', 'me']]) {
+            await loadMore.click();
+            await page.getByRole('combobox', { name: label }).selectOption(value);
+            await page.waitForFunction(() => document.querySelectorAll('[data-category-entry]').length === 10);
+            assert.equal(await rows.count(), 10, `${label} change resets the list`);
+        }
+        await loadMore.click();
+        await page.getByLabel('Month', { exact: true }).fill('2026-08');
+        await page.waitForFunction(() => document.querySelectorAll('[data-category-entry]').length === 10);
+        assert.equal(await rows.count(), 10, 'Changing the selected month resets the list');
+        await loadMore.click();
+        await page.goBack();
+        await page.waitForFunction(() => document.querySelectorAll('[data-category-entry]').length === 10);
+        assert.equal(await rows.count(), 10, 'Browser navigation resets the list');
+        for (const count of [10, 11]) {
+            categoryCount = count;
+            await page.reload();
+            await rows.first().waitFor();
+            assert.equal(await rows.count(), 10);
+            assert.equal(await loadMore.count(), count === 10 ? 0 : 1, `Load more visibility with ${count} categories`);
+            if (count === 11) {
+                await loadMore.click();
+                assert.equal(await rows.count(), 11);
+                assert.equal(await loadMore.count(), 0);
+                assert.equal(await rows.last().evaluate((element) => document.activeElement === element), true);
+            }
+        }
+        if (width === 375) {
+            await page.clock.setFixedTime(new Date('2026-12-31T12:30:00Z'));
+            await page.goto(origin + '/app/statistics?month=2027-01');
+            await page.getByLabel('Month', { exact: true }).waitFor({ state: 'attached' });
+            assert.equal(await page.getByLabel('Month', { exact: true }).inputValue(), '2026-12',
+                'The report month uses UTC even when the local calendar has advanced');
+            await page.getByRole('heading', { name: 'Cash flow', exact: true }).waitFor();
+            await page.waitForFunction(() => document.querySelectorAll('[data-month]').length > 0);
+            assert.ok(requests.some(r => r.pathname.endsWith('/statistics/overview') && r.searchParams.get('to') === '2026-12-31'));
         }
         assert.deepEqual(errors, []);
         await page.close();

@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { format, parseISO } from 'date-fns';
+import { parseISO } from 'date-fns';
 import { AverioCard } from '../../../shared/components/ui/AverioCard';
 import { AverioButton } from '../../../shared/components/ui/AverioButton';
 import { AverioDialog } from '../../../shared/components/ui/AverioDialog';
@@ -17,6 +17,7 @@ import { changes, reportEnd, savingsRate } from '../../statistics/reportMath';
 import { CategoryEntries, ReportHeading, ReportStatus } from '../../statistics/ReportParts';
 import { CashFlowTimeline } from '../../statistics/CashFlowTimeline';
 import { PremiumReports, type PremiumTool } from '../../statistics/PremiumReports';
+import { useTransactionToday } from '../useTransactionToday';
 import type { StatisticsCategory, StatisticsTotals } from '../../../shared/api/generated';
 
 export type StatisticsFilters = { month?: string; reportCurrency?: string; personal?: boolean };
@@ -77,10 +78,82 @@ function MetricTrend({ values, months, label }: { values: (number | null)[]; mon
     );
 }
 
+function CategoryList({ categories, total, money, name, rate, onSelect }: {
+    categories: StatisticsCategory[];
+    total: string;
+    money: (value: string) => string;
+    name: (category: StatisticsCategory) => string;
+    rate: (value: number | null) => string;
+    onSelect: (category: StatisticsCategory) => void;
+}) {
+    const { t } = useTranslation();
+    const [visible, setVisible] = useState(10);
+    const listRef = useRef<HTMLDivElement>(null);
+    const focusIndex = useRef<number | null>(null);
+    const listId = useId();
+    const sorted = [...categories].sort((a, b) => Number(b.amount) - Number(a.amount));
+    const shown = Math.min(visible, sorted.length);
+    useLayoutEffect(() => {
+        if (focusIndex.current === null) return;
+        listRef.current?.querySelectorAll<HTMLButtonElement>('[data-category-entry]')[focusIndex.current]?.focus();
+        focusIndex.current = null;
+    }, [visible]);
+
+    return (
+        <>
+            <div id={listId} ref={listRef} className="grid grid-cols-[minmax(0,1fr)_max-content]">
+                {sorted.slice(0, visible).map((c) => (
+                    <button
+                        data-category-entry
+                        className="col-span-2 grid min-h-12 grid-cols-subgrid items-center gap-3 border-b border-slate-200 py-2 text-start dark:border-slate-700"
+                        key={c.id ?? 'boundary'}
+                        onClick={() => onSelect(c)}
+                    >
+                        <span className="min-w-0">
+                            <span className="block break-words">{name(c)}</span>
+                            <svg
+                                className="mt-1 h-2 w-full max-w-24 text-emerald-500"
+                                viewBox="0 0 100 8"
+                                aria-hidden="true"
+                            >
+                                <rect width="100" height="8" rx="4" fill="currentColor" opacity=".14" />
+                                <rect
+                                    width={Math.min(100, (100 * Number(c.amount)) / Number(total))}
+                                    height="8"
+                                    rx="4"
+                                    fill="currentColor"
+                                />
+                            </svg>
+                        </span>
+                        <span className="min-w-0 text-end tabular-nums">
+                            <b className="block overflow-x-auto whitespace-nowrap">{money(c.amount)}</b>
+                            <small className="block text-slate-600 dark:text-slate-300">
+                                {rate(Number(total) === 0 ? null : (Number(c.amount) / Number(total)) * 100)}
+                            </small>
+                        </span>
+                    </button>
+                ))}
+            </div>
+            <span className="sr-only" role="status">{t('stats.categoriesShown', { shown, total: sorted.length })}</span>
+            {shown < sorted.length && (
+                <div className="mt-3 flex justify-center">
+                    <AverioButton aria-controls={listId} onClick={() => {
+                        if (visible + 10 >= sorted.length) focusIndex.current = visible;
+                        setVisible((count) => count + 10);
+                    }}>
+                        {t('stats.loadMoreCategories')}
+                        <ConceptIcon name="chevronDown" />
+                    </AverioButton>
+                </div>
+            )}
+        </>
+    );
+}
+
 export function StatisticsPage({ userId, householdId, filters, onFilter }: Props) {
     const { t, i18n } = useTranslation();
     const [panel, setPanel] = useState<Panel | null>(null);
-    const today = format(new Date(), 'yyyy-MM-dd');
+    const today = useTransactionToday().toISOString().slice(0, 10);
     const month = filters.month ?? today.slice(0, 7);
     const [timelineAnchor, setTimelineAnchor] = useState(month);
     const [filtersOpen, setFiltersOpen] = useState(false);
@@ -389,43 +462,15 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                     </Link>
                                 </div>
                             )}
-                            <div className="grid grid-cols-[minmax(0,1fr)_max-content]">
-                                {[...categories]
-                                    .sort((a, b) => Number(b.amount) - Number(a.amount))
-                                    .map((c) => (
-                                        <button
-                                            className="col-span-2 grid min-h-12 grid-cols-subgrid items-center gap-3 border-b border-slate-200 py-2 text-start dark:border-slate-700"
-                                            key={c.id ?? 'boundary'}
-                                            onClick={() => setPanel({ category: c, periods: [categoryRange] })}
-                                        >
-                                            <span className="min-w-0">
-                                                <span className="block break-words">{name(c)}</span>
-                                                <svg
-                                                    className="mt-1 h-2 w-full max-w-24 text-emerald-500"
-                                                    viewBox="0 0 100 8"
-                                                    aria-hidden="true"
-                                                >
-                                                    <rect width="100" height="8" rx="4" fill="currentColor" opacity=".14" />
-                                                    <rect
-                                                        width={Math.min(
-                                                            100,
-                                                            (100 * Number(c.amount)) / Number(categoryTotal),
-                                                        )}
-                                                        height="8"
-                                                        rx="4"
-                                                        fill="currentColor"
-                                                    />
-                                                </svg>
-                                            </span>
-                                            <span className="min-w-0 text-end tabular-nums">
-                                                <b className="block overflow-x-auto whitespace-nowrap">{money(c.amount)}</b>
-                                                <small className="block text-slate-600 dark:text-slate-300">
-                                                    {rate(Number(categoryTotal) === 0 ? null : (Number(c.amount) / Number(categoryTotal)) * 100)}
-                                                </small>
-                                            </span>
-                                        </button>
-                                    ))}
-                            </div>
+                            <CategoryList
+                                key={`${to}:${currency}:${personal}:${categoryPeriod}`}
+                                categories={categories}
+                                total={categoryTotal}
+                                money={money}
+                                name={name}
+                                rate={rate}
+                                onSelect={(category) => setPanel({ category, periods: [categoryRange] })}
+                            />
                         </AverioCard>
                         <AverioCard>
                             <div>

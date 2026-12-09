@@ -4,7 +4,10 @@ import { generatedApiConfiguration } from '../../shared/api/generatedApiConfigur
 
 export const reportsApi = new StatisticsReportsApi(generatedApiConfiguration);
 export type ReportScope = { userId: string; householdId: string; currency: string; personal: boolean };
-const root = (s: ReportScope) => ['statistics', s.userId, s.householdId, 'reports', s.currency, s.personal] as const;
+export const reportKeys = {
+    household: (userId: string, householdId: string) => ['statistics', userId, householdId, 'reports'] as const,
+};
+const root = (s: ReportScope) => [...reportKeys.household(s.userId, s.householdId), s.currency, s.personal] as const;
 export const reports = {
     timelineKey: (s: ReportScope, anchor: string, today: string) => [...root(s), 'timeline', anchor, today] as const,
     overview: (s: ReportScope, to: string) =>

@@ -6,6 +6,7 @@ import { generatedApiConfiguration } from '../../shared/api/generatedApiConfigur
 import { accountsQueryKeys } from '../accounts/api/accountsQueryKeys';
 import { dashboardQueryKeys } from '../dashboard/api/dashboardQueryKeys';
 import { personalMoneyKeys } from '../personal-money/personalMoneyQueries';
+import { reportKeys } from '../statistics/reportQueries';
 
 export const transferApi = new TransfersApi(generatedApiConfiguration);
 export const transferKeys = {
@@ -22,6 +23,7 @@ export function useTransferMutations(userId: string, householdId: string) {
         client.invalidateQueries({ queryKey: dashboardQueryKeys.household(userId, householdId) }),
         client.invalidateQueries({ queryKey: personalMoneyKeys.mine(userId, householdId) }),
         client.invalidateQueries({ queryKey: personalMoneyKeys.boundary(userId, householdId) }),
+        client.invalidateQueries({ queryKey: reportKeys.household(userId, householdId) }),
     ]);
     const refreshOnAccountOrTransferChange = async (error: Error) => {
         if (error instanceof ApiError && [403, 404, 409].includes(error.status)) await invalidate();

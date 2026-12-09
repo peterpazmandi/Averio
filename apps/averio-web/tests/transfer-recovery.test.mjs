@@ -27,6 +27,7 @@ test('creation, update and void refresh account choices after conflicts or lost 
     const invalidations = [];
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
     const reportKey = ['statistics', 'user', 'household', 'boundary-flow', '2026-05-01', '2026-10-20'];
+    const overviewKey = ['statistics', 'user', 'household', 'reports', 'EUR', false, 'overview', '2026-10-20'];
     const { useTransferMutations } = load('../src/features/transfers/transferQueries.ts', {
         '../../shared/api/ApiError': { ApiError },
         '@tanstack/react-query': {
@@ -41,25 +42,70 @@ test('creation, update and void refresh account choices after conflicts or lost 
         '../accounts/api/accountsQueryKeys': { accountsQueryKeys: { household: () => ['accounts'] } },
         '../dashboard/api/dashboardQueryKeys': { dashboardQueryKeys: { household: () => ['dashboard'] } },
         '../personal-money/personalMoneyQueries': { personalMoneyKeys: { mine: () => ['personal-money'], boundary: () => ['statistics', 'user', 'household', 'boundary-flow'] } },
+        '../statistics/reportQueries': { reportKeys: { household: () => ['statistics', 'user', 'household', 'reports'] } },
     });
     const mutations = useTransferMutations('user', 'household');
     for (const operation of ['create', 'update', 'void']) {
         client.setQueryData(reportKey, 'old totals');
+        client.setQueryData(overviewKey, 'old report');
         invalidations.length = 0;
         await mutations[operation].onSuccess();
         assert.ok(invalidations.some(key => key.join('/') === 'statistics/user/household/boundary-flow'));
         assert.equal(await client.fetchQuery({ queryKey: reportKey, queryFn: async () => 'updated totals' }), 'updated totals',
             `${operation} must refetch even inside the 30-second freshness window`);
+        assert.equal(await client.fetchQuery({ queryKey: overviewKey, queryFn: async () => 'updated report' }), 'updated report',
+            `${operation} must invalidate Statistics reports`);
         for (const status of [403, 404, 409]) {
             invalidations.length = 0;
             await mutations[operation].onError(new ApiError(status));
-            assert.equal(invalidations.length, 5, `${operation}: HTTP ${status}`);
+            assert.equal(invalidations.length, 6, `${operation}: HTTP ${status}`);
             assert.ok(invalidations.some(key => key[0] === 'accounts'));
         }
     }
     invalidations.length = 0;
     await mutations.create.onError(new ApiError(400));
     assert.equal(invalidations.length, 0, 'Validation errors must not reset account choices');
+    client.clear();
+});
+
+test('linking and unlinking reimbursements invalidate cached reports', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    const key = ['statistics', 'user', 'household', 'reports', 'EUR', false, 'overview', '2026-10-20'];
+    const mutations = [];
+    const { PaymentDialog } = load('../src/features/reimbursements/PaymentDialog.tsx', {
+        'react': { useId: () => 'payment', useState: initial => [initial, () => {}] },
+        'react/jsx-runtime': jsxRuntime,
+        '@tanstack/react-query': {
+            useInfiniteQuery: () => ({ data: { pages: [] } }),
+            useMutation: options => { mutations.push(options); return {}; },
+            useQueryClient: () => client,
+        },
+        'react-i18next': { useTranslation: () => ({ t: key => key, i18n: { language: 'en' } }) },
+        '../../shared/api/ApiError': { ApiError },
+        '../../shared/components/ui/AverioButton': { AverioButton: 'button' },
+        '../../shared/components/ui/AverioCard': { AverioCard: 'card' },
+        '../../shared/components/ui/AverioDialog': { AverioDialog: 'dialog' },
+        '../../shared/components/ui/AverioFormControls': { AverioField: 'label', AverioInput: 'input' },
+        '../../shared/components/ui/InfoPopover': { InfoPopover: 'info' },
+        '../../shared/components/branding/AverioLogo': { AverioLogo: 'logo' },
+        '../../shared/money/decimalAmount': {
+            formatDecimalAmount: value => value,
+            normalizeBalanceInput: () => null,
+            subtractDecimalAmounts: () => '0',
+        },
+        './reimbursementQueries': { reimbursementKeys: { household: () => ['reimbursements'] }, reimbursementsApi: {} },
+        '../transactions/api/transactionQueries': { transactionQueryKeys: { all: () => ['transactions'] } },
+        '../money-back/moneyBackQueryKeys': { moneyBackQueryKeys: { household: () => ['money-back'] } },
+        '../notifications/notificationsApi': { notificationKeys: { household: () => ['notifications'] } },
+        '../transactions/refunds/itemRefundQueries': { itemRefundKeys: { all: () => ['refunds'] } },
+        '../statistics/reportQueries': { reportKeys: { household: () => ['statistics', 'user', 'household', 'reports'] } },
+    });
+    PaymentDialog({ userId: 'user', householdId: 'household', claim: { currency: 'EUR' }, onClose() {} });
+    for (const mutation of mutations) {
+        client.setQueryData(key, 'old');
+        await mutation.onSuccess();
+        assert.equal(await client.fetchQuery({ queryKey: key, queryFn: async () => 'updated' }), 'updated');
+    }
     client.clear();
 });
 

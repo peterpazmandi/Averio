@@ -261,7 +261,7 @@ export function CashFlowChart({
                     event.preventDefault();
                 }}
             >
-                <div className="flex w-max min-w-full gap-2">
+                <div className="flex w-max min-w-full justify-evenly gap-2">
                     {periods.map((p) => {
                         const profit = subtractDecimalAmounts(p.income, p.expenses);
                         return (

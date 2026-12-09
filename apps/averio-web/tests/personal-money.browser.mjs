@@ -75,6 +75,7 @@ try {
             if (pathname.endsWith('/transactions')) return json({ items: [{ id: 'new-purchase', accountId: 'private', visibility: 'Private', status: 'Posted', kind: 'Expense', amount: '20', currency: 'EUR', occurredOn: '2026-10-01', merchant: 'Retry purchase', items: [], labels: [] }], totalCount: 1, page: 1, pageSize: 50 });
             return json([]);
         });
+        const probe = language === 'en' && !dark;
         await page.goto(url);
         const link = page.locator('a[href="#household-personal-money"]');
         const openMoney = () => dark
@@ -106,8 +107,10 @@ try {
         await openTab('mine');
         await openTab('charges');
         assert.equal(await page.getByLabel(copy.changedAmount, { exact: true }).inputValue(), '10');
+        const beforeCharge = probe ? Number(await page.getByTestId('report-probe').textContent()) : 0;
         await page.getByRole('button', { name: copy.saveCharge, exact: true }).click();
         await page.waitForFunction(() => document.querySelector('input[inputmode="decimal"]') !== null);
+        if (probe) await page.waitForFunction(before => Number(document.querySelector('[data-testid="report-probe"]').textContent) > before, beforeCharge);
         await page.getByRole('button', { name: copy.removeCharge, exact: true }).click();
         await page.getByRole('button', { name: copy.confirmUnlink, exact: true }).click();
         await page.getByText(copy.noCharges, { exact: true }).waitFor();
@@ -152,8 +155,10 @@ try {
         assert.equal(await apply.isEnabled(), true);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
         await page.screenshot({ path: path.join(artifacts, language + (dark ? '-dark' : '-light') + '-refund.png'), fullPage: true });
+        const beforeRefund = probe ? Number(await page.getByTestId('report-probe').textContent()) : 0;
         await apply.click();
         await page.getByText(copy.refundSuccess, { exact: true }).waitFor();
+        if (probe) await page.waitForFunction(before => Number(document.querySelector('[data-testid="report-probe"]').textContent) > before, beforeRefund);
         assert.equal(refundWrites.length, 1); assert.equal(refundWrites[0].amount, '40');
         assert.equal(await form.locator('option[value="purchase"]').count(), 0);
         role = 'member'; await page.reload();

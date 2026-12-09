@@ -1,4 +1,3 @@
-import { format } from 'date-fns';
 import type { CategoryReportSearch } from '../features/dashboard/categoryReportSearch';
 import { createFileRoute } from '@tanstack/react-router';
 import { useAuth } from '../features/authentication/context/AuthProvider';
@@ -14,7 +13,7 @@ export const Route = createFileRoute('/_authenticated/app/statistics')({
                 typeof search.month === 'string' &&
                 /^\d{4}-(0[1-9]|1[0-2])$/.test(search.month) &&
                 search.month >= '0002-01' &&
-                search.month <= format(new Date(), 'yyyy-MM')
+                search.month <= new Date().toISOString().slice(0, 7)
                     ? search.month
                     : undefined,
             reportCurrency:

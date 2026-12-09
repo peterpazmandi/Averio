@@ -137,7 +137,7 @@ internal sealed class StatisticsReportReader(AverioDbContext db, IAccountBalance
             {
                 var index = rule.OccurrenceIndex;
                 while (RecurringRule.DueDate(rule.StartsOn, rule.Frequency, index++) is DateOnly day && day <= end && !(day > rule.EndsOn))
-                    if (day > asOf) entries.Add(new(day, rule.Name, Money(rule.Kind == TransactionKind.Expense ? -rule.Amount : rule.Amount)));
+                    entries.Add(new(day, rule.Name, Money(rule.Kind == TransactionKind.Expense ? -rule.Amount : rule.Amount)));
             }
             result.Add(new(account.Id, account.Name, Money(values[account.Id]), entries.OrderBy(e => e.Day).ToList()));
         }

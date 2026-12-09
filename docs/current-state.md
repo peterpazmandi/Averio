@@ -128,7 +128,8 @@ transactions. Dashboard and Statistics cash flow use the same household report
 scope and gross-purchase, refund-receipt and boundary-transfer rules from
 [ADR-064](decisions/ADR-064-household-statistics.md). Archived reportable
 accounts remain included in history; currencies are never combined. Dashboard
-transaction counts retain their existing aggregate definition.
+transaction counts retain their existing aggregate definition and include only
+transactions through the current UTC date. Statistics uses the same UTC date.
 
 The free Statistics view includes year-to-date category totals and a rolling
 12-month cash-flow summary ending on the selected report date. Earlier timeline
@@ -136,7 +137,11 @@ months load through the 12-month overview, with directional loading feedback
 and an explicit retry. The Premium six-month comparison uses the same elapsed
 days in each prior month for an incomplete month, and six full calendar months
 for a completed month; shorter months are capped at month-end. Category
-drilldowns show the selected and applicable comparison periods separately.
+spending shows the top 10 categories initially and reveals 10 more at a time;
+percentages remain based on the full report total. Category drilldowns show the
+selected and applicable comparison periods separately.
+Forecasts assume unconfirmed occurrences due today or earlier happen on the
+first forecast day; their original due dates remain visible.
 Goal management and goal scenarios remain marked as coming soon;
 existing savings-target data is retained. ADR-064 describes goal management as
 implemented, but the current UI intentionally keeps it unavailable.

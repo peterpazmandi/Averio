@@ -228,6 +228,9 @@ function Forecast({ scope, today }: Props) {
                 <p role="alert">{t('stats.amountError')}</p>
             )}
             <h4 className="font-bold">{t('stats.scheduled')}</h4>
+            {account.entries.some((entry) => entry.day <= today) && (
+                <p role="status" className="text-sm text-amber-800 dark:text-amber-200">{t('stats.pendingForecast')}</p>
+            )}
             {account.entries.length ? (
                 account.entries.map((e, i) => (
                     <div key={i} className="flex justify-between gap-2 text-sm">
