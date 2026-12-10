@@ -142,6 +142,9 @@ percentages remain based on the full report total. Category drilldowns show the
 selected and applicable comparison periods separately.
 Forecasts assume unconfirmed occurrences due today or earlier happen on the
 first forecast day; their original due dates remain visible.
+Premium report actions appear beside their related Statistics content; free
+households see the premium information dialog instead. Premium dialogs identify
+the report scope and currency, and the forecast explicitly starts from today.
 Goal management and goal scenarios remain marked as coming soon;
 existing savings-target data is retained. ADR-064 describes goal management as
 implemented, but the current UI intentionally keeps it unavailable.

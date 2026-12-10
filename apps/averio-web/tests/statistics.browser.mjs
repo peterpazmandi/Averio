@@ -79,6 +79,7 @@ try {
     browser = await chromium.launch(process.argv[2] ? { executablePath: process.argv[2] } : { channel: 'chrome' });
     for (const [width, premium] of [
         [375, false],
+        [375, true],
         [1440, true],
     ]) {
         const page = await browser.newPage({ viewport: { width, height: 900 }, timezoneId: width === 375 ? 'Pacific/Kiritimati' : 'America/Los_Angeles' });
@@ -90,6 +91,7 @@ try {
         let failMonth = '';
         let dashboardMonths = 2;
         let categoryCount = 0;
+        let emptyPremium = false;
         let delayedMonth = '';
         let releaseMonth;
         let monthGate;
@@ -161,7 +163,9 @@ try {
                         report.expenses = String(categoryCount * (categoryCount + 1) / 2);
                     }
                 }
-            } else if (path.endsWith('/entries'))
+            } else if (path.endsWith('/statistics/comparison'))
+                json = snapshot(url.searchParams.get('from').slice(0, 7));
+            else if (path.endsWith('/entries'))
                 json = [
                     {
                         transactionId: '44444444-4444-4444-8444-444444444444',
@@ -187,15 +191,23 @@ try {
                     ],
                 };
             else if (path.endsWith('/statistics/forecast'))
-                json = [{ id: 'one', name: 'Checking', balance: '500', entries: [
+                json = emptyPremium ? [] : [{ id: 'one', name: 'Checking', balance: '500', entries: [
                     { day: '2026-12-07', name: 'Overdue bill', amount: '-40' },
                     { day: '2026-12-08', name: 'Today bill', amount: '-30' },
                     { day: '2026-12-09', name: 'Future income', amount: '10' },
                 ] }];
+            if (emptyPremium && path.endsWith('/statistics/review')) json.recoveries = [];
             await route.fulfill({ json });
         });
         await page.goto(origin + '/app/statistics?month=2026-09');
         await page.getByRole('heading', { name: 'Cash flow', exact: true }).waitFor();
+        const pageHeader = page.locator('#statistics-title').locator('../..');
+        await pageHeader.getByRole('button', { name: 'Compare periods' }).waitFor();
+        assert.equal(await pageHeader.getByRole('button', { name: 'Compare periods' }).count(), 1);
+        assert.equal(await pageHeader.getByRole('button', { name: 'Exports and reminders' }).count(), 1);
+        assert.equal(await page.getByRole('heading', { name: 'Cash flow', exact: true }).locator('..').getByRole('button', { name: 'Cash-flow forecast' }).count(), 1);
+        assert.equal(await page.getByRole('heading', { name: 'Money back', exact: true }).locator('..').getByRole('button', { name: 'True cost after money back' }).count(), 1);
+        assert.equal(await page.getByRole('heading', { name: 'Planning tools', exact: true }).count(), 0);
         await page.getByRole('button', { name: 'About Spending by category' }).click();
         const help = page.getByRole('dialog', { name: 'Spending by category' });
         await help.waitFor({ state: 'visible' });
@@ -463,6 +475,12 @@ try {
         const dialog = page.getByRole('dialog');
         if (premium) {
             await dialog.getByText('Spending rose by €20.00.').waitFor();
+            await dialog.getByLabel('Report context').getByText('Household', { exact: true }).waitFor();
+            await dialog.getByLabel('Report context').getByText('2026-09-01 – 2026-09-30', { exact: true }).waitFor();
+            const dialogSize = await dialog.boundingBox();
+            if (width === 375) assert.ok(dialogSize.height >= 899 && dialogSize.width >= 374, 'Premium tools use a full-height mobile sheet');
+            else assert.ok(dialogSize.width >= 890, 'Premium tools use a wider desktop dialog');
+            assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true, 'Dialog fits the viewport');
             await dialog.getByRole('combobox').selectOption('avg');
             await dialog.getByRole('button', { name: /Groceries/ }).click();
             await dialog.getByText('2026-03-01 – 2026-03-31 · EUR').waitFor();
@@ -476,12 +494,30 @@ try {
             await page.keyboard.press('Escape');
             await page.getByRole('button', { name: 'Cash-flow forecast' }).click();
             await dialog.getByRole('combobox').last().selectOption('90');
+            await dialog.getByLabel('Report context').getByText('Starting today · 2026-12-08').waitFor();
             await dialog.getByText('Unconfirmed entries due today or earlier are included on the first forecast day. Their original due dates are shown below.').waitFor();
             await dialog.getByText('2026-12-07 · Overdue bill').waitFor();
             await dialog.getByText('2026-12-08 · Today bill').waitFor();
             await dialog.getByText('€440.00', { exact: true }).first().waitFor();
+            await dialog.screenshot({ path: `../../test-results/statistics/forecast-${width}.png` });
             await page.keyboard.press('Escape');
+            await page.getByRole('button', { name: 'Compare periods' }).click();
+            await dialog.getByRole('group', { name: 'Period A' }).getByLabel('Period A starts').waitFor();
+            await dialog.getByRole('group', { name: 'Period B' }).getByLabel('Period B ends').waitFor();
+            await dialog.getByText('Difference (A − B)').waitFor();
+            await dialog.getByLabel('Report name').fill('My comparison');
+            await dialog.getByRole('button', { name: 'Save comparison' }).click();
+            await dialog.getByLabel('Saved comparisons on this device').selectOption({ label: 'My comparison' });
+            assert.equal(await dialog.getByLabel('Period A starts').inputValue(), '2026-09-01');
+            assert.equal(await dialog.getByLabel('Report context').getByText('2026-09-01 – 2026-09-30').count(), 0,
+                'Custom comparison does not imply the selected month is its date range');
+            await dialog.getByLabel('Period A ends').fill('2026-08-01');
+            await dialog.getByRole('alert').getByText('Choose two valid date ranges of up to three years each.').waitFor();
+            await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+            await dialog.waitFor({ state: 'hidden' });
             await page.getByRole('button', { name: 'Exports and reminders' }).click();
+            await dialog.getByRole('heading', { name: 'Export report' }).waitFor();
+            await dialog.getByRole('heading', { name: 'Reminders', exact: true }).waitFor();
             const file = page.waitForEvent('download');
             await dialog.getByRole('button', { name: 'Download CSV' }).click();
             const download = await file;
@@ -490,6 +526,14 @@ try {
         } else {
             await dialog.getByRole('heading', { name: 'Premium household statistics' }).waitFor();
             assert.ok(!requests.some((r) => r.pathname.endsWith('/statistics/review')));
+            await page.keyboard.press('Escape');
+            for (const name of ['Cash-flow forecast', 'True cost after money back', 'Compare periods', 'Exports and reminders']) {
+                await page.getByRole('button', { name }).click();
+                await dialog.getByRole('heading', { name: 'Premium household statistics' }).waitFor();
+                await page.keyboard.press('Escape');
+            }
+            assert.ok(!requests.some((r) => /\/statistics\/(review|forecast|comparison)$/.test(r.pathname)),
+                'Free household entry points do not request premium reports');
         }
         await page.keyboard.press('Escape');
         if (width < 640) await page.getByRole('button', { name: 'Filters', exact: true }).click();
@@ -526,9 +570,26 @@ try {
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
                 await assertTooltipLayout(page);
             }
+            if (premium) {
+                await page.evaluate(() => document.documentElement.classList.add('dark'));
+                await page.getByRole('button', { name: 'Pénzáramlási előrejelzés' }).click();
+                const localizedDialog = page.getByRole('dialog');
+                await localizedDialog.getByLabel('A jelentés adatai').getByText('Mai naptól · 2026-12-08').waitFor();
+                assert.equal(await localizedDialog.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(13, 23, 38)');
+                assert.equal(await localizedDialog.evaluate(el => el.scrollWidth <= el.clientWidth), true, 'Dark mobile dialog fits at 320px');
+                await page.keyboard.press('Escape');
+                await localizedDialog.waitFor({ state: 'hidden' });
+                await page.evaluate(() => document.documentElement.classList.remove('dark'));
+            }
             await page.evaluate(() => localStorage.setItem('i18nextLng', 'de'));
             await page.reload();
             await assertTooltipLayout(page);
+            if (premium) {
+                await page.getByRole('button', { name: 'Geldflussprognose' }).click();
+                await page.getByRole('dialog').getByLabel('Berichtskontext').getByText('Ab heute · 2026-12-08').waitFor();
+                await page.keyboard.press('Escape');
+                await page.getByRole('dialog').waitFor({ state: 'hidden' });
+            }
             await page.evaluate(() => localStorage.setItem('i18nextLng', 'en'));
         }
         if (premium) {
@@ -544,6 +605,7 @@ try {
             await page.goto(origin + '/app/statistics?month=2024-01');
             const historyChart = page.getByRole('region', { name: 'Cash-flow timeline', exact: true });
             await historyChart.locator('[data-month="2024-01"]').waitFor();
+            if (width === 375) await page.getByRole('button', { name: 'Filters', exact: true }).click();
             await page.getByLabel('Month', { exact: true }).fill('2026-12');
             await historyChart.locator('[data-month="2026-12"]').waitFor();
             await page.goBack();
@@ -687,6 +749,18 @@ try {
             await page.getByRole('heading', { name: 'Cash flow', exact: true }).waitFor();
             await page.waitForFunction(() => document.querySelectorAll('[data-month]').length > 0);
             assert.ok(requests.some(r => r.pathname.endsWith('/statistics/overview') && r.searchParams.get('to') === '2026-12-31'));
+        }
+        if (width === 375 && premium) {
+            emptyPremium = true;
+            await page.reload();
+            await page.getByRole('button', { name: 'Cash-flow forecast' }).click();
+            await page.getByRole('dialog').getByRole('heading', { name: 'No accounts to forecast' }).waitFor();
+            await page.getByRole('dialog').getByRole('link', { name: 'Accounts', exact: true }).waitFor();
+            await page.keyboard.press('Escape');
+            await page.getByRole('button', { name: 'True cost after money back' }).click();
+            await page.getByRole('dialog').getByRole('heading', { name: 'No recoveries to show' }).waitFor();
+            await page.getByRole('dialog').getByRole('link', { name: 'Money back', exact: true }).waitFor();
+            await page.keyboard.press('Escape');
         }
         assert.deepEqual(errors, []);
         await page.close();

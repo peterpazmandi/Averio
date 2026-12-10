@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { addMonths, format, parseISO } from 'date-fns';
 import { useTranslation } from 'react-i18next';
@@ -18,12 +19,13 @@ type Props = {
     today: string;
     enabled: boolean;
     current?: StatisticsTotals;
+    actions?: ReactNode;
     onSelect: (month: string) => void;
     onAnchorChange: (month: string) => void;
 };
 const adjacentMonth = (date: string, offset: number) => format(addMonths(parseISO(date), offset), 'yyyy-MM');
 
-export function CashFlowTimeline({ scope, anchorMonth, selectedMonth, today, enabled, current, onSelect, onAnchorChange }: Props) {
+export function CashFlowTimeline({ scope, anchorMonth, selectedMonth, today, enabled, current, actions, onSelect, onAnchorChange }: Props) {
     const { t, i18n } = useTranslation();
     const cache = useQueryClient();
     const [figuresOpen, setFiguresOpen] = useState(false);
@@ -63,6 +65,7 @@ export function CashFlowTimeline({ scope, anchorMonth, selectedMonth, today, ena
                     {t('stats.cash')}
                     <InfoPopover label={t('stats.cash')}>{t('stats.timelineHelp') + '\n\n' + t('stats.scaleHelp')}</InfoPopover>
                 </h3>
+                {actions}
             </div>
             <p className="my-3 text-sm text-slate-200">
                 {t('stats.net')} · {monthName(selectedMonth + '-01')}{' '}

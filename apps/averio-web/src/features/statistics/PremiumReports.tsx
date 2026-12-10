@@ -5,6 +5,8 @@ import { Link } from '@tanstack/react-router';
 import { addDays, addMonths, format, parseISO, startOfMonth } from 'date-fns';
 import type { StatisticsCategory, StatisticsOverview, StatisticsTotals } from '../../shared/api/generated';
 import { AverioButton } from '../../shared/components/ui/AverioButton';
+import { AverioCard } from '../../shared/components/ui/AverioCard';
+import { AverioLogo } from '../../shared/components/branding/AverioLogo';
 import { AverioField, AverioInput, AverioSelect } from '../../shared/components/ui/AverioFormControls';
 import {
     formatDecimalAmount,
@@ -71,9 +73,16 @@ function Review({ scope, data, to, tool, onCategory }: Props) {
         return (
             <div className="grid gap-4">
                 <ReportHeading title={t('stats.moneyBack')} help={t('stats.recoveryHelp')} />
-                {!q.data.recoveries.length && <p>{t('stats.noClaims')}</p>}
+                {!q.data.recoveries.length && (
+                    <div className="grid justify-items-center gap-3 py-5 text-center">
+                        <span aria-hidden="true" className="rounded-2xl bg-slate-900 p-3"><AverioLogo className="h-10 w-auto" /></span>
+                        <h4 className="font-bold text-slate-900 dark:text-slate-100">{t('stats.noRecoveriesTitle')}</h4>
+                        <p>{t('stats.noClaims')}</p>
+                        <Link className="min-h-11 font-semibold text-primary-700 underline dark:text-primary-300" to="/app/money-back">{t('moneyBack.title')}</Link>
+                    </div>
+                )}
                 {q.data.recoveries.map((r) => (
-                    <section className="grid gap-2" key={r.transactionId}>
+                    <AverioCard className="grid gap-3" key={r.transactionId}>
                         <Link
                             className="font-bold underline"
                             to="/app/transactions"
@@ -98,7 +107,7 @@ function Review({ scope, data, to, tool, onCategory }: Props) {
                                 ],
                             ]}
                         />
-                    </section>
+                    </AverioCard>
                 ))}
             </div>
         );
@@ -109,7 +118,12 @@ function Review({ scope, data, to, tool, onCategory }: Props) {
     const largest = drivers.slice(0, 3);
     const remainder = subtractDecimalAmounts(change, sumDecimalAmounts(largest.map((x) => x.delta)));
     return (
-        <div className="grid gap-3">
+        <div className="grid gap-4">
+            <p className="text-xl font-bold text-slate-900 dark:text-slate-100">
+                {t(change === '0' ? 'stats.stable' : Number(change) > 0 ? 'stats.increased' : 'stats.decreased', {
+                    amount: money(change.replace('-', '')),
+                })}
+            </p>
             <div>
                 <div className="flex items-center gap-1">
                     <label htmlFor="review-baseline" className="text-sm font-semibold">{t('stats.compareWith')}</label>
@@ -120,25 +134,24 @@ function Review({ scope, data, to, tool, onCategory }: Props) {
                     <option value="avg">{t('stats.six')}</option>
                 </AverioSelect>
             </div>
-            <p>
-                {baseline.from} – {baseline.to}
-            </p>
-            <p className="text-xl font-semibold">
-                {t(change === '0' ? 'stats.stable' : Number(change) > 0 ? 'stats.increased' : 'stats.decreased', {
-                    amount: money(change.replace('-', '')),
-                })}
-            </p>
-            {largest.map(({ category, delta }) => (
-                <button
-                    key={category.id ?? 'boundary'}
-                    className="flex min-h-11 justify-between gap-2 text-start font-semibold underline"
-                    onClick={() => onCategory(category, [data.current, ...(usual ? baselineMonths(to) : [data.previous])])}
-                >
-                    <span>{title(category)}</span>
-                    {money(delta)}
-                </button>
-            ))}
-            {remainder !== '0' && <Figures rows={[[t('stats.other'), money(remainder)]]} />}
+            <p className="text-sm">{t('stats.comparisonPeriod')}: {baseline.from} – {baseline.to}</p>
+            {largest.length > 0 && (
+                <AverioCard>
+                    <ReportHeading title={t('stats.drivers')} />
+                    {largest.map(({ category, delta }) => (
+                        <button
+                            key={category.id ?? 'boundary'}
+                            className="flex min-h-11 w-full items-center justify-between gap-2 border-b border-slate-200 text-start font-semibold text-primary-700 underline focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-slate-700 dark:text-primary-300"
+                            onClick={() => onCategory(category, [data.current, ...(usual ? baselineMonths(to) : [data.previous])])}
+                        >
+                            <span>{title(category)}</span>
+                            <span className="tabular-nums">{money(delta)}</span>
+                        </button>
+                    ))}
+                    {remainder !== '0' && <Figures rows={[[t('stats.other'), money(remainder)]]} />}
+                </AverioCard>
+            )}
+            {largest.length === 0 && remainder !== '0' && <Figures rows={[[t('stats.other'), money(remainder)]]} />}
         </div>
     );
 }
@@ -152,7 +165,14 @@ function Forecast({ scope, today }: Props) {
     const q = useQuery(reports.forecast(scope, today, days));
     if (!q.isSuccess) return <ReportStatus error={q.isError} retry={() => void q.refetch()} />;
     const account = q.data.find((a) => a.id === chosen) ?? q.data[0];
-    if (!account) return <p>{t('stats.noAccounts')}</p>;
+    if (!account) return (
+        <div className="grid justify-items-center gap-3 py-5 text-center">
+            <span aria-hidden="true" className="rounded-2xl bg-slate-900 p-3"><AverioLogo className="h-10 w-auto" /></span>
+            <h3 className="font-bold text-slate-900 dark:text-slate-100">{t('stats.noForecastAccountsTitle')}</h3>
+            <p>{t('stats.noAccounts')}</p>
+            <Link className="min-h-11 font-semibold text-primary-700 underline dark:text-primary-300" to="/app/accounts">{t('navigation.accounts')}</Link>
+        </div>
+    );
     const dates = Array.from({ length: days }, (_, n) => iso(addDays(parseISO(today), n + 1)));
     const daily = normalizeBalanceInput(estimate);
     const valid = !include || (daily !== null && Number(daily) >= 0);
@@ -165,8 +185,11 @@ function Forecast({ scope, today }: Props) {
     const min = Math.min(...values),
         max = Math.max(...values);
     return (
-        <div className="grid gap-3">
-            <ReportHeading title={t('stats.forecast')} help={t('stats.forecastHelp')} />
+        <div className="grid gap-4">
+            <div className="flex items-center gap-1">
+                <h3 className="font-bold text-slate-900 dark:text-slate-100">{t('stats.forecastSettings')}</h3>
+                <InfoPopover label={t('stats.forecast')}>{t('stats.forecastHelp')}</InfoPopover>
+            </div>
             <div className="grid gap-2 sm:grid-cols-2">
                 <AverioField>
                     {t('stats.account')}
@@ -189,7 +212,7 @@ function Forecast({ scope, today }: Props) {
                     </AverioSelect>
                 </AverioField>
             </div>
-            <label>
+            <label className="flex min-h-11 items-center gap-2 font-semibold text-slate-900 dark:text-slate-100">
                 <input type="checkbox" checked={include} onChange={(e) => setInclude(e.target.checked)} />{' '}
                 {t('stats.estimate')}
             </label>
@@ -201,43 +224,50 @@ function Forecast({ scope, today }: Props) {
             )}
             {valid ? (
                 <>
-                    <Figures
-                        rows={[
-                            [t('stats.start') + ' · ' + today, money(account.balance)],
-                            [t('stats.low') + ' · ' + low.day, money(low.balance)],
-                            [t('stats.end') + ' · ' + dates.at(-1), money(series.at(-1)!.balance)],
-                        ]}
-                    />
-                    <svg
-                        viewBox="0 0 400 90"
-                        preserveAspectRatio="none"
-                        className="h-24 w-full text-emerald-500"
-                        aria-hidden="true"
-                    >
-                        <polyline
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            points={values
-                                .map((v, i) => 2 + (i * 396) / days + ',' + (86 - ((v - min) / (max - min || 1)) * 80))
-                                .join(' ')}
-                        />
-                    </svg>
+                    <AverioCard>
+                        <dl className="grid gap-3 sm:grid-cols-3">
+                            {[
+                                [t('stats.start'), today, money(account.balance)],
+                                [t('stats.low'), low.day, money(low.balance)],
+                                [t('stats.end'), dates.at(-1), money(series.at(-1)!.balance)],
+                            ].map(([label, day, value]) => (
+                                <div key={label} className="min-w-0">
+                                    <dt className="text-sm text-slate-600 dark:text-slate-300">{label} · {day}</dt>
+                                    <dd className="break-words text-lg font-bold tabular-nums">{value}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                        <svg
+                            viewBox="0 0 400 90"
+                            preserveAspectRatio="none"
+                            className="mt-4 h-28 w-full text-emerald-500"
+                            aria-hidden="true"
+                        >
+                            <polyline
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                points={values
+                                    .map((v, i) => 2 + (i * 396) / days + ',' + (86 - ((v - min) / (max - min || 1)) * 80))
+                                    .join(' ')}
+                            />
+                        </svg>
+                    </AverioCard>
                 </>
             ) : (
                 <p role="alert">{t('stats.amountError')}</p>
             )}
-            <h4 className="font-bold">{t('stats.scheduled')}</h4>
+            <h3 className="font-bold text-slate-900 dark:text-slate-100">{t('stats.scheduled')}</h3>
             {account.entries.some((entry) => entry.day <= today) && (
                 <p role="status" className="text-sm text-amber-800 dark:text-amber-200">{t('stats.pendingForecast')}</p>
             )}
             {account.entries.length ? (
                 account.entries.map((e, i) => (
-                    <div key={i} className="flex justify-between gap-2 text-sm">
-                        <span>
+                    <div key={i} className="flex flex-wrap justify-between gap-2 border-b border-slate-200 py-2 text-sm dark:border-slate-700">
+                        <span className="min-w-0 break-words">
                             {e.day} · {e.name}
                         </span>
-                        <b>{money(e.amount)}</b>
+                        <b className="tabular-nums text-slate-900 dark:text-slate-100">{money(e.amount)}</b>
                     </div>
                 ))
             ) : (
@@ -329,16 +359,26 @@ function Comparison({ scope, data, to }: Props) {
                     </AverioSelect>
                 </AverioField>
             )}
-            <div className="grid grid-cols-2 gap-2">
-                {(['a', 'b', 'c', 'd'] as const).map((k) => (
-                    <AverioField key={k}>
-                        {t('stats.range' + k.toUpperCase())}
-                        <AverioInput
-                            type="date"
-                            value={spec[k]}
-                            onChange={(e) => set({ ...spec, [k]: e.target.value })}
-                        />
-                    </AverioField>
+            <div className="grid gap-3 sm:grid-cols-2">
+                {([
+                    ['periodA', ['a', 'b']],
+                    ['periodB', ['c', 'd']],
+                ] as const).map(([period, fields]) => (
+                    <AverioCard key={period}>
+                        <fieldset className="grid min-w-0 gap-3">
+                            <legend className="font-bold">{t('stats.' + period)}</legend>
+                            {fields.map((k) => (
+                                <AverioField key={k}>
+                                    {t('stats.range' + k.toUpperCase())}
+                                    <AverioInput
+                                        type="date"
+                                        value={spec[k]}
+                                        onChange={(e) => set({ ...spec, [k]: e.target.value })}
+                                    />
+                                </AverioField>
+                            ))}
+                        </fieldset>
+                    </AverioCard>
                 ))}
             </div>
             {!valid ? (
@@ -370,16 +410,20 @@ function Comparison({ scope, data, to }: Props) {
                             )}
                         </AverioSelect>
                     </AverioField>
-                    <Figures
-                        rows={[
-                            [t('stats.periodA'), money(amount(left.data))],
-                            [t('stats.periodB'), money(amount(right.data))],
-                            [
-                                t('stats.difference'),
-                                money(subtractDecimalAmounts(amount(left.data), amount(right.data))),
-                            ],
-                        ]}
-                    />
+                    <AverioCard>
+                        <dl className="grid gap-3 sm:grid-cols-3">
+                            {([
+                                [t('stats.periodA'), money(amount(left.data))],
+                                [t('stats.periodB'), money(amount(right.data))],
+                                [t('stats.difference'), money(subtractDecimalAmounts(amount(left.data), amount(right.data)))],
+                            ]).map(([label, value]) => (
+                                <div key={label} className="min-w-0">
+                                    <dt className="text-sm text-slate-600 dark:text-slate-300">{label}</dt>
+                                    <dd className="break-words text-lg font-bold tabular-nums">{value}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </AverioCard>
                     <AverioField>
                         {t('stats.reportName')}
                         <AverioInput
@@ -512,22 +556,28 @@ function ExportReport({ scope, data, to }: Props) {
         w.print();
     }
     return (
-        <div className="grid gap-3">
-            <div className="flex flex-wrap gap-2">
-                <AverioButton onClick={csv}>{t('stats.csv')}</AverioButton>
-                <AverioButton onClick={print}>{t('stats.print')}</AverioButton>
-            </div>
-            {printError && <p role="alert">{t('stats.printError')}</p>}
-            <label>
-                <input
-                    type="checkbox"
-                    checked={data.reviewReminder}
-                    disabled={toggle.isPending}
-                    onChange={(e) => toggle.mutate(e.target.checked)}
-                />{' '}
-                {t('stats.reminder')}
-            </label>
-            {toggle.isError && <p role="alert">{t('errors.genericDescription')}</p>}
+        <div className="grid gap-4">
+            <AverioCard className="grid gap-3">
+                <h3 className="font-bold">{t('stats.exportActions')}</h3>
+                <div className="flex flex-wrap gap-2">
+                    <AverioButton onClick={csv}>{t('stats.csv')}</AverioButton>
+                    <AverioButton onClick={print}>{t('stats.print')}</AverioButton>
+                </div>
+                {printError && <p role="alert">{t('stats.printError')}</p>}
+            </AverioCard>
+            <AverioCard>
+                <h3 className="font-bold">{t('stats.reminders')}</h3>
+                <label className="flex min-h-11 items-center gap-2">
+                    <input
+                        type="checkbox"
+                        checked={data.reviewReminder}
+                        disabled={toggle.isPending}
+                        onChange={(e) => toggle.mutate(e.target.checked)}
+                    />
+                    {t('stats.reminder')}
+                </label>
+                {toggle.isError && <p role="alert">{t('errors.genericDescription')}</p>}
+            </AverioCard>
         </div>
     );
 }

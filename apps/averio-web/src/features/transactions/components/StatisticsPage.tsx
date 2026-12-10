@@ -29,6 +29,16 @@ type Props = {
 };
 type Panel = PremiumTool | 'upgrade' | { category: StatisticsCategory; periods: { from: string; to: string }[] };
 
+function PremiumAction({ tool, onClick }: { tool: PremiumTool; onClick: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <AverioButton aria-description={t('stats.premiumFeature')} onClick={onClick}>
+            {t('stats.' + tool)}
+            <span className="text-amber-600 dark:text-amber-300"><ConceptIcon name="crown" /></span>
+        </AverioButton>
+    );
+}
+
 function MetricTrend({ values, months, label }: { values: (number | null)[]; months: string[]; label: string }) {
     const { t, i18n } = useTranslation();
     const monthName = (value: string) =>
@@ -220,7 +230,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
             },
         );
     }
-    const tools: PremiumTool[] = ['review', 'forecast', 'trueCost', 'compare', 'export'];
+    const openTool = (tool: PremiumTool) => setPanel(data?.premium ? tool : 'upgrade');
     const section = 'grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]';
     const yearPeriods = data?.trend.filter((p) => p.from.slice(0, 4) === month.slice(0, 4)) ?? [];
     const yearCategories = new Map<string | null, StatisticsCategory>();
@@ -258,6 +268,12 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                         </p>
                     )}
                 </div>
+                {data && (
+                    <div className="flex flex-wrap gap-2">
+                        <PremiumAction tool="compare" onClick={() => openTool('compare')} />
+                        <PremiumAction tool="export" onClick={() => openTool('export')} />
+                    </div>
+                )}
                 <AverioButton
                     size="icon"
                     className="sm:hidden"
@@ -405,6 +421,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                     today={today}
                     enabled={Boolean(filters.reportCurrency) || !household.isPending}
                     current={data?.current}
+                    actions={data && <PremiumAction tool="forecast" onClick={() => openTool('forecast')} />}
                     onSelect={(next) => changeFilters({ month: next })}
                     onAnchorChange={setTimelineAnchor}
                 />
@@ -422,17 +439,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                 <b>{signed(delta)}</b>
                             </button>
                         ))}
-                        <AverioButton
-                            className="mt-3"
-                            aria-description={t('stats.premiumFeature')}
-                            onClick={() => setPanel(data.premium ? 'review' : 'upgrade')}
-                        >
-                            <ConceptIcon name="statistics" />
-                            {t('stats.review')}
-                            <span className="text-amber-600 dark:text-amber-300">
-                                <ConceptIcon name="crown" />
-                            </span>
-                        </AverioButton>
+                        <div className="mt-3"><PremiumAction tool="review" onClick={() => openTool('review')} /></div>
                     </AverioCard>
                 )}
             </div>
@@ -492,6 +499,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                 >
                                     {t('moneyBack.title')}
                                 </Link>
+                                <div className="mt-2"><PremiumAction tool="trueCost" onClick={() => openTool('trueCost')} /></div>
                             </div>
                             <AverioCard>
                                 <ReportHeading title={t('stats.twelveMonths')} help={t('stats.twelveMonthsHelp')} />
@@ -523,25 +531,6 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                             </dl>
                         </AverioCard>
                     )}
-                    {data.premium && (
-                        <AverioCard>
-                            <ReportHeading title={t('stats.planning')} />
-                            <div className="grid gap-2 sm:grid-cols-3">
-                                {tools.map((tool) => (
-                                    <AverioButton
-                                        key={tool}
-                                        aria-description={t('stats.premiumFeature')}
-                                        onClick={() => setPanel(tool)}
-                                    >
-                                        {t('stats.' + tool)}
-                                        <span className="text-amber-600 dark:text-amber-300">
-                                            <ConceptIcon name="crown" />
-                                        </span>
-                                    </AverioButton>
-                                ))}
-                            </div>
-                        </AverioCard>
-                    )}
                     {panel !== null && (
                         <AverioDialog
                             open
@@ -549,6 +538,8 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                             title={panelTitle}
                             closeLabel={t('common.actions.close')}
                             onDismiss={() => setPanel(null)}
+                            wide={typeof panel === 'string' && panel !== 'upgrade'}
+                            className={typeof panel === 'string' && panel !== 'upgrade' ? 'max-[600px]:h-dvh max-[600px]:rounded-none' : ''}
                         >
                             {typeof panel === 'object' ? (
                                 panel.category.id ? (
@@ -566,15 +557,23 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                             ) : panel === 'upgrade' ? (
                                 <p>{t('stats.premiumHelp')}</p>
                             ) : (
-                                <PremiumReports
-                                    key={panel}
-                                    scope={scope}
-                                    data={data}
-                                    tool={panel}
-                                    to={to}
-                                    today={today}
-                                    onCategory={(category, periods) => setPanel({ category, periods })}
-                                />
+                                <div className="grid gap-5">
+                                    <div className="flex flex-wrap gap-2 text-xs font-semibold" aria-label={t('stats.reportContext')}>
+                                        {[t(personal ? 'stats.mine' : 'stats.household'), currency,
+                                            ...(panel === 'compare' ? [] : [panel === 'forecast' ? t('stats.forecastFromToday', { date: today }) : `${data.current.from} – ${to}`])].map((value) => (
+                                            <span key={value} className="rounded-full bg-emerald-50 px-3 py-1.5 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{value}</span>
+                                        ))}
+                                    </div>
+                                    <PremiumReports
+                                        key={panel}
+                                        scope={scope}
+                                        data={data}
+                                        tool={panel}
+                                        to={to}
+                                        today={today}
+                                        onCategory={(category, periods) => setPanel({ category, periods })}
+                                    />
+                                </div>
                             )}
                         </AverioDialog>
                     )}
