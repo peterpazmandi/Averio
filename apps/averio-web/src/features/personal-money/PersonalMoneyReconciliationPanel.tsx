@@ -1,4 +1,5 @@
 import { InfoPopover } from '../../shared/components/ui/InfoPopover';
+import { reportKeys } from '../statistics/reportQueries';
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { format } from 'date-fns';
@@ -64,6 +65,7 @@ export function PersonalMoneyReconciliationPanel({ userId, householdId, wallet }
 
     const refresh = async () => {
         await client.invalidateQueries({ queryKey: personalMoneyKeys.mine(userId, householdId) });
+        await client.invalidateQueries({ queryKey: reportKeys.household(userId, householdId) });
     };
     const refund = useMutation({
         mutationFn: () => personalMoneyApi.apiV1HouseholdsHouseholdIdPersonalMoneyMeRefundsPost({

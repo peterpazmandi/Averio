@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import '../../src/i18n';
 import '../../src/index.css';
@@ -8,6 +8,17 @@ import { HouseholdPage } from '../../src/features/household/HouseholdPage';
 
 import { PersonalMoneyCard } from '../../src/features/dashboard/components/PersonalMoneyCard';
 import { personalMoneyKeys } from '../../src/features/personal-money/personalMoneyQueries';
+import { reportKeys } from '../../src/features/statistics/reportQueries';
+
+let reportReads = 0;
+function ReportProbe() {
+    const report = useQuery({
+        queryKey: [...reportKeys.household('user', 'home'), 'EUR', true, 'overview', '2026-10-01'],
+        queryFn: async () => ++reportReads,
+        staleTime: Infinity,
+    });
+    return <span className="sr-only" data-testid="report-probe">{report.data}</span>;
+}
 
 export function DashboardFixture() {
     const client = useQueryClient();
@@ -24,7 +35,7 @@ const rootRoute = createRootRoute({ component: () =>
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <div className="av-ui"><div className="av-shell">
             <header className="av-topbar">Averio</header>
-            <main className="av-content">{new URLSearchParams(location.search).has('dashboard')
+            <main className="av-content"><ReportProbe />{new URLSearchParams(location.search).has('dashboard')
                 ? <DashboardFixture /> : <HouseholdPage userId="user" householdId="home" />}</main>
         </div>
         </div>

@@ -28,6 +28,11 @@ public sealed class HouseholdMember
 
     public HouseholdRole Role { get; private set; }
 
+    public DateTimeOffset? ReviewReminderEnabledAt { get; private set; }
+
+    public void SetReviewReminder(bool enabled, DateTimeOffset now)
+        => ReviewReminderEnabledAt = enabled ? ReviewReminderEnabledAt ?? now : null;
+
     public DateTimeOffset JoinedAtUtc { get; private set; }
     public DateTimeOffset? LeftAtUtc { get; private set; }
     public void Leave(DateTimeOffset now) => LeftAtUtc = now;

@@ -95,7 +95,13 @@ export function InfoPopover({ label, children, id }: InfoPopoverProps) {
                 }
             }}
             className="fixed inset-auto m-0 w-80 max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-xl border border-l-[3px] border-[#E4E7EC] border-l-primary-500 bg-white p-4 text-left text-sm leading-relaxed font-normal tracking-normal whitespace-normal text-[#667085] normal-case shadow-lg outline-none dark:border-[#233044] dark:border-l-primary-500 dark:bg-[#0D1726] dark:text-[#AAB4C4]">
-            <span id={descriptionId}>{children}</span>
+            <span id={descriptionId}>
+                {typeof children === 'string' && children.includes('\n\n')
+                    ? children.split('\n\n').map((paragraph, index) => (
+                        <span role="paragraph" className="block [&:not(:first-child)]:mt-3" key={index}>{paragraph}</span>
+                    ))
+                    : children}
+            </span>
         </span>
     </span>;
 }

@@ -12,6 +12,7 @@ public sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
     {
         builder.ToTable("accounts", table =>
         {
+            table.HasCheckConstraint("ck_accounts_savings_target", "savings_target IS NULL OR (type = 'Savings' AND savings_target > 0)");
             table.HasCheckConstraint("ck_accounts_currency", "currency_code IN ('EUR', 'USD', 'HUF')");
             table.HasCheckConstraint("ck_accounts_scope", "scope IN ('Household', 'Personal')");
             table.HasCheckConstraint("ck_accounts_visibility", "visibility IN ('Household', 'Private')");
@@ -42,6 +43,7 @@ public sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
         builder.Property(x => x.BalanceAnchorDate).HasColumnName("balance_anchor_date");
         builder.Property(x => x.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(30);
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
+        builder.Property(x => x.SavingsTarget).HasColumnName("savings_target").HasPrecision(19, 4);
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsConcurrencyToken();
         builder.Property(x => x.ArchivedAt).HasColumnName("archived_at");
         builder.Property(x => x.CutoverAtUtc).HasColumnName("cutover_at_utc");

@@ -2,6 +2,7 @@ import { ReimbursementRecoveryPanel } from './ReimbursementRecoveryPanel';
 import { DestinationRecoveryPanel } from './DestinationRecoveryPanel';
 import { PaymentDialog } from './PaymentDialog';
 import { InfoPopover } from '../../shared/components/ui/InfoPopover';
+import { reportKeys } from '../statistics/reportQueries';
 import type { ReimbursementPaymentResponse } from '../../shared/api/generated';
 import { EditClaimDialog } from './EditClaimDialog';
 import { transactionQueryKeys } from '../transactions/api/transactionQueries';
@@ -99,7 +100,7 @@ function ClaimStatusDialog({ userId, householdId, claim, status, onClose }: { us
     const submitting = status === 'Submitted';
     const mutation = useMutation({ mutationFn: () => reimbursementsApi.apiV1HouseholdsHouseholdIdReimbursementsClaimIdStatusPut({ householdId, claimId: claim.id,
         changeReimbursementRequest: { expectedVersion: claim.version, status, receiptSubmitted: confirmed, submittedOn: submitting ? submittedOn : null, reference: submitting ? reference.trim() || null : null } }),
-        onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: reimbursementKeys.household(userId, householdId) }), client.invalidateQueries({ queryKey: transactionQueryKeys.all(userId, householdId) }), client.invalidateQueries({ queryKey: moneyBackQueryKeys.household(userId, householdId) }), client.invalidateQueries({ queryKey: notificationKeys.household(userId, householdId) })]); onClose(); },
+        onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: reimbursementKeys.household(userId, householdId) }), client.invalidateQueries({ queryKey: transactionQueryKeys.all(userId, householdId) }), client.invalidateQueries({ queryKey: moneyBackQueryKeys.household(userId, householdId) }), client.invalidateQueries({ queryKey: notificationKeys.household(userId, householdId) }), client.invalidateQueries({ queryKey: reportKeys.household(userId, householdId) })]); onClose(); },
     });
     return <AverioDialog open title={t(submitting ? 'reimbursements.markSubmitted' : status === 'Rejected' ? 'reimbursements.reject' : 'reimbursements.cancel')}
         closeLabel={t('common.actions.close')} onDismiss={onClose} busy={mutation.isPending}

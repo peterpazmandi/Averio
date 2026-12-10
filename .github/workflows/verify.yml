@@ -250,6 +250,7 @@ jobs:
           node tests/deployment-smoke.browser.mjs
           node tests/info-popover.browser.mjs
           node tests/helper-pages.browser.mjs
+          node tests/statistics.browser.mjs
 
       - name: Verify XLSX import browser flows
         timeout-minutes: 10
@@ -409,7 +410,16 @@ jobs:
           fi
 
           node tests/receipt-openapi.mjs
-          npm run api:generate
+          for attempt in 1 2 3; do
+            if npm run api:generate; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "OpenAPI client generation failed; retrying in 30 seconds..."
+            sleep 30
+          done
 
           if [ -n "$(git status --porcelain -- src/shared/api/generated)" ]; then
             git diff -- src/shared/api/generated

@@ -99,6 +99,7 @@ internal sealed class HouseholdMemberConfiguration : IEntityTypeConfiguration<Ho
                 role => role.ToString().ToLowerInvariant(),
                 value => Enum.Parse<HouseholdRole>(value, ignoreCase: true));
 
+        builder.Property(x => x.ReviewReminderEnabledAt).HasColumnName("review_reminder_enabled_at");
         builder.Property(x => x.JoinedAtUtc)
             .HasColumnName("joined_at_utc")
             .IsRequired();

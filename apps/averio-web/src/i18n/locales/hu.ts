@@ -37,6 +37,7 @@ export const hu = {
             ReimbursementSubmissionDue: 'Add be a költségtérítési igényedet',
             ReimbursementPaymentOverdue: 'Nézz rá a késő költségtérítésre',
             RecurringConfirmationDue: 'Nézd át az ismétlődő tranzakciót',
+            MonthlyStatisticsReview: 'Elkészült a havi pénzügyi áttekintésed',
             RecurringNeedsReview: 'Javítsd az ismétlődő szabályt',
             HouseholdTransactionCreated: 'Valaki háztartási tranzakciót rögzített',
             HouseholdTransactionUpdated: 'Valaki módosított egy háztartási tranzakciót',

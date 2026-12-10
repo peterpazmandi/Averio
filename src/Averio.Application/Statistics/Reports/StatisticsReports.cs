@@ -1,0 +1,162 @@
+using System.Globalization;
+using Averio.Application.Accounts.Common;
+using Averio.Application.Common.Abstractions;
+using Averio.Application.Common.Exceptions;
+using Averio.Domain.Accounts;
+using Averio.Domain.Common;
+using Averio.Domain.Households;
+
+namespace Averio.Application.Statistics.Reports;
+
+public sealed record StatisticsContext(Guid HouseholdId, Guid MemberId, CurrencyCode Currency, bool Personal);
+public sealed record StatisticsAmount(DateOnly Day, Guid? CategoryId, string? SystemKey, string Name, string Icon,
+    decimal Income, decimal Expense, decimal Contribution);
+public sealed record StatisticsCategory(Guid? Id, string? SystemKey, string Name, string Icon, string Amount);
+public sealed record StatisticsTotals(DateOnly From, DateOnly To, string Income, string Expenses, string Contributions,
+    IReadOnlyList<StatisticsCategory> Categories);
+public sealed record StatisticsGoal(Guid AccountId, string Name, string? Target, string? Balance, string Contributions,
+    DateTimeOffset Version, bool CanEdit);
+public sealed record StatisticsRecovery(Guid TransactionId, string Description, string Paid, string Received, string Outstanding);
+public sealed record StatisticsWallet(string Opening, string Granted, string Used, string Closing);
+public sealed record StatisticsOverview(bool Premium, bool ReviewReminder, StatisticsTotals Current, StatisticsTotals Previous,
+    IReadOnlyList<StatisticsTotals> Trend, IReadOnlyList<StatisticsGoal> Goals, string Received, string Outstanding, StatisticsWallet? Wallet);
+public sealed record StatisticsReview(StatisticsTotals Typical, IReadOnlyList<StatisticsRecovery> Recoveries);
+public sealed record StatisticsEntry(Guid TransactionId, DateOnly Day, string Transaction, string Item, string Amount);
+public sealed record ForecastEntry(DateOnly Day, string Name, string Amount);
+public sealed record ForecastAccount(Guid Id, string Name, string Balance, IReadOnlyList<ForecastEntry> Entries);
+public sealed record StatisticsBetaPlans(IReadOnlySet<Guid> Households);
+
+public interface IStatisticsReportReader
+{
+    Task<List<StatisticsAmount>> ReadAsync(StatisticsContext scope, DateOnly from, DateOnly to, CancellationToken ct);
+    Task<List<StatisticsGoal>> GoalsAsync(StatisticsContext scope, HouseholdMember member, DateOnly from, DateOnly to, CancellationToken ct);
+    Task<List<StatisticsRecovery>> RecoveriesAsync(StatisticsContext scope, DateOnly from, DateOnly to, CancellationToken ct);
+    Task<StatisticsWallet?> WalletAsync(StatisticsContext scope, DateOnly from, DateOnly to, CancellationToken ct);
+    Task<List<StatisticsEntry>> EntriesAsync(StatisticsContext scope, Guid category, DateOnly from, DateOnly to, int offset, CancellationToken ct);
+    Task<List<ForecastAccount>> ForecastAsync(StatisticsContext scope, DateOnly asOf, int days, CancellationToken ct);
+}
+
+public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository households, IStatisticsReportReader reader,
+    StatisticsBetaPlans plans, IAccountRepository accounts, IUnitOfWork unit, TimeProvider clock)
+{
+    public static string Money(decimal amount) => amount.ToString("0.####", CultureInfo.InvariantCulture);
+    private async Task<Household> HouseholdAsync(Guid id, CancellationToken ct)
+    {
+        var user = actor.UserId ?? throw new AuthenticationFailedException();
+        return await households.GetByIdForUserAsync(id, user, ct) ?? throw new NotFoundException("household", id);
+    }
+    private async Task<(StatisticsContext Scope, HouseholdMember Member)> ScopeAsync(Guid id, string currency, bool personal, bool premium, CancellationToken ct)
+    {
+        var household = await HouseholdAsync(id, ct);
+        if (!CurrencyCode.IsSupported(currency)) throw new BusinessRuleException("unsupported_currency", "Validation_CurrencyInvalid");
+        var member = household.Members.Single(m => m.UserId == actor.UserId && m.LeftAtUtc == null);
+        if (premium && !plans.Households.Contains(id)) throw new ForbiddenException();
+        return (new(id, member.Id, CurrencyCode.From(currency), personal), member);
+    }
+    private static void Range(DateOnly from, DateOnly to)
+    {
+        if (from.Year < 2 || to.Year > 9998 || from > to || to.DayNumber - from.DayNumber > 1096)
+            throw new BusinessRuleException("invalid_report_range", "Validation_CashFlowDateRangeInvalid");
+    }
+    public static StatisticsTotals Total(IEnumerable<StatisticsAmount> rows, DateOnly from, DateOnly to, int divisor = 1)
+    {
+        var period = rows.Where(x => x.Day >= from && x.Day <= to).ToList();
+        var categories = period.Where(x => x.Expense != 0).GroupBy(x => x.CategoryId)
+            .Select(g => new StatisticsCategory(g.Key, g.First().SystemKey, g.First().Name, g.First().Icon, Money(g.Sum(x => x.Expense) / divisor)))
+            .ToList();
+        return new(from, to, Money(period.Sum(x => x.Income) / divisor), Money(period.Sum(x => x.Expense) / divisor),
+            Money(period.Sum(x => x.Contribution) / divisor), categories);
+    }
+    private static DateOnly Start(DateOnly date) => new(date.Year, date.Month, 1);
+    public static DateOnly ComparableEnd(DateOnly end, int offset)
+    {
+        var start = Start(end).AddMonths(offset);
+        var length = DateTime.DaysInMonth(start.Year, start.Month);
+        return start.AddDays((end.Day == DateTime.DaysInMonth(end.Year, end.Month) ? length : Math.Min(end.Day, length)) - 1);
+    }
+    public static StatisticsTotals Typical(IEnumerable<StatisticsAmount> rows, DateOnly to)
+    {
+        var start = Start(to);
+        var partialMonth = to.Day < DateTime.DaysInMonth(to.Year, to.Month);
+        var comparable = Enumerable.Range(-6, 6).SelectMany(n =>
+        {
+            var monthStart = start.AddMonths(n);
+            var days = DateTime.DaysInMonth(monthStart.Year, monthStart.Month);
+            var monthEnd = monthStart.AddDays((partialMonth ? Math.Min(to.Day, days) : days) - 1);
+            return rows.Where(r => r.Day >= monthStart && r.Day <= monthEnd);
+        });
+        return Total(comparable, start.AddMonths(-6), start.AddDays(-1), 6);
+    }
+    public async Task<StatisticsOverview> OverviewAsync(Guid id, string currency, bool personal, DateOnly to, CancellationToken ct)
+    {
+        Range(to, to);
+        var (scope, member) = await ScopeAsync(id, currency, personal, false, ct);
+        var start = Start(to);
+        var rows = await reader.ReadAsync(scope, start.AddMonths(-11), to, ct);
+        var trend = Enumerable.Range(-11, 12).Select(n => {
+            var first = start.AddMonths(n);
+            return Total(rows, first, n == 0 ? to : first.AddMonths(1).AddDays(-1));
+        }).ToList();
+        var recoveries = await reader.RecoveriesAsync(scope, start, to, ct);
+        return new(plans.Households.Contains(id), member.ReviewReminderEnabledAt.HasValue, Total(rows, start, to),
+            Total(rows, start.AddMonths(-1), ComparableEnd(to, -1)), trend,
+            await reader.GoalsAsync(scope, member, start, to, ct),
+            Money(recoveries.Sum(r => decimal.Parse(r.Received, CultureInfo.InvariantCulture))),
+            Money(recoveries.Sum(r => decimal.Parse(r.Outstanding, CultureInfo.InvariantCulture))),
+            personal ? await reader.WalletAsync(scope, start, to, ct) : null);
+    }
+    public async Task<StatisticsReview> ReviewAsync(Guid id, string currency, bool personal, DateOnly to, CancellationToken ct)
+    {
+        Range(to, to);
+        var (scope, _) = await ScopeAsync(id, currency, personal, true, ct);
+        var start = Start(to);
+        var baselineStart = start.AddMonths(-6);
+        var baselineEnd = start.AddDays(-1);
+        var rows = await reader.ReadAsync(scope, baselineStart, baselineEnd, ct);
+        return new(Typical(rows, to),
+            await reader.RecoveriesAsync(scope, start, to, ct));
+    }
+    public async Task<StatisticsTotals> CompareAsync(Guid id, string currency, bool personal, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        Range(from, to);
+        var (scope, _) = await ScopeAsync(id, currency, personal, true, ct);
+        return Total(await reader.ReadAsync(scope, from, to, ct), from, to);
+    }
+    public async Task<List<StatisticsEntry>> EntriesAsync(Guid id, string currency, bool personal, Guid category, DateOnly from, DateOnly to, int offset, CancellationToken ct)
+    {
+        Range(from, to);
+        var (scope, _) = await ScopeAsync(id, currency, personal, false, ct);
+        return await reader.EntriesAsync(scope, category, from, to, Math.Max(0, offset), ct);
+    }
+    public async Task<List<ForecastAccount>> ForecastAsync(Guid id, string currency, bool personal, DateOnly asOf, int days, CancellationToken ct)
+    {
+        Range(asOf, asOf);
+        if (days is not (30 or 60 or 90)) throw new BusinessRuleException("invalid_forecast_range", "Validation_CashFlowDateRangeInvalid");
+        var (scope, _) = await ScopeAsync(id, currency, personal, true, ct);
+        return await reader.ForecastAsync(scope, asOf, days, ct);
+    }
+    public async Task SetReminderAsync(Guid id, bool enabled, CancellationToken ct)
+    {
+        await using var tx = await unit.BeginTransactionAsync(ct);
+        var (_, member) = await ScopeAsync(id, "EUR", false, enabled, ct);
+        member.SetReviewReminder(enabled, clock.GetUtcNow());
+        await unit.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task SetGoalAsync(Guid id, Guid accountId, decimal? target, DateTimeOffset version, CancellationToken ct)
+    {
+        await using var tx = await unit.BeginTransactionAsync(ct);
+        var household = await HouseholdAsync(id, ct);
+        var member = household.Members.Single(m => m.UserId == actor.UserId && m.LeftAtUtc == null);
+        var account = await accounts.GetVisibleByIdAsync(id, member.Id, accountId, ct) ?? throw new NotFoundException("account", accountId);
+        if (!AccountAccess.CanModify(account, member)) throw new ForbiddenException();
+        if (account.Status != AccountStatus.Active || account.Type != AccountType.Savings || account.UpdatedAt != version)
+            throw new ConflictException("account_changed", "Error_AccountChanged");
+        if (target is <= 0m) throw new BusinessRuleException("invalid_savings_target", "Validation_TransactionAmountInvalid");
+        account.SetSavingsTarget(target, clock.GetUtcNow());
+        await unit.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+}
+

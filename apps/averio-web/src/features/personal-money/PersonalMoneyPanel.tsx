@@ -18,6 +18,7 @@ import { personalMoneyApi, personalMoneyQueries, personalMoneyKeys } from './per
 import { ConceptIcon } from '../../shared/components/concept/ConceptIcon';
 import { RecurringAllowanceManager, MyRecurringAllowances } from './RecurringAllowanceManager';
 import { PersonalMoneyReconciliationPanel, HouseholdBoundaryFlowPanel } from './PersonalMoneyReconciliationPanel';
+import { reportKeys } from '../statistics/reportQueries';
 
 const transactionsApi = new TransactionsApi(generatedApiConfiguration);
 const decimalPattern = /^[0-9]+([.,][0-9]{1,4})?$/;
@@ -90,6 +91,7 @@ export function PersonalMoneyPanel({ userId, householdId, household }: {
     };
     const refresh = async () => {
         await client.invalidateQueries({ queryKey: personalMoneyKeys.mine(userId, householdId) });
+        await client.invalidateQueries({ queryKey: reportKeys.household(userId, householdId) });
         await client.invalidateQueries({ queryKey: transactionQueryKeys.all(userId, householdId) });
         await client.invalidateQueries({ queryKey: ['personal-money', userId, householdId, 'eligible-expenses'] });
     };

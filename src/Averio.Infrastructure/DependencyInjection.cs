@@ -113,6 +113,10 @@ public static class DependencyInjection
         services.AddScoped<ITransactionRepository, TransactionRepository>();
         services.AddScoped<Averio.Application.Transactions.Refunds.IItemRefundRepository, ItemRefundRepository>();
         services.AddScoped<ITransactionAggregateRepository, TransactionAggregateRepository>();
+        var premiumIds = (configuration["Statistics:PremiumHouseholds"] ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(Guid.Parse).ToHashSet();
+        services.AddSingleton(new Averio.Application.Statistics.Reports.StatisticsBetaPlans(premiumIds));
+        services.AddScoped<Averio.Application.Statistics.Reports.IStatisticsReportReader, StatisticsReportReader>();
         services.AddScoped<Averio.Application.Statistics.GetBoundaryCashFlow.IBoundaryFlowRepository, BoundaryFlowRepository>();
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<IUserSessionService, UserSessionService>();

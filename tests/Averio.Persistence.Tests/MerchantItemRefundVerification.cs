@@ -7,6 +7,11 @@ using Averio.Application.Transactions.CreateTransaction;
 using Averio.Application.Transactions.UpdateTransaction;
 using Averio.Application.Transactions.VoidTransaction;
 using Averio.Application.Transactions.Refunds;
+using Averio.Application.Dashboard.GetDashboard;
+using Averio.Application.Statistics.Reports;
+using Averio.Application.Accounts.ArchiveAccount;
+using Averio.Application.Accounts.RestoreAccount;
+using System.Globalization;
 using Averio.Domain.Accounts;
 using Averio.Domain.Common;
 using Averio.Domain.Categories;
@@ -31,6 +36,10 @@ internal static class MerchantItemRefundVerification
             db.Accounts.Add(account); await db.SaveChangesAsync(ct); accountId = account.Id;
             categoryB = await db.Categories.Where(x => x.IsBase && x.Kind == CategoryKind.Expense && x.Id != TestIds.Groceries).Select(x => x.Id).FirstAsync(ct);
         }
+        StatisticsTotals before;
+        await using (var scope = services.CreateAsyncScope())
+            before = (await scope.ServiceProvider.GetRequiredService<StatisticsReports>()
+                .OverviewAsync(f.HouseholdId, "EUR", false, day, ct)).Current;
         var purchaseId = await Post(TransactionKind.Expense, [new("Item A",TestIds.Groceries,100),new("Item B",categoryB,200)], day.AddDays(-3));
         var purchase = await Read(purchaseId); var itemA = purchase.Items.Single(x=>x.Description=="Item A").Id; var itemB = purchase.Items.Single(x=>x.Description=="Item B").Id;
         var request = new RecordItemRefund(itemA,25.0001m,day.AddDays(-2),Guid.NewGuid(),purchase.UpdatedAt,true);
@@ -66,6 +75,35 @@ internal static class MerchantItemRefundVerification
         }
         Check(await Balance(day)==balanceBeforeLink,"Linking an existing credit counted cash twice");
         Check((await Read(creditId)).Kind==TransactionKind.Refund,"Linked credit remains income");
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var report = (await scope.ServiceProvider.GetRequiredService<StatisticsReports>()
+                .OverviewAsync(f.HouseholdId, "EUR", false, day, ct)).Current;
+            var dashboard = await scope.ServiceProvider.GetRequiredService<GetDashboardHandler>().HandleAsync(f.HouseholdId, ct);
+            var dashboardMonth = dashboard.CashFlow.Single(x => x.Currency == "EUR" && x.PeriodStart == new DateOnly(day.Year, day.Month, 1));
+            var monthStart = new DateOnly(day.Year, day.Month, 1);
+            var refundIncome = 10m + (day.AddDays(-1) >= monthStart ? 50m : 0m)
+                + (day.AddDays(-2) >= monthStart ? 25.0001m : 0m);
+            var grossPurchase = day.AddDays(-3) >= monthStart ? 300m : 0m;
+            Check(decimal.Parse(report.Income, CultureInfo.InvariantCulture) - decimal.Parse(before.Income, CultureInfo.InvariantCulture) == refundIncome
+                && decimal.Parse(report.Expenses, CultureInfo.InvariantCulture) - decimal.Parse(before.Expenses, CultureInfo.InvariantCulture) == grossPurchase,
+                "Statistics must report the original purchase and refund credits on their own dates");
+            Check(dashboardMonth.IncomeAmount == decimal.Parse(report.Income, CultureInfo.InvariantCulture)
+                && dashboardMonth.ExpenseAmount == decimal.Parse(report.Expenses, CultureInfo.InvariantCulture),
+                "Dashboard and Statistics must reconcile after item refunds");
+            await scope.ServiceProvider.GetRequiredService<ArchiveAccountHandler>().HandleAsync(f.HouseholdId, accountId, ct);
+            try
+            {
+                var archived = await scope.ServiceProvider.GetRequiredService<GetDashboardHandler>().HandleAsync(f.HouseholdId, ct);
+                var archivedMonth = archived.CashFlow.Single(x => x.Currency == "EUR" && x.PeriodStart == monthStart);
+                Check(archivedMonth.IncomeAmount == dashboardMonth.IncomeAmount && archivedMonth.ExpenseAmount == dashboardMonth.ExpenseAmount,
+                    "Archiving an account must not remove its cash-flow history");
+            }
+            finally
+            {
+                await scope.ServiceProvider.GetRequiredService<RestoreAccountHandler>().HandleAsync(f.HouseholdId, accountId, ct);
+            }
+        }
         purchase=await Read(purchaseId);
         Check(purchase.Amount==214.9999m && purchase.Items.Single(x=>x.Id==itemB).Amount==140,"Different item refunds changed wrong categories");
         await using (var scope=services.CreateAsyncScope())

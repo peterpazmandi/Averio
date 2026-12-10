@@ -37,6 +37,7 @@ export const de = {
             ReimbursementSubmissionDue: 'Reiche deine Kostenerstattung ein',
             ReimbursementPaymentOverdue: 'Prüfe eine überfällige Kostenerstattung',
             RecurringConfirmationDue: 'Prüfe eine wiederkehrende Transaktion',
+            MonthlyStatisticsReview: 'Dein finanzieller Monatsrückblick ist bereit',
             RecurringNeedsReview: 'Korrigiere eine wiederkehrende Regel',
             HouseholdTransactionCreated: 'Jemand hat eine Haushaltstransaktion hinzugefügt',
             HouseholdTransactionUpdated: 'Jemand hat eine Haushaltstransaktion geändert',

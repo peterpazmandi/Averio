@@ -1,6 +1,9 @@
 using Averio.Application.Common.Exceptions;
 using Averio.Application.PersonalMoney;
 using Averio.Application.Statistics.GetBoundaryCashFlow;
+using Averio.Application.Statistics.Reports;
+using Averio.Application.Dashboard.GetDashboard;
+using System.Globalization;
 using Averio.Application.Transfers;
 using Averio.Domain.Categories;
 using Averio.Domain.Common;
@@ -125,6 +128,19 @@ internal static class PersonalMoneyReconciliationVerification
                 throw new Exception("Boundary report must include funding payouts independently of wallet charges.");
             if (eur.ReturnsToHousehold != 0m)
                 throw new Exception("Voided funding returns must not count as household inflow.");
+            var previousTime = clock.GetUtcNow();
+            clock.Advance(new DateTimeOffset(2026, 10, 17, 12, 0, 0, TimeSpan.Zero) - previousTime);
+            try
+            {
+                var stats = (await scope.ServiceProvider.GetRequiredService<StatisticsReports>()
+                    .OverviewAsync(fixture.HouseholdId, "EUR", false, On, Ct)).Current;
+                var dashboard = await scope.ServiceProvider.GetRequiredService<GetDashboardHandler>().HandleAsync(fixture.HouseholdId, Ct);
+                var month = dashboard.CashFlow.Single(p => p.Currency == "EUR" && p.PeriodStart == new DateOnly(2026, 10, 1));
+                if (month.IncomeAmount != decimal.Parse(stats.Income, CultureInfo.InvariantCulture)
+                    || month.ExpenseAmount != decimal.Parse(stats.Expenses, CultureInfo.InvariantCulture))
+                    throw new Exception("Dashboard and Statistics must reconcile boundary transfers without exposing private purchases.");
+            }
+            finally { clock.Advance(previousTime - clock.GetUtcNow()); }
         }
 
         user.UserId = fixture.MemberUserId;
