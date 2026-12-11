@@ -34,6 +34,10 @@ public sealed class ReceiptProcessor(IReceiptRepository receipts, IReceiptDocume
             var extracted = await extractor.ExtractAsync(bytes, catalog, timeout.Token);
             stage = "validation";
             var result = ReceiptDraftValidation.Validate(extracted);
+            if (result.Warnings.Contains("amount_format_normalized") || result.Warnings.Contains("amount_format_needs_review"))
+                log.LogInformation("Receipt amount formatting handled: ScanId={ScanId}, Normalized={Normalized}, NeedsReview={NeedsReview}, MissingTotal={MissingTotal}, MissingLineAmounts={MissingLineAmounts}",
+                    scan.Id, result.Warnings.Contains("amount_format_normalized"), result.Warnings.Contains("amount_format_needs_review"),
+                    result.Total is null, result.Lines.Count(line => line.Amount is null));
             var allowed = catalog.Select(c => c.Id).ToHashSet();
             result = result with { Lines = result.Lines.Select(line => line with {
                 SuggestedCategoryId = line.Kind == "Item" && line.SuggestedCategoryId is Guid id && allowed.Contains(id) ? id : null,

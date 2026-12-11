@@ -5,11 +5,28 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Collections.Concurrent;
+using System.Text.Json;
 
 internal static class ReceiptWorkerChecks
 {
     public static async Task RunAsync()
     {
+        foreach (var total in new[] { "1,00 EUR", "PRIVATE_RECEIPT" })
+        {
+            var repository = new Repository(false);
+            var log = new Capture<ReceiptProcessor>();
+            var recoveryProcessor = new ReceiptProcessor(repository, new Documents(), new FormattingExtractor(total),
+                new ReceiptOptions { Enabled = true }, TimeProvider.System, logger: log);
+            if (!await recoveryProcessor.ProcessNextAsync(default)) throw new Exception("Recovered scan was not processed.");
+            var draft = JsonSerializer.Deserialize<ReceiptDraft>(repository.FinishedDraft!);
+            if (draft?.Lines[0].Amount != "1.00" || draft.Total != (total == "1,00 EUR" ? "1.00" : null)
+                || !draft.Warnings.Contains(total == "1,00 EUR" ? "amount_format_normalized" : "amount_format_needs_review"))
+                throw new Exception("Amount recovery did not retain a reviewable draft.");
+            var messages = string.Join("\n", log.Messages);
+            if (!messages.Contains("Receipt amount formatting handled") || !messages.Contains("Outcome=ready")
+                || messages.Contains("PRIVATE_RECEIPT") || messages.Contains("1,00 EUR"))
+                throw new Exception("Recovery must be observable without raw receipt amounts.");
+        }
         foreach (var failCleanupRead in new[] { false, true })
         {
             var repository = new Repository(failCleanupRead);
@@ -182,6 +199,12 @@ internal static class ReceiptWorkerChecks
         public Task<ReceiptDraft> ExtractAsync(byte[] bytes, CancellationToken ct)
             => Task.FromResult(new ReceiptDraft("PRIVATE_RECEIPT", "2026-10-26", "EUR", "1", [new("PRIVATE_RECEIPT", "1", "Item")], []));
     }
+    private sealed class FormattingExtractor(string total) : IReceiptExtractor
+    {
+        public Task<ReceiptDraft> ExtractAsync(byte[] bytes, CancellationToken ct)
+            => Task.FromResult(new ReceiptDraft("PRIVATE_RECEIPT", "2026-12-11", "EUR", total,
+                [new("PRIVATE_RECEIPT", "1.00", "Item")], []));
+    }
     private sealed class Repository(bool failCleanupRead, bool expectFailure = false,
         bool initiallyReady = true, DateTimeOffset? dueAt = null) : IReceiptRepository
     {
@@ -190,6 +213,7 @@ internal static class ReceiptWorkerChecks
         public TaskCompletionSource NoPendingWork = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int available = initiallyReady ? 1 : 0;
         public int ClaimChecks { get; private set; }
+        public string? FinishedDraft { get; private set; }
         public void AddJob() => Interlocked.Exchange(ref available, 1);
         private readonly ReceiptScan scan = ReceiptScan.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), new string('a', 64), 1, DateTimeOffset.UtcNow.AddMinutes(-10));
         public Task<IReadOnlyList<ReceiptScan>> CleanupCandidatesAsync(DateTimeOffset now, CancellationToken ct)
@@ -218,6 +242,7 @@ internal static class ReceiptWorkerChecks
 
         public Task<bool> FinishAsync(Guid id, Guid token, DateTimeOffset now, string? draft, string? failure, bool transient, CancellationToken ct)
         {
+            FinishedDraft = draft;
             if (expectFailure ? draft is not null || failure != "processing_failed" || !transient : draft is null || failure is not null)
                 throw new Exception("Unexpected extraction result.");
             Processed.TrySetResult();

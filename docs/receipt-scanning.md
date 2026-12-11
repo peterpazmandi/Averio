@@ -2,6 +2,14 @@
 
 Receipt scanning creates a private, reviewable draft. Extracted text is untrusted and never writes transactions, balances, categories or allowances.
 
+## Extracted amount formatting
+
+The provider prompt and field descriptions request exact dot-decimal strings without grouping, currency labels or calculations. Application validation also recognizes unambiguous observed formats such as `40 705,00 Ft`, `1.234,56 EUR` and `1,234.56 USD`, including ordinary/nonbreaking grouping spaces and negative discounts. Only matching HUF/EUR/USD currency affixes are removed. A lone separator with three fractional digits (for example `1,234`) is not guessed to be grouping; arithmetic, exponential notation and malformed grouping are not evaluated.
+
+Ambiguous or unreadable amount cells become null with localized `amount_format_needs_review` and existing missing-total/item warnings, preserving other readable rows. The total is never manufactured from the item sum. Source digits are checked before decimal parsing to prevent precision rounding. Numeric bounds, document structure/size limits, exact final reconciliation and explicit posting confirmation remain enforced. Formatting recovery is applied only to provider observations; posted API money validation remains strict.
+
+Safe normalization is observable through `amount_format_normalized` and content-free processor logs. Ready drafts with missing fields require manual correction and are not evidence of improved OCR accuracy. Validate new extraction behavior with the private HU/DE/EN benchmark and real receipts after deployment; do not infer a production success percentage from synthetic tests.
+
 ## Category suggestions and household rules
 
 Gemini receives up to 500 available expense category IDs with hierarchy paths, including custom categories, in the existing extraction call. Clear Item lines may return an optional `suggestedCategoryId`. Unknown, foreign and non-item suggestions are discarded. Inbox/detail reads revalidate against current active categories and prefer an exact remembered household match. The editor labels the source and requires the user to apply a suggestion or select a category manually; uncertainty remains editable/uncategorized.

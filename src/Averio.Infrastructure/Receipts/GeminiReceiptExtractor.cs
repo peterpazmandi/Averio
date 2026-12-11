@@ -68,6 +68,12 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
         Never change an amount or merge a discount into an observed item amount.
         Unknown values must be null. Preserve descriptions in the original language. Amounts must be
         exact decimal strings with dot separator, no grouping, maximum two fractional digits.
+        This applies to BOTH total and EVERY line amount. Normalize printed formatting:
+        "40 705,00 Ft" becomes "40705.00", "1.234,56 EUR" becomes "1234.56",
+        "1,234.56 USD" becomes "1234.56", "-500,00" becomes "-500.00".
+        Never include currency labels/symbols, spaces, thousands separators or calculations
+        inside amount strings. If the numeric value is ambiguous, return JSON null,
+        never "", "unknown", a sum expression, or a guessed amount.
         Amount is the line total, not unit price. Classify each line as Item, Discount, Deposit,
         Tax, Subtotal, Payment or Other. Preserve negative discounts and refunds. Do not invent or
         adjust amounts to force totals to match. Do not include card numbers, loyalty IDs, addresses,
@@ -78,9 +84,9 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
     private const string Schema = """
         {"type":"object","properties":{
           "merchant":{"type":["string","null"]},"date":{"type":["string","null"]},
-          "currency":{"type":["string","null"]},"total":{"type":["string","null"]},
+          "currency":{"type":["string","null"]},"total":{"type":["string","null"],"description":"Observed payable total as a decimal string, e.g. 40705.00. Dot decimal separator; no grouping, spaces, currency suffix or arithmetic. Use null if uncertain."},
           "lines":{"type":"array","items":{"type":"object","properties":{
-            "description":{"type":"string"},"suggestedDescription":{"type":["string","null"]},"suggestedCategoryId":{"type":["string","null"]},"amount":{"type":["string","null"]},
+            "description":{"type":"string"},"suggestedDescription":{"type":["string","null"]},"suggestedCategoryId":{"type":["string","null"]},"amount":{"type":["string","null"],"description":"Printed extended line amount as a decimal string, e.g. -500.00. Dot separator, no grouping/currency/arithmetic; null if uncertain. Preserve negative discounts."},
             "kind":{"type":"string","enum":["Item","Discount","Deposit","Tax","Subtotal","Payment","Other"]}},
             "required":["description","amount","kind","suggestedDescription","suggestedCategoryId"],"additionalProperties":false}}},
           "required":["merchant","date","currency","total","lines"],"additionalProperties":false}
