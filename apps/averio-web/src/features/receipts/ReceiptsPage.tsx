@@ -11,6 +11,7 @@ import { API_BASE_URL } from '../../shared/api/apiConfiguration';
 import { AverioButton } from '../../shared/components/ui/AverioButton';
 import { AverioCard } from '../../shared/components/ui/AverioCard';
 import { AverioDialog } from '../../shared/components/ui/AverioDialog';
+import { InfoPopover } from '../../shared/components/ui/InfoPopover';
 import { ConceptIcon } from '../../shared/components/concept/ConceptIcon';
 import { TransactionEditor } from '../transactions/components/TransactionEditor';
 import { createTransaction } from '../transactions/api/transactionApi';
@@ -153,10 +154,12 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
             <h3 className="font-bold">{t('receipts.capture')}</h3>
 
             {quota && quota.resetsAt && <div className="grid gap-1 text-sm" role="status">
-                <p className="font-semibold">{t('receipts.quota', { used: quota.monthlyUsed, limit: quota.monthlyLimit })}</p>
+                <div className="flex items-center gap-1">
+                    <p className="font-semibold">{t('receipts.quota', { used: quota.monthlyUsed, limit: quota.monthlyLimit })}</p>
+                    <InfoPopover label={t('receipts.quota', { used: quota.monthlyUsed, limit: quota.monthlyLimit })}>{t('receipts.quotaHelp')}</InfoPopover>
+                </div>
                 <p>{t('receipts.quotaReset', { date: new Date(quota.resetsAt).toLocaleString(i18n.resolvedLanguage ?? i18n.language) })}</p>
                 {exhausted && <p className="text-amber-900 dark:text-amber-200">{t('receipts.quotaExhausted')}</p>}
-                <p className="text-xs text-slate-600 dark:text-slate-300">{t('receipts.quotaHelp')}</p>
             </div>}
             {quota && <p className="text-xs text-slate-600 dark:text-slate-300">{t((quota.postedImageRetentionDays ?? 0) > 0 ? 'receipts.retentionHelp' : 'receipts.temporaryHelp', { days: quota.postedImageRetentionDays })}</p>}
             <p className="text-sm text-slate-600 dark:text-slate-300">{t('receipts.photoHelp')}</p>
