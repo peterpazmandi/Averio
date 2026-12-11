@@ -438,15 +438,6 @@ export function TransactionEditor({
             setRefundRefresh('failed');
         }
     }
-    const dirty = Boolean(receiptDraft || receiptEvidence) && editSnapshot !== initialSnapshot;
-    const [confirmClose, setConfirmClose] = useState(false);
-    function dismiss() { if (dirty) setConfirmClose(true); else onCancel(); }
-    useEffect(() => {
-        if (!dirty) return;
-        const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
-        window.addEventListener('beforeunload', warn);
-        return () => window.removeEventListener('beforeunload', warn);
-    }, [dirty]);
     const validReceiptAmount = (value: string) => {
         const normalized = normalizeReceiptAmount(value);
         return normalized !== null && normalized !== '0' && !normalized.startsWith('-');
@@ -478,6 +469,17 @@ export function TransactionEditor({
                 .filter(item => item.receiptLevelDiscountIndices?.includes(index)).map(item => item.key).sort()));
     });
     const receiptValid = !receiptDraft || (reviewConfirmed && !discountAssignmentsChanged && receiptCurrency === currency && receiptReconciles(reviewedTotal, resolvedItems));
+    const pendingDiscountEdits = discountAssignmentsChanged
+        && (Object.keys(discountTargets).length > 0 || Object.keys(discountEligibleItems).length > 0);
+    const dirty = Boolean(receiptDraft || receiptEvidence) && (editSnapshot !== initialSnapshot || pendingDiscountEdits);
+    const [confirmClose, setConfirmClose] = useState(false);
+    function dismiss() { if (dirty) setConfirmClose(true); else onCancel(); }
+    useEffect(() => {
+        if (!dirty) return;
+        const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [dirty]);
 
     function submittedAmount(value: string) {
         // Keep receipt validation and all monetary request fields on the same

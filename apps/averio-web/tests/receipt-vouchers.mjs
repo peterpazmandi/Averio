@@ -60,10 +60,15 @@ export async function verifyReceiptVouchers(browser, url, copies) {
         try {
             await page.goto(url);
             await page.getByRole('button', { name: copy.review, exact: true }).click();
-            await page.getByRole('button', { name: copy.ux.applyCategories.replace('{{count}}', '4'), exact: true }).click();
             const target = amount => page.getByLabel(copy.ux.discountTarget
                 .replace('{{description}}', 'CC UTALVANY ' + amount + ' Ft').replace('{{amount}}', '-' + amount), { exact: true });
             await target('600').selectOption({ label: copy.ux.wholeReceipt });
+            await page.keyboard.press('Escape');
+            const unsaved = page.getByRole('dialog', { name: copy.unsavedTitle, exact: true });
+            await unsaved.waitFor();
+            await unsaved.getByRole('button', { name: copy.keepEditing, exact: true }).click();
+            assert.equal(await target('600').inputValue(), '__receipt__', 'Unapplied voucher selections survive cancelled dismissal.');
+            await page.getByRole('button', { name: copy.ux.applyCategories.replace('{{count}}', '4'), exact: true }).click();
             await target('500').selectOption({ label: copy.ux.wholeReceipt });
             const preview = page.getByRole('region', { name: copy.ux.voucherPreview, exact: true });
             await preview.waitFor();
