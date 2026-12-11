@@ -28,6 +28,8 @@ internal static class ReceiptVerification
         { using var s = provider.CreateScope(); return await Handler(s.ServiceProvider).UploadAsync(f.HouseholdId, operation, new MemoryStream(image), default); }
         async Task<ReceiptScanResult> Get(Guid id)
         { using var s = provider.CreateScope(); return await Handler(s.ServiceProvider).GetAsync(f.HouseholdId, id, default); }
+        async Task<int> Usage()
+        { using var s = provider.CreateScope(); return (await Handler(s.ServiceProvider).CapabilitiesAsync(f.HouseholdId, default)).MonthlyUsed; }
         async Task Discard(ReceiptScanResult scan)
         { using var s = provider.CreateScope(); await Handler(s.ServiceProvider).DiscardAsync(f.HouseholdId, scan.Id, scan.Version, default); }
         async Task<ReceiptScan?> Claim(DateTimeOffset at)
@@ -44,13 +46,16 @@ internal static class ReceiptVerification
             Check(!db.Database.HasPendingModelChanges(), "receipt migration matches model");
         }
         var op = Guid.NewGuid();
+        var initialUsage = await Usage();
         var first = await Upload(op);
+        Check(await Usage() == initialUsage + 1, "pending scan reserves one monthly slot");
         Check(signals.Count == 1 && await NextProcessingAt(now) == now, "upload signals durable queued work");
         Check((await Upload(op)).Id == first.Id && store.Puts == 1 && signals.Count == 2, "idempotent upload wakes pending work");
         var raceOp = Guid.NewGuid();
         var race = await Task.WhenAll(Upload(raceOp), Upload(raceOp));
         Check(race[0].Id == race[1].Id && store.Puts == 2, "concurrent idempotent admission");
         await Discard(await Get(race[0].Id));
+        Check(await Usage() == initialUsage + 1, "discarding unprocessed work releases its reservation");
         user.UserId = f.MemberUserId;
         await Reject<NotFoundException>(() => Get(first.Id));
         using (var scope = provider.CreateScope())
@@ -70,29 +75,37 @@ internal static class ReceiptVerification
         Check(reclaimed.Id == first.Id && reclaimed.Attempts == 2, "expired lease reclaimed");
         Check(!await Finish(initial, now.AddMinutes(3), true), "old lease fenced");
         Check(await Finish(reclaimed, now.AddMinutes(3), true), "retry queued");
+        Check(await Usage() == initialUsage + 1, "automatic retries retain exactly one reservation");
         Check(await Claim(now.AddMinutes(3)) == null, "backoff respected");
         Check(await NextProcessingAt(now.AddMinutes(3)) == now.AddMinutes(4), "recovery sees the durable retry deadline");
         Check((await Claim(now.AddMinutes(5)))!.Attempts == 3, "retry budget");
         Check(await NextProcessingAt(now.AddMinutes(5)) == now.AddMinutes(7), "final attempt still has a recovery deadline");
         Check(await Claim(now.AddMinutes(8)) == null && (await Get(first.Id)).Status == "Failed", "final crash terminal");
+        Check(await Usage() == initialUsage, "exhausted scan attempts do not consume the monthly allowance");
         Check(await NextProcessingAt(now.AddMinutes(8)) is null, "terminal scans do not schedule database checks");
         var ready = await Upload(Guid.NewGuid());
         using (var scope = provider.CreateScope()) Check(await Processor(scope.ServiceProvider).ProcessNextAsync(default), "worker processed");
         var result = await Get(ready.Id);
+        Check(await Usage() == initialUsage + 1, "successful extraction consumes one slot");
         Check(result.Status == "Ready" && result.Draft!.Total == "9.00" && result.Draft.Lines[1].Amount == "-1.00", "ready draft");
         using (var scope = provider.CreateScope()) Check((await Handler(scope.ServiceProvider).ImageAsync(f.HouseholdId, ready.Id, default)).Length > 0, "authorized image");
         await Reject<ConflictException>(() => Discard(ready));
         await Discard(result);
+        Check(await Usage() == initialUsage + 1, "discarding a successful result does not refund its scan");
         Check((await Get(ready.Id)).Draft == null, "discard clears draft");
         using (var scope = provider.CreateScope()) await Reject<NotFoundException>(() => Handler(scope.ServiceProvider).ImageAsync(f.HouseholdId, ready.Id, default));
         var inflight = await Upload(Guid.NewGuid());
         var lease = (await Claim(now))!;
         await Discard(await Get(inflight.Id));
+        Check(await Usage() == initialUsage + 1, "discarding in-flight work releases capacity without charging a successful scan");
         Check(!await Finish(lease, now, false), "discard fences provider completion");
         extract.Fail = true;
         var invalid = await Upload(Guid.NewGuid());
         using (var scope = provider.CreateScope()) await Processor(scope.ServiceProvider).ProcessNextAsync(default);
         Check((await Get(invalid.Id)).Status == "Failed" && (await Get(invalid.Id)).Attempts == 1, "permanent provider error");
+        Check(await Usage() == initialUsage + 1, "permanent extraction failure is not charged");
+        await Discard(await Get(invalid.Id));
+        Check(await Usage() == initialUsage + 1, "discarding a failed scan cannot restore its charge");
         extract.Fail = false;
         options.DailyUploadLimit = 1;
         await Reject<BusinessRuleException>(() => Upload(Guid.NewGuid()));
@@ -141,10 +154,12 @@ internal static class ReceiptVerification
         }
         await store.PutAsync(abandoned.ObjectKey, image, default);
         Check((await Get(abandoned.Id)).Status == "Uploading", "live uploads have time to finish");
+        var beforeInterrupted = await Usage();
         clock.Advance(ReceiptOptions.UploadSettlementWindow);
         var interrupted = await Get(abandoned.Id);
         Check(interrupted.Status == "Failed" && interrupted.FailureCode == "upload_interrupted" && !interrupted.ImageAvailable,
             "crashed uploads become actionable before nightly physical cleanup");
+        Check(await Usage() == beforeInterrupted - 1, "interrupted uploads release capacity before nightly cleanup");
         using (var scope = provider.CreateScope())
         {
             var repository = scope.ServiceProvider.GetRequiredService<IReceiptRepository>();
@@ -160,6 +175,7 @@ internal static class ReceiptVerification
         using (var scope = provider.CreateScope())
             await Processor(scope.ServiceProvider).CleanupAsync(default);
         Check(!store.Files.ContainsKey(abandoned.ObjectKey), "crashed upload is durably cleaned");
+        Check(await Usage() == beforeInterrupted - 1, "physical cleanup does not recharge interrupted uploads");
 
         // A permanently failing object must not block another deletion or an
         // extraction. Retry scheduling also keeps it out of the next poll.

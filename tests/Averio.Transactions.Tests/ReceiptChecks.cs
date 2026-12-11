@@ -13,6 +13,7 @@ internal static class ReceiptChecks
     public static async Task RunAsync()
     {
         await ReceiptWorkerChecks.RunAsync();
+        ReceiptAmountChecks.Run();
         var input = new ReceiptDraft("Bolt", "2026-10-26", "huf", "9000",
             [new("Élelmiszer", "10000", "Item"), new("Kedvezmény", "-1000", "Discount"), new("Kártya", "9000", "Payment")], []);
         var draft = ReceiptDraftValidation.Validate(input);
@@ -43,9 +44,11 @@ internal static class ReceiptChecks
             "balanced swaps still require human review");
         Check(ReceiptDraftValidation.Validate(input with { Date = "10/11/26" }).Date == null, "ambiguous date");
         foreach (var amount in new[] { "1,000", "1e3", "1.234" })
-            await Reject<ReceiptExtractionException>(() => Task.FromResult(ReceiptDraftValidation.Validate(input with { Total = amount })));
-        Check(await RejectDiagnostic(() => Task.FromResult(ReceiptDraftValidation.Validate(input with { Total = "1,234" })))
-            == "total_amount_format_invalid", "amount diagnostics expose a safe reason code");
+        {
+            var review = ReceiptDraftValidation.Validate(input with { Total = amount });
+            Check(review.Total is null && review.Warnings.Contains("total_needs_review")
+                && review.Warnings.Contains("amount_format_needs_review"), "ambiguous amounts stay unknown for explicit review");
+        }
         await Reject<ReceiptExtractionException>(() => Task.FromResult(ReceiptDraftValidation.Validate(input with { Lines = [new("X", "1", "Account")] })));
         await Reject<ReceiptExtractionException>(() => Task.FromResult(ReceiptDraftValidation.Validate(new(null, null, null, null, [], []))));
         await Reject<ReceiptExtractionException>(() => Task.FromResult(ReceiptDraftValidation.Validate(input with { Lines = Enumerable.Repeat(new ReceiptLine("X", "1", "Item"), 301).ToArray() })));

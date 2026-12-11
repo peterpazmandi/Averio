@@ -29,8 +29,70 @@ test('receipt inbox separates history, keeps failures actionable and deduplicate
     assert.equal(receiptInboxRows(scans, true, 'Ready').length, 0);
     assert.equal(receiptPageSize, 10);
 });
-const { assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, suggestReceiptCategory } = load('../src/features/receipts/receiptReview.ts', {
+const { assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, suggestReceiptCategory, suggestReceiptDiscountItem } = load('../src/features/receipts/receiptReview.ts', {
     '../../shared/money/decimalAmount': money,
+});
+
+test('whole-receipt vouchers allocate after product discounts and category totals use net prices', () => {
+    const items = ['399', '399', '699', '2756'].map((amount, index) => ({
+        amount, originalAmount: amount, description: 'Item ' + index, categoryId: index < 3 ? 'food' : 'home',
+    }));
+    const discounts = ['-50', '-44', '-44', '-600', '-500'].map(amount => ({ amount }));
+    const whole = { kind: 'receipt', eligibleItems: [0, 1, 2, 3] };
+    const targets = [2, 1, 0, whole, whole];
+    const result = assignReceiptDiscounts(items, discounts, targets, '3015', 'HUF');
+    assert.equal(result.map(item => item.amount).join(), '260,260,476,2019');
+    assert.equal(result.map(item => item.receiptDiscountAmount).join(), '-95,-95,-173,-737');
+    assert.equal(result.map(item => item.productDiscountAmount).join(), '-44,-44,-50,');
+    assert.equal(money.sumDecimalAmounts(result.filter(item => item.categoryId === 'food').map(item => item.amount)), '996');
+    assert.equal(money.sumDecimalAmounts(result.filter(item => item.categoryId === 'home').map(item => item.amount)), '2019');
+    assert.equal(money.sumDecimalAmounts(result.map(item => item.amount)), '3015');
+    assert.equal(items.map(item => item.amount).join(), '399,399,699,2756', 'Printed item amounts remain unchanged.');
+    assert.equal(assignReceiptDiscounts(result, discounts, targets, '3015', 'HUF').map(item => item.amount).join(), '260,260,476,2019');
+    const merged = assignReceiptDiscounts(items, discounts.slice(0, 3).concat([{ amount: '-1100' }]), [2, 1, 0, whole], '3015', 'HUF');
+    assert.equal(merged.map(item => item.amount).join(), result.map(item => item.amount).join(), 'Splitting a voucher cannot change rounding.');
+    const reordered = assignReceiptDiscounts(items, [discounts[3], discounts[1], discounts[4], discounts[0], discounts[2]],
+        [whole, 1, whole, 2, 0], '3015', 'HUF');
+    assert.equal(reordered.map(item => item.amount).join(), result.map(item => item.amount).join(), 'Product reductions precede receipt vouchers regardless of row order.');
+});
+
+test('receipt-voucher eligibility, minor units and largest-remainder rounding are exact', () => {
+    const whole = eligibleItems => ({ kind: 'receipt', eligibleItems });
+    const items = [{ amount: '100' }, { amount: '200' }, { amount: '50', isReceiptDeposit: true }];
+    const result = assignReceiptDiscounts(items, [{ amount: '-60' }], [whole([0, 1])], '290', 'HUF');
+    assert.equal(result.map(item => item.amount).join(), '80,160,50', 'Excluded deposits retain their full value.');
+    const moved = assignReceiptDiscounts(result, [{ amount: '-60' }], [whole([1])], '290', 'HUF');
+    assert.equal(moved.map(item => item.amount).join(), '100,140,50', 'Eligibility can be revised safely.');
+    for (const currency of ['EUR', 'USD']) {
+        const cents = assignReceiptDiscounts([{ amount: '1' }, { amount: '1' }, { amount: '1' }],
+            [{ amount: '-0.01' }], [whole([0, 1, 2])], '2.99', currency);
+        assert.equal(cents.map(item => item.amount).join(), '0.99,1,1', 'Equal remainders use stable receipt item order.');
+    }
+    const zeroShare = assignReceiptDiscounts([{ amount: '1' }, { amount: '1000' }], [{ amount: '-1' }], [whole([0, 1])], '1000', 'HUF');
+    assert.equal(zeroShare[0].receiptDiscountAmount, '0');
+    assert.equal(zeroShare[0].receiptLevelDiscountIndices.join(), '0', 'Zero-rounded shares still retain eligibility.');
+    const large = assignReceiptDiscounts([{ amount: '99999999999999.99' }, { amount: '99999999999999.99' }],
+        [{ amount: '-0.03' }], [whole([0, 1])], '199999999999999.95', 'EUR');
+    assert.equal(large.map(item => item.amount).join(), '99999999999999.97,99999999999999.98', 'No floating-point conversion for large amounts.');
+    for (const eligible of [[], [0, 0], [-1], [3]]) assert.equal(assignReceiptDiscounts(items, [{ amount: '-60' }], [whole(eligible)], '290', 'HUF'), null);
+    assert.equal(assignReceiptDiscounts(items, [{ amount: '-100' }], [whole([0])], '250', 'HUF'), null, 'Zero-priced items remain unsupported.');
+    assert.equal(assignReceiptDiscounts(items, [{ amount: '-0.5' }], [whole([0, 1])], '349.5', 'HUF'), null);
+    assert.equal(assignReceiptDiscounts(items, [{ amount: '-0.001' }], [whole([0, 1])], '349.999', 'EUR'), null);
+    assert.equal(assignReceiptDiscounts(items, [{ amount: '-60' }], [whole([0, 1])], '291', 'HUF'), null, 'A proposal must reconcile exactly.');
+    assert.equal(assignReceiptDiscounts([{ amount: '1' }], [{ amount: '-999999999999999' }, { amount: '-999999999999999' }],
+        [0, 0], '2', 'HUF'), null, 'Out-of-range intermediate values fail safely without crashing the editor.');
+});
+
+test('voucher payments are not discounts and unassigned voucher scope is never guessed', () => {
+    const draft = { total: '10', lines: [
+        { kind: 'Item', description: 'Green apples', amount: '10' },
+        { kind: 'Payment', description: 'Purchased gift card voucher', amount: '4' },
+        { kind: 'Payment', description: 'Bank card', amount: '6' },
+    ] };
+    assert.equal(receiptItems(draft)[0].amount, '10', 'Payment with a prepaid card does not reduce category spending.');
+    assert.equal(suggestReceiptDiscountItem('CC UTALVANY 600 Ft', [{ description: 'Green apples' }]), -1);
+    assert.equal(suggestReceiptDiscountItem('Green apples discount', [{ description: 'Green apples' }]), 0);
+    assert.equal(suggestReceiptDiscountItem('Green apples discount', [{ description: 'Green apples', isReceiptDeposit: true }]), -1);
 });
 
 test('receipt review retains each product and deposit price in source order', () => {
@@ -59,12 +121,64 @@ test('explicit discount assignment requires a complete exact positive proposal a
     assert.equal(result[1].originalAmount, '3198');
     assert.equal(result[1].discountAmount, '-640');
     assert.equal(items[0].amount, '1999');
-    assert.equal(assignReceiptDiscounts(result, discounts, [1, 0], '3957'), null);
+    assert.equal(assignReceiptDiscounts(result, discounts, [1, 0], '3957').map(item => item.amount).join(), '1399,2558', 'Repeated application never subtracts twice.');
     assert.equal(assignReceiptDiscounts(items, discounts, [-1, 0], '3957'), null);
     assert.equal(assignReceiptDiscounts(items, discounts, [1], '3957'), null);
     assert.equal(assignReceiptDiscounts(items, discounts, [1, 0], '3956'), null);
     assert.equal(assignReceiptDiscounts([{ amount: '1' }, { amount: '10' }], [{ amount: '-2' }], [0], '9'), null);
     assert.equal(assignReceiptDiscounts(items, [{ amount: 'oops' }], [0], '3957'), null);
+});
+
+test('discount reassignment restores tracked discounts while preserving independent corrections', () => {
+    const original = [
+        { amount: '100', originalAmount: '100', description: 'First', categoryId: 'food', rememberCategory: true },
+        { amount: '200', originalAmount: '200', description: 'Second', categoryId: 'home' },
+    ];
+    const discounts = [{ amount: '-10' }, { amount: '-20' }];
+    const first = assignReceiptDiscounts(original, discounts, [0, 0], '270');
+    assert.equal(first.map(item => item.amount).join(), '70,200');
+    assert.equal(first[0].receiptDiscountIndices.join(), '0,1');
+    const reassigned = assignReceiptDiscounts(first, discounts, [1, 1], '270');
+    assert.equal(reassigned.map(item => item.amount).join(), '100,170');
+    assert.equal(reassigned[0].discountAmount, '');
+    assert.equal(reassigned[1].discountAmount, '-30');
+    assert.equal(reassigned[1].receiptDiscountIndices.join(), '0,1');
+    assert.equal(reassigned[0].categoryId, 'food');
+    assert.equal(reassigned[0].rememberCategory, true);
+    const edited = first.map((item, index) => ({ ...item, amount: index === 0 ? '65' : '205' }));
+    const editedBefore = JSON.stringify(edited);
+    const changed = assignReceiptDiscounts(edited, discounts, [1, 0], '270');
+    assert.equal(changed.map(item => item.amount).join(), '75,195', 'Manual -5/+5 corrections survive moving discounts.');
+    assert.equal(changed[0].originalAmount, '100', 'Printed gross evidence is retained.');
+    assert.equal(JSON.stringify(edited), editedBefore, 'The proposal never mutates current edits.');
+    assert.equal(assignReceiptDiscounts(first, discounts, [-1, 0], '270'), null);
+    assert.equal(assignReceiptDiscounts(first, discounts, [1, 0], '269'), null);
+    assert.equal(assignReceiptDiscounts([{ amount: '1', discountAmount: '-10' }, { amount: '100' }], discounts, [0, 0], '81'), null);
+});
+
+test('automatically suggested discount assignments can be moved before confirmation', () => {
+    const items = receiptItems({ total: '28', lines: [
+        { kind: 'Item', description: 'Green apples', amount: '10' },
+        { kind: 'Item', description: 'Blue plums', amount: '20' },
+        { kind: 'Discount', description: 'Green apples', amount: '-2' },
+    ] });
+    assert.equal(items[0].receiptDiscountIndices.join(), '0');
+    const changed = assignReceiptDiscounts(items, [{ amount: '-2' }], [1], '28');
+    assert.equal(changed.map(item => item.amount).join(), '10,18');
+    assert.equal(items.map(item => item.amount).join(), '8,20');
+});
+
+test('failed automatic matching leaves no partial target metadata and unaffected formatting survives reassignment', () => {
+    const items = receiptItems({ total: '27', lines: [
+        { kind: 'Item', description: 'Green apples', amount: '10' },
+        { kind: 'Item', description: 'Blue plums', amount: '20' },
+        { kind: 'Discount', description: 'Green apples', amount: '-2' },
+        { kind: 'Discount', description: 'Unknown coupon', amount: '-1' },
+    ] });
+    assert.equal(items.every(item => item.receiptDiscountIndices.length === 0 && !item.discountAmount), true);
+    const proposal = assignReceiptDiscounts([{ amount: '9', discountAmount: '-1' }, { amount: '20.00' }],
+        [{ amount: '-1' }], [0], '29');
+    assert.equal(proposal[1].amount, '20.00', 'An unaffected amount keeps its entered format and checked state.');
 });
 
 test('OCR-damaged product suffix still allocates the two Tesco discounts exactly once', () => {

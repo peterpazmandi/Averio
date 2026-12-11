@@ -21,6 +21,8 @@ The API stores each upload before signaling its receipt extraction service. The 
 | Claimed, then storage failure | Check the API credentials, bucket/region and private read permissions. `AccessDenied`, `NoSuchBucket`, `NoSuchKey`, `ExpiredToken` and signature errors are distinguished. |
 | Provider HTTP error / timeout | Inspect status, stage and retry outcome. The HTTP budget is 50 seconds and overall processing budget 60 seconds. Retry logs give the next attempt time; the durable queue owns the three-attempt limit. |
 | `invalid_extraction` | Search for `Receipt extraction rejected` by ScanId. Its fixed `DiagnosticReason` distinguishes provider response shape/finish reason, draft JSON, field validation and normalized-size failures. Reasons never include receipt text, values or raw provider content. |
+| `total_amount_format_invalid` in older deployments | Gemini completed, but the application rejected the total string. The amount-recovery update normalizes unambiguous localized decimal/grouping/currency formats. Unknown or ambiguous cells become null with explicit review warnings; usable rows survive. Raw provider amounts are deliberately absent from logs, so this reason alone cannot identify the original format. |
+| `Receipt amount formatting handled` | `Normalized` reports safe format recovery; `NeedsReview`, `MissingTotal` and `MissingLineAmounts` distinguish partial recovery. No price/text is logged. Review-ready does not imply the extracted values were correct or that all fields were recovered. |
 | Result persistence failed / fenced | Check database health or concurrent discard/expiry. A stopped API can leave a lease. The extraction service checks its deadline after startup. |
 | Backend logs `ready`, browser remains queued | Inspect `inbox.poll.failed`, browser network/visibility state and the API/database deployment being queried. Refresh the inbox. |
 
@@ -31,7 +33,7 @@ $env:Receipts__Enabled = 'true'
 dotnet run --project apps/Averio.Api
 ```
 
-Replaying a receipt with the same upload operation ID preserves the existing scan. New operations consume quota. Startup recovery picks up eligible existing queued scans.
+Replaying the same upload operation ID preserves its existing scan, including a terminal failure. A new operation reserves a slot and consumes it only on successful extraction; failure releases it (ADR-065). Deploy the amount-recovery change and upload the photo under a new operation to retry an old terminal formatting failure. Startup recovery picks up eligible queued scans; it does not silently reprocess failed receipts.
 
 ## Logging levels
 

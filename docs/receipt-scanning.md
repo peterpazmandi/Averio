@@ -2,6 +2,16 @@
 
 Receipt scanning creates a private, reviewable draft. Extracted text is untrusted and never writes transactions, balances, categories or allowances.
 
+Receipt-level promotional vouchers can be allocated proportionally across user-selected eligible items after product discounts, with deposits excluded by default. The review previews before-voucher amounts, voucher savings and net item prices. Only positive net item prices are confirmed, making category/cash-flow statistics reflect actual expenditure. Prepaid gift-card tender is payment evidence rather than a discount. No database migration or statistics rewrite is needed; see [ADR-066](decisions/ADR-066-receipt-level-vouchers-and-net-category-spending.md).
+
+## Extracted amount formatting
+
+The provider prompt and field descriptions request exact dot-decimal strings without grouping, currency labels or calculations. Application validation also recognizes unambiguous observed formats such as `40 705,00 Ft`, `1.234,56 EUR` and `1,234.56 USD`, including ordinary/nonbreaking grouping spaces and negative discounts. Only matching HUF/EUR/USD currency affixes are removed. A lone separator with three fractional digits (for example `1,234`) is not guessed to be grouping; arithmetic, exponential notation and malformed grouping are not evaluated.
+
+Ambiguous or unreadable amount cells become null with localized `amount_format_needs_review` and existing missing-total/item warnings, preserving other readable rows. The total is never manufactured from the item sum. Source digits are checked before decimal parsing to prevent precision rounding. Numeric bounds, document structure/size limits, exact final reconciliation and explicit posting confirmation remain enforced. Formatting recovery is applied only to provider observations; posted API money validation remains strict.
+
+Safe normalization is observable through `amount_format_normalized` and content-free processor logs. Ready drafts with missing fields require manual correction and are not evidence of improved OCR accuracy. Validate new extraction behavior with the private HU/DE/EN benchmark and real receipts after deployment; do not infer a production success percentage from synthetic tests.
+
 ## Category suggestions and household rules
 
 Gemini receives up to 500 available expense category IDs with hierarchy paths, including custom categories, in the existing extraction call. Clear Item lines may return an optional `suggestedCategoryId`. Unknown, foreign and non-item suggestions are discarded. Inbox/detail reads revalidate against current active categories and prefer an exact remembered household match. The editor labels the source and requires the user to apply a suggestion or select a category manually; uncertainty remains editable/uncategorized.
@@ -118,7 +128,7 @@ Before setting `RetainPostedImages=true`:
 4. Verify another household member cannot GET the image or DELETE it, even when they can read the shared expense. Confirm transaction editing/voiding and photo deletion remain independent.
 5. Deploy and complete the benchmark below before broad enablement. Disable new scanning if latency/failures/cost exceed your agreed budget; keep cleanup running. Rollback requires preserving the new prefix/deadlines and continuing a compatible worker, not merely restoring the old S3 lifecycle.
 
-`GET /capabilities` now includes `monthlyLimit`, `monthlyUsed`, `resetsAt` and the retention promise for new uploads. Reaching the limit blocks new upload reservations only. Existing drafts, confirmation and photos remain available. Each accepted upload counts once, including failed/discarded uploads; retries preserve the operation ID. The API enforces the limit in the same locked transaction as reservation. The inbox shows aggregate household usage, reset time and clear exhausted/disabled states.
+`GET /capabilities` includes `monthlyLimit`, `monthlyUsed`, `resetsAt` and the retention promise for new uploads. Reaching the limit blocks new reservations only; existing drafts, confirmation and photos remain available. Successful scans count once, including results later discarded. Uploads and processing temporarily reserve a slot. Failed scans release it, including after discard/cleanup, and interrupted uploads release it at their settlement deadline. Retries reuse their operation ID and never reserve twice. The API enforces the limit under the household admission lock. The inbox refreshes aggregate usage when processing finishes. See ADR-065.
 
 `ReceiptScanResult.imageAvailable` controls saved-photo actions. `possibleDuplicate` means the same normalized photo appears in this uploader's active inbox or posted history; it is not a universal duplicate detector. No other member's private information is used. A cropped or retaken photo can evade detection, so the user must still review before confirming.
 
@@ -164,5 +174,5 @@ See [receipt diagnostics](receipt-diagnostics.md) for API, Worker and browser lo
 - Closing an edited receipt review asks whether to keep editing or discard corrections. Reload/closing the browser also warns while corrections are unsaved; corrections are not persisted as a saved draft.
 - A fixed-footer photo action opens a scrollable, zoomable viewer without resetting the review. The original extracted total stays visible beside reconciliation guidance, which reports the exact difference and marks invalid item amounts.
 - Duplicate details resolve a matching receipt through uploader-scoped queries (including recorded receipts whose photo has expired), and show its status/date and transaction link. Hashes are never exposed to the browser.
-- Failed scans offer a replacement-photo action and direct manual entry. Replacement scanning uses another allowance slot; manual entry does not. Manual entry creates an ordinary transaction and leaves the failed scan unchanged, as explained before entry. Provider failures do not imply a poor-quality photo.
+- Failed scans offer a replacement-photo action and direct manual entry. Failure releases the original allowance slot; replacement scanning reserves a slot and consumes it only on success. Manual entry uses no scans, creates an ordinary transaction and leaves the failed scan unchanged. Provider failures do not imply a poor-quality photo.
 

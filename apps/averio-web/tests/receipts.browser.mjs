@@ -7,6 +7,9 @@ import ts from 'typescript';
 import vm from 'node:vm';
 import { verifyLargeReceipt } from './receipt-large-review.mjs';
 import { verifyReceiptOverview } from './receipt-overview.mjs';
+import { verifyReceiptPhoto } from './receipt-photo.mjs';
+import { verifyFailedReceiptQuota } from './receipt-quota.mjs';
+import { verifyReceiptVouchers } from './receipt-vouchers.mjs';
 
 const root = process.cwd();
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', 'localhost', '--port', '5281', '--strictPort'], { cwd: root, stdio: 'ignore' });
@@ -18,6 +21,7 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/i18n/locales/receipts
 const moneyCopyModule = { exports: {} };
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/i18n/locales/personalMoney.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, moneyCopyModule);
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=', 'base64');
+const receiptImage = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="960"><rect width="320" height="960" fill="white"/><text x="20" y="40">Receipt top</text><text x="20" y="940">Receipt bottom</text></svg>';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 let browser;
 try {
@@ -44,7 +48,9 @@ try {
             createdAt: '2026-10-28T08:00:00Z', expiresAt: '2026-11-04T08:00:00Z', failureCode: null,
             postedTransactionId: recorded ? 'transaction' : null, imageAvailable: !photoDeleted, possibleDuplicate: true, matchingReceiptId: 'original',
             draft: recorded ? null : { merchant: 'Shop <script>', date: null, currency: 'EUR', total: '9.00',
-                lines: [{ description: 'FOOD APPLES', suggestedDescription: 'Food Apples', suggestedCategoryId: 'food', categorySuggestionSource: dark ? 'HouseholdRule' : 'Model', amount: '10.00', kind: 'Item' }, { description: manualDiscount ? 'Coupon' : 'Food Apples Discount', amount: '-1.00', kind: 'Discount' },
+                lines: [{ description: 'FOOD APPLES', suggestedDescription: 'Food Apples', suggestedCategoryId: 'food', categorySuggestionSource: dark ? 'HouseholdRule' : 'Model', amount: manualDiscount ? '8.00' : '10.00', kind: 'Item' },
+                    ...(manualDiscount ? [{ description: 'Second item', amount: '2.00', kind: 'Item' }] : []),
+                    { description: manualDiscount ? 'Coupon' : 'Food Apples Discount', amount: '-1.00', kind: 'Discount' },
                     { description: 'Card', amount: '9.00', kind: 'Payment' }], warnings: ['review_required', 'date_missing'] } });
         const queued = () => ({ ...ready(), id: 'new-scan', status: discarded ? 'Discarded' : 'Queued', draft: null, postedTransactionId: null });
         await page.route('**/api/v1/**', async route => {
@@ -62,7 +68,7 @@ try {
             if (pathname.endsWith('/receipt-scans/original')) return json({ ...ready(), id: 'original', status: 'Posted', draft: null, postedTransactionId: 'original-transaction' });
             if (pathname.endsWith('/receipt-scans/original/image') || pathname.endsWith('/receipt-scans/failed/image')) return route.fulfill({ status: 200, contentType: 'image/png', body: png });
             if (pathname.endsWith('/transactions') && req.method() === 'POST') { manualPosts.push(req.postDataJSON()); return json({ id: 'manual-transaction' }); }
-            if (pathname.endsWith('/receipt-scans/scan/image')) return route.fulfill({ status: 200, contentType: 'image/png', body: png });
+            if (pathname.endsWith('/receipt-scans/scan/image')) return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: receiptImage });
             if (pathname.endsWith('/receipt-scans/scan/transaction')) {
                 posts.push(req.postDataJSON());
                 if (failPost) { failPost = false; return fail(409); }
@@ -136,6 +142,7 @@ try {
         await zoom.focus(); await page.keyboard.press('End');
         assert.equal(await zoom.inputValue(), '400');
         assert.equal(await zoomLabel.locator('output').textContent(), '400%');
+        await verifyReceiptPhoto(page, page.getByRole('dialog', { name: copy.expandPhoto, exact: true }), copy);
         await page.keyboard.press('Escape');
         await page.getByRole('dialog', { name: copy.review, exact: true }).getByRole('button', { name: copy.viewMatch, exact: true }).click();
         const matchDialog = page.getByRole('dialog', { name: copy.matchTitle, exact: true });
@@ -154,7 +161,13 @@ try {
         }
         const confirm = page.getByRole('button', { name: copy.confirm, exact: true });
         assert.equal(await confirm.isDisabled(), true);
-        assert.equal(await page.locator('input[type="date"]').inputValue(), '', 'Missing dates must not silently become today.');
+        const dateEntry = page.locator('input[data-localized-date]');
+        const dateText = day => language === 'hu' ? '2026. 10. ' + day + '.' : language === 'de' ? day + '.10.2026' : '10/' + day + '/2026';
+        assert.equal(await dateEntry.inputValue(), '', 'Missing dates must not silently become today.');
+        await dateEntry.fill(language === 'hu' ? '2026. 02. 31.' : language === 'de' ? '31.02.2026' : '02/31/2026');
+        assert.equal(await dateEntry.evaluate(input => input.validity.patternMismatch), true, 'Impossible calendar dates remain invalid.');
+        assert.equal(await page.locator('input[type="date"]').inputValue(), '', 'Invalid localized text cannot retain a stale ISO date.');
+        await dateEntry.fill('');
         const account = page.locator('select').filter({ has: page.locator('option[value="eur"]') });
         assert.equal(await account.inputValue(), '', 'Receipt review requires an explicit account selection.');
         const labelsToggle = page.getByRole('button').filter({ hasText: copy.optionalLabels });
@@ -173,13 +186,22 @@ try {
         await page.getByText(copy.ux.rememberOptions, { exact: true }).click();
         const remember = page.getByRole('checkbox', { name: new RegExp(copy.rememberCategory) });
         assert.equal(await remember.isChecked(), false, 'Household rule sharing is opt-in.');
+        const rememberHelp = page.getByRole('button', { name: new RegExp(copy.rememberCategory) });
+        await rememberHelp.click();
+        await page.getByRole('dialog', { name: copy.rememberCategory, exact: true }).waitFor();
+        assert.equal(await page.getByRole('dialog', { name: copy.rememberCategory, exact: true }).innerText(), copy.rememberCategoryHelp);
+        assert.equal(await remember.isChecked(), false, 'Opening help must not change rule consent.');
+        await page.keyboard.press('Escape');
         if (dark) await remember.check();
         await assertItemAlignment();
         await page.getByLabel(copy.reviewedTotal, { exact: true }).fill('0009,00');
         await page.getByRole('checkbox', { name: copy.reviewConsent }).check();
         await page.locator('input[id$="-amount"]').fill('0009,00');
         assert.deepEqual(errors, [], 'Editing comma-decimal amounts must not crash the compact summary.');
-        await page.locator('input[type="date"]').fill('2026-10-28');
+        await dateEntry.fill(dateText('28'));
+        await dateEntry.blur();
+        assert.equal(await dateEntry.inputValue(), dateText('28'));
+        assert.equal(await page.locator('input[type="date"]').inputValue(), '2026-10-28', 'Localized entry preserves ISO dates for the calendar and API.');
         await account.selectOption('eur');
         await page.getByText(copy.labelsChooseAccount, { exact: true }).waitFor({ state: 'hidden' });
         if (hasWallet) {
@@ -221,10 +243,10 @@ try {
                 assert.equal(await confirm.isEnabled(), true);
             }
         }
-        await page.locator('input[type="date"]').fill('2026-10-29');
+        await dateEntry.fill(dateText('29'));
         assert.equal(await consent.isChecked(), false, 'Changing receipt details invalidates acknowledgement.');
         assert.deepEqual(errors, [], 'Editing comma-decimal amounts must not crash the compact summary.');
-        await page.locator('input[type="date"]').fill('2026-10-28');
+        await dateEntry.fill(dateText('28'));
         await consent.check();
         await confirm.click();
         await page.getByRole('alert').filter({ hasText: 'Please retry' }).waitFor();
@@ -321,15 +343,23 @@ try {
         const applyDiscounts = page.getByRole('button', { name: copy.ux.applyDiscounts, exact: true });
         assert.equal(await applyDiscounts.isDisabled(), true);
         const assignment = page.getByLabel(copy.ux.discountTarget.replace('{{description}}', 'Coupon').replace('{{amount}}', '-1.00'), { exact: true });
-        await assignment.selectOption({ index: 1 });
+        await assignment.selectOption(await page.locator('[data-receipt-item]').nth(0).getAttribute('data-receipt-item'));
         assert.equal(await applyDiscounts.isEnabled(), true);
         await applyDiscounts.click();
-        assert.equal(await applyDiscounts.count(), 0, 'Applied discounts cannot be applied twice.');
+        const reassignDiscounts = page.getByRole('button', { name: copy.ux.reassignDiscounts, exact: true });
+        await reassignDiscounts.waitFor();
+        assert.equal(await assignment.isVisible(), true, 'Assignments remain editable after applying discounts.');
+        await assignment.selectOption(await page.locator('[data-receipt-item]').nth(1).getAttribute('data-receipt-item'));
+        await page.getByText(copy.ux.discountsPending, { exact: true }).waitFor();
+        assert.equal(await page.getByRole('checkbox', { name: copy.reviewConsent }).isDisabled(), true);
+        await reassignDiscounts.click();
+        await reassignDiscounts.click();
         assert.equal(await page.getByRole('button', { name: copy.confirm, exact: true }).isDisabled(), true);
         await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
-        assert.equal(await page.locator('input[id$="-amount"]').inputValue(), '9');
-        await page.getByText(copy.ux.rememberOptions, { exact: true }).click();
-        assert.equal(await page.getByRole('checkbox', { name: new RegExp(copy.rememberCategory) }).isChecked(), false);
+        assert.equal(await page.locator('input[id$="-amount"]').nth(0).inputValue(), '8', 'Previous discount restored on its old item.');
+        assert.equal(await page.locator('input[id$="-amount"]').nth(1).inputValue(), '1', 'Repeated updating applies the discount only once to the new item.');
+        await page.getByText(copy.ux.rememberOptions, { exact: true }).first().click();
+        assert.equal(await page.getByRole('checkbox', { name: new RegExp(copy.rememberCategory) }).first().isChecked(), false);
         assert.equal(posts.length, 2, 'Review actions do not record another expense.');
         await page.screenshot({ path: path.join(artifacts, `simplified-${language}-${dark}-${width}.png`), fullPage: true });
         assert.deepEqual(errors, []);
@@ -337,6 +367,8 @@ try {
     }
     await verifyLargeReceipt(browser, url, artifacts);
     await verifyReceiptOverview(browser, url, artifacts);
+    await verifyFailedReceiptQuota(browser, url);
+    await verifyReceiptVouchers(browser, url, copyModule.exports);
     console.log('PASS receipt inbox, reconciliation, categories, posting/upload retry, discard, disabled state, large item lists and EN/DE/HU mobile/desktop themes');
 } finally { await browser?.close(); server.kill(); }
 
