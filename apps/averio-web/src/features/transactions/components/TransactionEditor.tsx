@@ -72,6 +72,7 @@ interface EditorItem {
     originalDescription?: string;
     originalAmount?: string;
     discountAmount?: string;
+    receiptDiscountIndices?: number[];
     key: string;
     description: string;
     categoryId: string;
@@ -172,7 +173,6 @@ export function TransactionEditor({
     const [reviewedTotal, setReviewedTotal] = useState(receiptDraft?.total ?? '');
     const [reviewConfirmed, setReviewConfirmed] = useState(false);
     const [discountTargets, setDiscountTargets] = useState<Record<number, string>>({});
-    const [discountsAssigned, setDiscountsAssigned] = useState(false);
     const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
     const [checkedItems, setCheckedItems] = useState<Record<string, string>>({});
     const dateInputId = useId();
@@ -448,10 +448,16 @@ export function TransactionEditor({
     const difference = receiptDraft && validReceiptAmount(reviewedTotal) && resolvedItems.every(item => validReceiptAmount(item.amount))
         ? subtractDecimalAmounts(total, normalizeReceiptAmount(reviewedTotal)!) : null;
     const extractedDiscounts = receiptDraft?.lines.filter(line => line.kind === 'Discount') ?? [];
-    const canAssignDiscounts = !!receiptDraft && extractedDiscounts.length > 0 && !discountsAssigned && !items.some(item => item.discountAmount) && !receiptReconciles(reviewedTotal, items);
+    const hasAssignedDiscounts = items.some(item => item.discountAmount);
+    const canAssignDiscounts = !!receiptDraft && extractedDiscounts.length > 0
+        && (hasAssignedDiscounts || !receiptReconciles(reviewedTotal, items));
+    const discountTarget = (index: number) => discountTargets[index]
+        ?? items.find(item => item.receiptDiscountIndices?.includes(index))?.key ?? '';
     const discountProposal = canAssignDiscounts ? assignReceiptDiscounts(items, extractedDiscounts,
-        extractedDiscounts.map((_, index) => items.findIndex(item => item.key === discountTargets[index])), reviewedTotal) : null;
-    const receiptValid = !receiptDraft || (reviewConfirmed && receiptCurrency === currency && receiptReconciles(reviewedTotal, resolvedItems));
+        extractedDiscounts.map((_, index) => items.findIndex(item => item.key === discountTarget(index))), reviewedTotal) : null;
+    const discountAssignmentsChanged = canAssignDiscounts && extractedDiscounts.some((_, index) =>
+        discountTarget(index) !== (items.find(item => item.receiptDiscountIndices?.includes(index))?.key ?? ''));
+    const receiptValid = !receiptDraft || (reviewConfirmed && !discountAssignmentsChanged && receiptCurrency === currency && receiptReconciles(reviewedTotal, resolvedItems));
 
     function submittedAmount(value: string) {
         // Keep receipt validation and all monetary request fields on the same
@@ -703,7 +709,7 @@ export function TransactionEditor({
                 </div>
                 {resolvedItems.map((item, index) => {
                     const expanded = expandedItems.has(item.key) || !validReceiptAmount(item.amount) || !item.description.trim();
-                    const checkSignature = JSON.stringify([item.description, item.categoryId, item.amount, receiptCurrency]);
+                    const checkSignature = JSON.stringify([item.description, item.categoryId, item.amount, receiptCurrency, item.receiptDiscountIndices]);
                     const checked = !expanded && checkedItems[item.key] === checkSignature;
                     const ItemContainer = receiptDraft ? AverioCard : 'div';
                     return <ItemContainer key={item.key} data-receipt-item={receiptDraft ? item.key : undefined} data-receipt-checked={receiptDraft ? checked : undefined}
@@ -870,17 +876,20 @@ export function TransactionEditor({
                 <p className={'rounded-xl p-3 text-sm ' + (receiptReconciles(reviewedTotal, resolvedItems) ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200' : 'bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200')} role="status">{t(receiptReconciles(reviewedTotal, resolvedItems) ? 'receipts.reconciled' : 'receipts.ux.checkItems')}</p>
                 {canAssignDiscounts && <fieldset className="grid gap-3 rounded-xl border border-amber-300 p-3 dark:border-amber-800" disabled={busy}>
                     <legend className="px-1 font-semibold">{t('receipts.kinds.Discount')}</legend>
-                    <p>{t('receipts.ux.discountsUnassigned', { amount: sumDecimalAmounts(extractedDiscounts.map(line => normalizeReceiptAmount(line.amount ?? '') ?? '0')) })}</p>
-                    <p className="text-xs">{t('receipts.ux.discountAssignmentHelp')}</p>
+                    <div className="flex items-center gap-1">
+                        <p>{t(hasAssignedDiscounts ? 'receipts.ux.discountsAssigned' : 'receipts.ux.discountsUnassigned', { amount: sumDecimalAmounts(extractedDiscounts.map(line => normalizeReceiptAmount(line.amount ?? '') ?? '0')) })}</p>
+                        <InfoPopover label={t('receipts.kinds.Discount')}>{t('receipts.ux.discountAssignmentHelp')}</InfoPopover>
+                    </div>
                     {extractedDiscounts.map((discount, index) => <AverioField key={index}>{t('receipts.ux.discountTarget', { description: discount.description, amount: discount.amount })}
-                        <AverioSelect aria-label={t('receipts.ux.discountTarget', { description: discount.description, amount: discount.amount })} value={discountTargets[index] ?? ''} onChange={event => { setDiscountTargets(current => ({ ...current, [index]: event.target.value })); setReviewConfirmed(false); }}>
+                        <AverioSelect aria-label={t('receipts.ux.discountTarget', { description: discount.description, amount: discount.amount })} value={discountTarget(index)} onChange={event => { setDiscountTargets(current => ({ ...current, [index]: event.target.value })); setReviewConfirmed(false); }}>
                             <option value="">{t('receipts.ux.chooseItem')}</option>
                             {items.map((item, itemIndex) => <option key={item.key} value={item.key}>{itemIndex + 1}. {item.description} · {item.amount}</option>)}
                         </AverioSelect>
                     </AverioField>)}
-                    <AverioButton disabled={busy || !discountProposal} onClick={() => { if (discountProposal) { setItems(discountProposal); setDiscountsAssigned(true); setReviewConfirmed(false); } }}>{t('receipts.ux.applyDiscounts')}</AverioButton>
+                    <AverioButton disabled={busy || !discountProposal} onClick={() => { if (discountProposal) { setItems(discountProposal); setReviewConfirmed(false); } }}>{t(hasAssignedDiscounts ? 'receipts.ux.reassignDiscounts' : 'receipts.ux.applyDiscounts')}</AverioButton>
+                    {discountAssignmentsChanged && <p role="status" className="text-sm text-amber-900 dark:text-amber-200">{t('receipts.ux.discountsPending')}</p>}
                 </fieldset>}
-                <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" name="receipt-review-confirmation" className="size-4 shrink-0 accent-emerald-500" checked={reviewConfirmed} disabled={busy}
+                <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" name="receipt-review-confirmation" className="size-4 shrink-0 accent-emerald-500" checked={reviewConfirmed} disabled={busy || discountAssignmentsChanged}
                     onChange={event => setReviewConfirmed(event.target.checked)} />{t('receipts.reviewConsent')}</label>
             </AverioCard>}
             {error && <p role="alert" className="text-red-700 dark:text-red-400">{error} {rule && t('recurring.updatedElsewhere')}</p>}

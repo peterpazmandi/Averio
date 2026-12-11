@@ -59,12 +59,64 @@ test('explicit discount assignment requires a complete exact positive proposal a
     assert.equal(result[1].originalAmount, '3198');
     assert.equal(result[1].discountAmount, '-640');
     assert.equal(items[0].amount, '1999');
-    assert.equal(assignReceiptDiscounts(result, discounts, [1, 0], '3957'), null);
+    assert.equal(assignReceiptDiscounts(result, discounts, [1, 0], '3957').map(item => item.amount).join(), '1399,2558', 'Repeated application never subtracts twice.');
     assert.equal(assignReceiptDiscounts(items, discounts, [-1, 0], '3957'), null);
     assert.equal(assignReceiptDiscounts(items, discounts, [1], '3957'), null);
     assert.equal(assignReceiptDiscounts(items, discounts, [1, 0], '3956'), null);
     assert.equal(assignReceiptDiscounts([{ amount: '1' }, { amount: '10' }], [{ amount: '-2' }], [0], '9'), null);
     assert.equal(assignReceiptDiscounts(items, [{ amount: 'oops' }], [0], '3957'), null);
+});
+
+test('discount reassignment restores tracked discounts while preserving independent corrections', () => {
+    const original = [
+        { amount: '100', originalAmount: '100', description: 'First', categoryId: 'food', rememberCategory: true },
+        { amount: '200', originalAmount: '200', description: 'Second', categoryId: 'home' },
+    ];
+    const discounts = [{ amount: '-10' }, { amount: '-20' }];
+    const first = assignReceiptDiscounts(original, discounts, [0, 0], '270');
+    assert.equal(first.map(item => item.amount).join(), '70,200');
+    assert.equal(first[0].receiptDiscountIndices.join(), '0,1');
+    const reassigned = assignReceiptDiscounts(first, discounts, [1, 1], '270');
+    assert.equal(reassigned.map(item => item.amount).join(), '100,170');
+    assert.equal(reassigned[0].discountAmount, '');
+    assert.equal(reassigned[1].discountAmount, '-30');
+    assert.equal(reassigned[1].receiptDiscountIndices.join(), '0,1');
+    assert.equal(reassigned[0].categoryId, 'food');
+    assert.equal(reassigned[0].rememberCategory, true);
+    const edited = first.map((item, index) => ({ ...item, amount: index === 0 ? '65' : '205' }));
+    const editedBefore = JSON.stringify(edited);
+    const changed = assignReceiptDiscounts(edited, discounts, [1, 0], '270');
+    assert.equal(changed.map(item => item.amount).join(), '75,195', 'Manual -5/+5 corrections survive moving discounts.');
+    assert.equal(changed[0].originalAmount, '100', 'Printed gross evidence is retained.');
+    assert.equal(JSON.stringify(edited), editedBefore, 'The proposal never mutates current edits.');
+    assert.equal(assignReceiptDiscounts(first, discounts, [-1, 0], '270'), null);
+    assert.equal(assignReceiptDiscounts(first, discounts, [1, 0], '269'), null);
+    assert.equal(assignReceiptDiscounts([{ amount: '1', discountAmount: '-10' }, { amount: '100' }], discounts, [0, 0], '81'), null);
+});
+
+test('automatically suggested discount assignments can be moved before confirmation', () => {
+    const items = receiptItems({ total: '28', lines: [
+        { kind: 'Item', description: 'Green apples', amount: '10' },
+        { kind: 'Item', description: 'Blue plums', amount: '20' },
+        { kind: 'Discount', description: 'Green apples', amount: '-2' },
+    ] });
+    assert.equal(items[0].receiptDiscountIndices.join(), '0');
+    const changed = assignReceiptDiscounts(items, [{ amount: '-2' }], [1], '28');
+    assert.equal(changed.map(item => item.amount).join(), '10,18');
+    assert.equal(items.map(item => item.amount).join(), '8,20');
+});
+
+test('failed automatic matching leaves no partial target metadata and unaffected formatting survives reassignment', () => {
+    const items = receiptItems({ total: '27', lines: [
+        { kind: 'Item', description: 'Green apples', amount: '10' },
+        { kind: 'Item', description: 'Blue plums', amount: '20' },
+        { kind: 'Discount', description: 'Green apples', amount: '-2' },
+        { kind: 'Discount', description: 'Unknown coupon', amount: '-1' },
+    ] });
+    assert.equal(items.every(item => item.receiptDiscountIndices.length === 0 && !item.discountAmount), true);
+    const proposal = assignReceiptDiscounts([{ amount: '9', discountAmount: '-1' }, { amount: '20.00' }],
+        [{ amount: '-1' }], [0], '29');
+    assert.equal(proposal[1].amount, '20.00', 'An unaffected amount keeps its entered format and checked state.');
 });
 
 test('OCR-damaged product suffix still allocates the two Tesco discounts exactly once', () => {

@@ -22,13 +22,13 @@ export async function verifyFailedReceiptQuota(browser, url) {
     });
     try {
         await page.goto(url);
-        await page.getByText('Household scans this month: 1 / 1', { exact: true }).waitFor();
         await page.getByRole('button', { name: 'Scan receipt', exact: true }).click();
+        await page.locator('#receipt-upload-panel').getByText('Household scans this month: 1 / 1', { exact: true }).waitFor();
         assert.equal(await page.getByRole('button', { name: 'Choose image', exact: true }).isDisabled(), true);
         const readsBeforeFailure = capabilitiesReads;
         failed = true;
         // Wait for the existing inbox poll; do not click Refresh or reload.
-        await page.getByText('Household scans this month: 0 / 1', { exact: true }).waitFor();
+        await page.locator('#receipt-upload-panel').getByText('Household scans this month: 0 / 1', { exact: true }).waitFor();
         assert.ok(capabilitiesReads > readsBeforeFailure, 'Terminal status refreshes quota automatically.');
         assert.equal(await page.getByRole('button', { name: 'Choose image', exact: true }).isEnabled(), true,
             'A failed last scan restores the ability to select a replacement.');

@@ -1,5 +1,5 @@
 import type { ReceiptDraft } from '../../shared/api/generated';
-import { normalizeBalanceInput, sumDecimalAmounts } from '../../shared/money/decimalAmount';
+import { normalizeBalanceInput, subtractDecimalAmounts, sumDecimalAmounts } from '../../shared/money/decimalAmount';
 
 // Compare printed evidence, never AI-renamed descriptions. Require two meaningful
 // matching words and a unique candidate; short codes alone cannot select an item.
@@ -33,13 +33,13 @@ export function receiptItems(draft: ReceiptDraft) {
         categorySuggestionSource: line.categorySuggestionSource ?? undefined,
         description: line.suggestedDescription?.trim() || line.description,
         originalDescription: line.description, originalAmount: line.amount ?? '',
-        discountAmount: '', categoryId: '', amount: line.amount ?? '',
+        discountAmount: '', receiptDiscountIndices: [] as number[], categoryId: '', amount: line.amount ?? '',
     }));
     const discounts = draft.lines.filter(line => line.kind === 'Discount');
     // A printed total that already matches must not have its discounts applied twice.
     if (!discounts.length || receiptReconciles(draft.total ?? '', items)) return items;
-    const proposed = items.map(item => ({ ...item }));
-    for (const discount of discounts) {
+    const proposed = items.map(item => ({ ...item, receiptDiscountIndices: [] as number[] }));
+    for (const [index, discount] of discounts.entries()) {
         const amount = normalizeReceiptAmount(discount.amount ?? '');
         if (!amount?.startsWith('-')) return items;
         const candidates = lines.flatMap((line, index) => line.kind === 'Item'
@@ -50,6 +50,7 @@ export function receiptItems(draft: ReceiptDraft) {
         if (gross === null) return items;
         target.amount = sumDecimalAmounts([gross, amount]);
         target.discountAmount = sumDecimalAmounts([target.discountAmount || '0', amount]);
+        target.receiptDiscountIndices.push(index);
     }
     // Suggestions must reconcile as a whole. Ambiguity, free items and unmatched
     // discounts remain manual review; do not spread an unexplained discrepancy.
@@ -60,13 +61,21 @@ export function normalizeReceiptAmount(value: string) {
     return normalizeBalanceInput(value);
 }
 
-// Explicit review assignments use current edited values, never mutate evidence,
-// and only commit as one fully reconciled proposal. Callers prevent reapplication.
-export function assignReceiptDiscounts<T extends { amount: string; discountAmount?: string; originalAmount?: string }>(
+// Undo only tracked discounts before applying the complete new assignment.
+// This preserves manual amount corrections and makes repeated application safe.
+export function assignReceiptDiscounts<T extends { amount: string; discountAmount?: string; originalAmount?: string; receiptDiscountIndices?: number[] }>(
     items: readonly T[], discounts: readonly { amount: string | null }[], targets: readonly number[], total: string,
 ): T[] | null {
-    if (!discounts.length || targets.length !== discounts.length || receiptReconciles(total, items)) return null;
-    const proposal = items.map(item => ({ ...item }));
+    if (!discounts.length || targets.length !== discounts.length
+        || (!items.some(item => item.discountAmount) && receiptReconciles(total, items))) return null;
+    const proposal = [];
+    for (const item of items) {
+        const amount = normalizeReceiptAmount(item.amount);
+        const previousDiscount = normalizeReceiptAmount(item.discountAmount || '0');
+        if (amount === null || previousDiscount === null || (previousDiscount !== '0' && !previousDiscount.startsWith('-'))) return null;
+        proposal.push({ ...item, amount: previousDiscount === '0' ? item.amount : subtractDecimalAmounts(amount, previousDiscount),
+            discountAmount: '', receiptDiscountIndices: [] as number[] });
+    }
     for (let index = 0; index < discounts.length; index++) {
         const target = targets[index];
         const discount = normalizeReceiptAmount(discounts[index].amount ?? '');
@@ -74,9 +83,10 @@ export function assignReceiptDiscounts<T extends { amount: string; discountAmoun
         const item = proposal[target];
         const amount = normalizeReceiptAmount(item.amount);
         if (amount === null) return null;
-        item.originalAmount = item.discountAmount ? item.originalAmount : amount;
+        item.originalAmount = item.originalAmount || amount;
         item.amount = sumDecimalAmounts([amount, discount]);
         item.discountAmount = sumDecimalAmounts([item.discountAmount || '0', discount]);
+        item.receiptDiscountIndices.push(index);
     }
     return receiptReconciles(total, proposal) ? proposal : null;
 }

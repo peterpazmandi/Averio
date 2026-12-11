@@ -47,7 +47,9 @@ try {
             createdAt: '2026-10-28T08:00:00Z', expiresAt: '2026-11-04T08:00:00Z', failureCode: null,
             postedTransactionId: recorded ? 'transaction' : null, imageAvailable: !photoDeleted, possibleDuplicate: true, matchingReceiptId: 'original',
             draft: recorded ? null : { merchant: 'Shop <script>', date: null, currency: 'EUR', total: '9.00',
-                lines: [{ description: 'FOOD APPLES', suggestedDescription: 'Food Apples', suggestedCategoryId: 'food', categorySuggestionSource: dark ? 'HouseholdRule' : 'Model', amount: '10.00', kind: 'Item' }, { description: manualDiscount ? 'Coupon' : 'Food Apples Discount', amount: '-1.00', kind: 'Discount' },
+                lines: [{ description: 'FOOD APPLES', suggestedDescription: 'Food Apples', suggestedCategoryId: 'food', categorySuggestionSource: dark ? 'HouseholdRule' : 'Model', amount: manualDiscount ? '8.00' : '10.00', kind: 'Item' },
+                    ...(manualDiscount ? [{ description: 'Second item', amount: '2.00', kind: 'Item' }] : []),
+                    { description: manualDiscount ? 'Coupon' : 'Food Apples Discount', amount: '-1.00', kind: 'Discount' },
                     { description: 'Card', amount: '9.00', kind: 'Payment' }], warnings: ['review_required', 'date_missing'] } });
         const queued = () => ({ ...ready(), id: 'new-scan', status: discarded ? 'Discarded' : 'Queued', draft: null, postedTransactionId: null });
         await page.route('**/api/v1/**', async route => {
@@ -343,12 +345,20 @@ try {
         await assignment.selectOption({ index: 1 });
         assert.equal(await applyDiscounts.isEnabled(), true);
         await applyDiscounts.click();
-        assert.equal(await applyDiscounts.count(), 0, 'Applied discounts cannot be applied twice.');
+        const reassignDiscounts = page.getByRole('button', { name: copy.ux.reassignDiscounts, exact: true });
+        await reassignDiscounts.waitFor();
+        assert.equal(await assignment.isVisible(), true, 'Assignments remain editable after applying discounts.');
+        await assignment.selectOption({ index: 2 });
+        await page.getByText(copy.ux.discountsPending, { exact: true }).waitFor();
+        assert.equal(await page.getByRole('checkbox', { name: copy.reviewConsent }).isDisabled(), true);
+        await reassignDiscounts.click();
+        await reassignDiscounts.click();
         assert.equal(await page.getByRole('button', { name: copy.confirm, exact: true }).isDisabled(), true);
         await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
-        assert.equal(await page.locator('input[id$="-amount"]').inputValue(), '9');
-        await page.getByText(copy.ux.rememberOptions, { exact: true }).click();
-        assert.equal(await page.getByRole('checkbox', { name: new RegExp(copy.rememberCategory) }).isChecked(), false);
+        assert.equal(await page.locator('input[id$="-amount"]').nth(0).inputValue(), '8', 'Previous discount restored on its old item.');
+        assert.equal(await page.locator('input[id$="-amount"]').nth(1).inputValue(), '1', 'Repeated updating applies the discount only once to the new item.');
+        await page.getByText(copy.ux.rememberOptions, { exact: true }).first().click();
+        assert.equal(await page.getByRole('checkbox', { name: new RegExp(copy.rememberCategory) }).first().isChecked(), false);
         assert.equal(posts.length, 2, 'Review actions do not record another expense.');
         await page.screenshot({ path: path.join(artifacts, `simplified-${language}-${dark}-${width}.png`), fullPage: true });
         assert.deepEqual(errors, []);
