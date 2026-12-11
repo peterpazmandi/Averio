@@ -1,3 +1,4 @@
+import { ReceiptPhotoViewer } from './ReceiptPhotoViewer';
 import { ReceiptProgress } from './ReceiptProgress';
 import { receiptInboxRows, receiptPageSize } from './receiptInbox';
 import { AverioSelect } from '../../shared/components/ui/AverioFormControls';
@@ -309,28 +310,18 @@ function ReceiptPhoto({ householdId, scan, buttonOnly = false, comparison = fals
     const [imageFailed, setImageFailed] = useState(false);
     const [expanded, setExpanded] = useState(false);
     const [zoom, setZoom] = useState(100);
+    const [rotation, setRotation] = useState(0);
     const src = `${API_BASE_URL}/api/v1/households/${encodeURIComponent(householdId)}/receipt-scans/${encodeURIComponent(scan.id)}/image`;
     const retry = <p role="alert">{t('receipts.imageFailed')} <AverioButton onClick={() => setImageFailed(false)}>{t('receipts.retry')}</AverioButton></p>;
     return <>
-        {comparison && <>
-            <label className="mb-3 flex flex-wrap items-center gap-2"><span>{t('receipts.zoom')}</span><output>{zoom}%</output>
-                <input type="range" min="100" max="400" step="25" value={zoom} aria-label={t('receipts.zoom')} onChange={event => setZoom(Number(event.target.value))} />
-            </label>
-            {!imageFailed ? <div className="max-h-[65dvh] overflow-auto rounded-xl" tabIndex={0} role="region" aria-label={t('receipts.imageAlt')}>
-                <img src={src} alt={t('receipts.imageAlt')} style={{ width: zoom + '%', maxWidth: 'none' }} onError={() => setImageFailed(true)} />
-            </div> : retry}
-        </>}
+        {comparison && (!imageFailed ? <ReceiptPhotoViewer src={src} zoom={zoom} rotation={rotation}
+            onZoom={setZoom} onRotate={setRotation} onError={() => setImageFailed(true)} /> : retry)}
         {!buttonOnly && !comparison && (!imageFailed ? <img src={src} alt={t('receipts.imageAlt')} className="max-h-80 w-full rounded-xl bg-slate-100 object-contain dark:bg-slate-900" onError={() => { receiptLog('photo.load_failed', { scanId: scan.id }, 'warn'); setImageFailed(true); }} /> : retry)}
         <AverioButton onClick={() => { setZoom(100); setExpanded(true); }}>{t('receipts.expandPhoto')}</AverioButton>
         {expanded && <AverioDialog open wide title={t('receipts.expandPhoto')} closeLabel={t('common.actions.close')} onDismiss={() => setExpanded(false)}
             actions={<AverioButton onClick={() => setExpanded(false)}>{t('common.actions.close')}</AverioButton>}>
-            <p>{t('receipts.zoomHelp')}</p>
-            <label className="my-3 flex flex-wrap items-center gap-3"><span>{t('receipts.zoom')}</span><output>{zoom}%</output>
-                <input type="range" min="100" max="400" step="25" value={zoom} aria-label={t('receipts.zoom')} onChange={event => setZoom(Number(event.target.value))} />
-            </label>
-            {!imageFailed ? <div className="max-h-[65dvh] overflow-auto" tabIndex={0} role="region" aria-label={t('receipts.imageAlt')}>
-                <img src={src} alt={t('receipts.imageAlt')} style={{ width: zoom + '%', maxWidth: 'none' }} onError={() => setImageFailed(true)} />
-            </div> : retry}
+            {!imageFailed ? <ReceiptPhotoViewer src={src} zoom={zoom} rotation={rotation}
+                onZoom={setZoom} onRotate={setRotation} onError={() => setImageFailed(true)} /> : retry}
         </AverioDialog>}
     </>;
 }

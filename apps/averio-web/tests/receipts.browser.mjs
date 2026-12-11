@@ -7,6 +7,7 @@ import ts from 'typescript';
 import vm from 'node:vm';
 import { verifyLargeReceipt } from './receipt-large-review.mjs';
 import { verifyReceiptOverview } from './receipt-overview.mjs';
+import { verifyReceiptPhoto } from './receipt-photo.mjs';
 
 const root = process.cwd();
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', 'localhost', '--port', '5281', '--strictPort'], { cwd: root, stdio: 'ignore' });
@@ -18,6 +19,7 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/i18n/locales/receipts
 const moneyCopyModule = { exports: {} };
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/i18n/locales/personalMoney.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, moneyCopyModule);
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=', 'base64');
+const receiptImage = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="960"><rect width="320" height="960" fill="white"/><text x="20" y="40">Receipt top</text><text x="20" y="940">Receipt bottom</text></svg>';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 let browser;
 try {
@@ -62,7 +64,7 @@ try {
             if (pathname.endsWith('/receipt-scans/original')) return json({ ...ready(), id: 'original', status: 'Posted', draft: null, postedTransactionId: 'original-transaction' });
             if (pathname.endsWith('/receipt-scans/original/image') || pathname.endsWith('/receipt-scans/failed/image')) return route.fulfill({ status: 200, contentType: 'image/png', body: png });
             if (pathname.endsWith('/transactions') && req.method() === 'POST') { manualPosts.push(req.postDataJSON()); return json({ id: 'manual-transaction' }); }
-            if (pathname.endsWith('/receipt-scans/scan/image')) return route.fulfill({ status: 200, contentType: 'image/png', body: png });
+            if (pathname.endsWith('/receipt-scans/scan/image')) return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: receiptImage });
             if (pathname.endsWith('/receipt-scans/scan/transaction')) {
                 posts.push(req.postDataJSON());
                 if (failPost) { failPost = false; return fail(409); }
@@ -136,6 +138,7 @@ try {
         await zoom.focus(); await page.keyboard.press('End');
         assert.equal(await zoom.inputValue(), '400');
         assert.equal(await zoomLabel.locator('output').textContent(), '400%');
+        await verifyReceiptPhoto(page, page.getByRole('dialog', { name: copy.expandPhoto, exact: true }), copy);
         await page.keyboard.press('Escape');
         await page.getByRole('dialog', { name: copy.review, exact: true }).getByRole('button', { name: copy.viewMatch, exact: true }).click();
         const matchDialog = page.getByRole('dialog', { name: copy.matchTitle, exact: true });
