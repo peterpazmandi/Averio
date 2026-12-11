@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { verifyLargeReceipt } from './receipt-large-review.mjs';
 import { verifyReceiptOverview } from './receipt-overview.mjs';
 import { verifyReceiptPhoto } from './receipt-photo.mjs';
+import { verifyFailedReceiptQuota } from './receipt-quota.mjs';
 
 const root = process.cwd();
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', 'localhost', '--port', '5281', '--strictPort'], { cwd: root, stdio: 'ignore' });
@@ -355,6 +356,7 @@ try {
     }
     await verifyLargeReceipt(browser, url, artifacts);
     await verifyReceiptOverview(browser, url, artifacts);
+    await verifyFailedReceiptQuota(browser, url);
     console.log('PASS receipt inbox, reconciliation, categories, posting/upload retry, discard, disabled state, large item lists and EN/DE/HU mobile/desktop themes');
 } finally { await browser?.close(); server.kill(); }
 

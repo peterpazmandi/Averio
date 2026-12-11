@@ -20,7 +20,7 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
         var now = clock.GetUtcNow();
         var start = ReceiptOptions.MonthStart(now);
         return new(options.Enabled, ReceiptOptions.MaxUploadBytes, options.MonthlyLimit(household, now),
-            await receipts.CountMonthlyUploadsAsync(household, start, start.AddMonths(1), ct), start.AddMonths(1),
+            await receipts.CountMonthlyQuotaUsageAsync(household, start, start.AddMonths(1), now, ct), start.AddMonths(1),
             options.RetainPostedImages ? options.PostedImageRetentionDays : 0);
     }
     public async Task<ReceiptScanResult> UploadAsync(Guid household, Guid operation, Stream input, CancellationToken ct)
@@ -74,7 +74,7 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
             }
             var now = clock.GetUtcNow();
             var start = ReceiptOptions.MonthStart(now);
-            if (await receipts.CountMonthlyUploadsAsync(household, start, start.AddMonths(1), ct) >= options.MonthlyLimit(household, now))
+            if (await receipts.CountMonthlyQuotaUsageAsync(household, start, start.AddMonths(1), now, ct) >= options.MonthlyLimit(household, now))
             {
                 ReceiptMetrics.Uploads.Add(1, new KeyValuePair<string, object?>("outcome", "monthly_limit"));
                 log.LogWarning("Receipt upload rejected: OperationId={OperationId}, Reason=receipt_monthly_limit", operation);

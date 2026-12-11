@@ -13,8 +13,19 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
         => Owned(h,m).SingleOrDefaultAsync(x => x.OperationId == op, ct);
     public Task<int> CountUploadsAsync(Guid h, Guid m, DateTimeOffset since, CancellationToken ct)
         => Owned(h,m).CountAsync(x => x.CreatedAt >= since, ct);
-    public Task<int> CountMonthlyUploadsAsync(Guid h, DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
-        => db.Set<ReceiptScan>().CountAsync(x => x.HouseholdId == h && x.CreatedAt >= start && x.CreatedAt < end, ct);
+    public Task<int> CountMonthlyQuotaUsageAsync(Guid h, DateTimeOffset start, DateTimeOffset end, DateTimeOffset now, CancellationToken ct)
+        // Successful results stay charged after posting, discard or image cleanup.
+        // Active uploads/jobs reserve capacity under the household admission lock.
+        // Failed jobs and interrupted/expired reservations release capacity without
+        // waiting for physical document cleanup. Provider retries reuse one row.
+        => db.Set<ReceiptScan>().CountAsync(x => x.HouseholdId == h && x.CreatedAt >= start && x.CreatedAt < end
+            && (x.Status == ReceiptScanStatus.Ready || x.Status == ReceiptScanStatus.Posted
+                || (x.Status == ReceiptScanStatus.Discarded && x.Attempts > 0 && x.FailureCode == null)
+                || (x.ExpiresAt > now && (
+                    (x.Status == ReceiptScanStatus.Uploading && x.CreatedAt > now - ReceiptOptions.UploadSettlementWindow)
+                    || x.Status == ReceiptScanStatus.Queued
+                    || (x.Status == ReceiptScanStatus.Processing
+                        && (x.Attempts < ReceiptOptions.MaxAttempts || x.LeaseUntil > now))))), ct);
     public async Task<IReadOnlySet<string>> DuplicateHashesAsync(Guid h, Guid m, string[] hashes, DateTimeOffset now, CancellationToken ct)
         => (await Owned(h, m).Where(x => hashes.Contains(x.ContentHash)
                 && (x.Status == ReceiptScanStatus.Posted || (x.ExpiresAt > now
@@ -43,7 +54,10 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
         => Owned(h,m).SingleOrDefaultAsync(x => x.Id == id, ct);
     public async Task<bool> DiscardAsync(Guid id, Guid version, DateTimeOffset now, CancellationToken ct)
         => await db.Set<ReceiptScan>().Where(x => x.Id == id && x.Version == version && x.Status != ReceiptScanStatus.Posted)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, ReceiptScanStatus.Discarded)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.FailureCode, x => x.Status == ReceiptScanStatus.Failed ? x.FailureCode ?? "processing_failed" :
+                    x.Status == ReceiptScanStatus.Uploading || x.Status == ReceiptScanStatus.Queued || x.Status == ReceiptScanStatus.Processing
+                        ? x.FailureCode ?? "scan_cancelled" : x.FailureCode)
+                .SetProperty(x => x.Status, ReceiptScanStatus.Discarded)
                 .SetProperty(x => x.DraftJson, (string?)null).SetProperty(x => x.LeaseToken, (Guid?)null)
                 .SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null)
                 .SetProperty(x => x.Version, Guid.NewGuid()).SetProperty(x => x.UpdatedAt, now), ct) == 1;
@@ -121,7 +135,10 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
         => await Expired(now).AsNoTracking().OrderBy(x => x.NextAttemptAt).ThenBy(x => x.CreatedAt).ThenBy(x => x.Id).Take(50).ToListAsync(ct);
     public async Task<bool> ExpireAsync(Guid id, DateTimeOffset now, CancellationToken ct)
         => await Expired(now).Where(x => x.Id == id)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, x => x.Status == ReceiptScanStatus.Posted ? ReceiptScanStatus.Posted : ReceiptScanStatus.Discarded)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.FailureCode, x => x.Status == ReceiptScanStatus.Failed ? x.FailureCode ?? "processing_failed" :
+                    x.Status == ReceiptScanStatus.Uploading || x.Status == ReceiptScanStatus.Queued || x.Status == ReceiptScanStatus.Processing
+                        ? x.FailureCode ?? "scan_expired" : x.FailureCode)
+                .SetProperty(x => x.Status, x => x.Status == ReceiptScanStatus.Posted ? ReceiptScanStatus.Posted : ReceiptScanStatus.Discarded)
                 .SetProperty(x => x.NextAttemptAt, now.AddMinutes(2))
                 .SetProperty(x => x.DraftJson, (string?)null).SetProperty(x => x.LeaseToken, (Guid?)null)
                 .SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null)

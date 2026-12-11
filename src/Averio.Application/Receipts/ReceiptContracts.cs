@@ -58,7 +58,7 @@ public interface IReceiptRepository
 {
     Task<ReceiptScan?> FindOperationAsync(Guid household, Guid member, Guid operation, CancellationToken ct);
     Task<int> CountUploadsAsync(Guid household, Guid member, DateTimeOffset since, CancellationToken ct);
-    Task<int> CountMonthlyUploadsAsync(Guid household, DateTimeOffset start, DateTimeOffset end, CancellationToken ct);
+    Task<int> CountMonthlyQuotaUsageAsync(Guid household, DateTimeOffset start, DateTimeOffset end, DateTimeOffset now, CancellationToken ct);
     Task<IReadOnlySet<string>> DuplicateHashesAsync(Guid household, Guid member, string[] hashes, DateTimeOffset now, CancellationToken ct);
     Task<ReceiptScan?> FindDuplicateAsync(Guid household, Guid member, Guid id, string hash, DateTimeOffset now, CancellationToken ct);
     Task<bool> DeletePostedImageAsync(Guid id, Guid version, DateTimeOffset now, CancellationToken ct);

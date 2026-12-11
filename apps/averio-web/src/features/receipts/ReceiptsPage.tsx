@@ -39,6 +39,7 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
     const [photo, setPhoto] = useState<ReceiptScanResult | null>(null);
     const [discard, setDiscard] = useState<ReceiptScanResult | null>(null);
     const [observeScans] = useState(() => createReceiptObserver());
+    const observedQuotaStates = useRef(new Map<string, string>());
     const capabilities = useQuery(receiptQueries.capabilities(userId, householdId));
     const inbox = useInfiniteQuery({
         queryKey: [...receiptKeys.all(userId, householdId), 'inbox'],
@@ -99,6 +100,13 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
     useEffect(() => {
         observeScans(inbox.data?.pages.flat() ?? []);
     }, [inbox.data, inbox.dataUpdatedAt, observeScans]);
+    useEffect(() => {
+        const rows = inbox.data?.pages.flat() ?? [];
+        const completed = rows.some(scan => !pending.has(scan.status)
+            && observedQuotaStates.current.get(scan.id) !== scan.status);
+        observedQuotaStates.current = new Map(rows.map(scan => [scan.id, scan.status]));
+        if (completed) void cache.invalidateQueries({ queryKey: receiptQueries.capabilities(userId, householdId).queryKey });
+    }, [inbox.data, cache, userId, householdId]);
     useEffect(() => {
         receiptLog('inbox.mounted');
         return () => receiptLog('inbox.unmounted');
