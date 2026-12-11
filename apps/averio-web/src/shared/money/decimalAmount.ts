@@ -31,7 +31,7 @@ export function negateDecimalAmount(value: string): string {
 const DECIMAL_SCALE = 10_000n;
 const DECIMAL_AMOUNT_PATTERN = /^(-?)([0-9]+)(?:\.([0-9]{1,4}))?$/;
 
-function toScaledDecimal(value: string): bigint {
+export function toScaledDecimal(value: string): bigint {
     const match = DECIMAL_AMOUNT_PATTERN.exec(value);
 
     if (!match) {
@@ -45,7 +45,7 @@ function toScaledDecimal(value: string): bigint {
     return match[1] === '-' ? -scaled : scaled;
 }
 
-function fromScaledDecimal(value: bigint): string {
+export function fromScaledDecimal(value: bigint): string {
     if (value === 0n) {
         return '0';
     }

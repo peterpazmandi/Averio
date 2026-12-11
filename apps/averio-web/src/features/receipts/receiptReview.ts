@@ -1,5 +1,5 @@
 import type { ReceiptDraft } from '../../shared/api/generated';
-import { normalizeBalanceInput, subtractDecimalAmounts, sumDecimalAmounts } from '../../shared/money/decimalAmount';
+import { fromScaledDecimal, normalizeBalanceInput, subtractDecimalAmounts, sumDecimalAmounts, toScaledDecimal } from '../../shared/money/decimalAmount';
 
 // Compare printed evidence, never AI-renamed descriptions. Require two meaningful
 // matching words and a unique candidate; short codes alone cannot select an item.
@@ -28,12 +28,13 @@ export function receiptItems(draft: ReceiptDraft) {
     // Never silently truncate a large receipt into a smaller expense.
     if (lines.length > 100) return [];
     const items = lines.map(line => ({
-        receiptLineIndex: line.lineIndex, canRememberCategory: line.kind === 'Item', rememberCategory: false,
+        receiptLineIndex: line.lineIndex, isReceiptDeposit: line.kind === 'Deposit', canRememberCategory: line.kind === 'Item', rememberCategory: false,
         suggestedCategoryId: line.suggestedCategoryId ?? undefined,
         categorySuggestionSource: line.categorySuggestionSource ?? undefined,
         description: line.suggestedDescription?.trim() || line.description,
         originalDescription: line.description, originalAmount: line.amount ?? '',
-        discountAmount: '', receiptDiscountIndices: [] as number[], categoryId: '', amount: line.amount ?? '',
+        discountAmount: '', productDiscountAmount: '', receiptDiscountAmount: '',
+        receiptDiscountIndices: [] as number[], receiptLevelDiscountIndices: [] as number[], categoryId: '', amount: line.amount ?? '',
     }));
     const discounts = draft.lines.filter(line => line.kind === 'Discount');
     // A printed total that already matches must not have its discounts applied twice.
@@ -50,6 +51,7 @@ export function receiptItems(draft: ReceiptDraft) {
         if (gross === null) return items;
         target.amount = sumDecimalAmounts([gross, amount]);
         target.discountAmount = sumDecimalAmounts([target.discountAmount || '0', amount]);
+        target.productDiscountAmount = target.discountAmount;
         target.receiptDiscountIndices.push(index);
     }
     // Suggestions must reconcile as a whole. Ambiguity, free items and unmatched
@@ -61,10 +63,32 @@ export function normalizeReceiptAmount(value: string) {
     return normalizeBalanceInput(value);
 }
 
+export type ReceiptDiscountTarget = number | { kind: 'receipt'; eligibleItems: readonly number[] };
+
+// Suggestions fill target controls only; unmatched vouchers still need an explicit
+// scope choice. A word such as 'voucher' alone cannot distinguish payment from discount.
+export function suggestReceiptDiscountItem(description: string, items: readonly {
+    originalDescription?: string; description: string; isReceiptDeposit?: boolean;
+}[]) {
+    const candidates = items.flatMap((item, index) => !item.isReceiptDeposit
+        && matchesDiscount(description, item.originalDescription || item.description) ? [index] : []);
+    return candidates.length === 1 ? candidates[0] : -1;
+}
+
+interface DiscountedReceiptItem {
+    amount: string;
+    discountAmount?: string;
+    originalAmount?: string;
+    productDiscountAmount?: string;
+    receiptDiscountAmount?: string;
+    receiptDiscountIndices?: number[];
+    receiptLevelDiscountIndices?: number[];
+}
+
 // Undo only tracked discounts before applying the complete new assignment.
 // This preserves manual amount corrections and makes repeated application safe.
-export function assignReceiptDiscounts<T extends { amount: string; discountAmount?: string; originalAmount?: string; receiptDiscountIndices?: number[] }>(
-    items: readonly T[], discounts: readonly { amount: string | null }[], targets: readonly number[], total: string,
+export function assignReceiptDiscounts<T extends DiscountedReceiptItem>(
+    items: readonly T[], discounts: readonly { amount: string | null }[], targets: readonly ReceiptDiscountTarget[], total: string, currency = 'EUR',
 ): T[] | null {
     if (!discounts.length || targets.length !== discounts.length
         || (!items.some(item => item.discountAmount) && receiptReconciles(total, items))) return null;
@@ -74,19 +98,69 @@ export function assignReceiptDiscounts<T extends { amount: string; discountAmoun
         const previousDiscount = normalizeReceiptAmount(item.discountAmount || '0');
         if (amount === null || previousDiscount === null || (previousDiscount !== '0' && !previousDiscount.startsWith('-'))) return null;
         proposal.push({ ...item, amount: previousDiscount === '0' ? item.amount : subtractDecimalAmounts(amount, previousDiscount),
-            discountAmount: '', receiptDiscountIndices: [] as number[] });
+            discountAmount: '', productDiscountAmount: '', receiptDiscountAmount: '',
+            receiptDiscountIndices: [] as number[], receiptLevelDiscountIndices: [] as number[] });
     }
+    // Product reductions always come first, regardless of printed discount order.
+    const receiptGroups = new Map<string, { indices: number[]; eligible: number[]; amount: bigint }>();
     for (let index = 0; index < discounts.length; index++) {
         const target = targets[index];
         const discount = normalizeReceiptAmount(discounts[index].amount ?? '');
-        if (!Number.isInteger(target) || target < 0 || target >= proposal.length || !discount?.startsWith('-')) return null;
+        if (!discount?.startsWith('-')) return null;
+        if (typeof target !== 'number') {
+            if (!target || target.kind !== 'receipt' || !target.eligibleItems.length
+                || target.eligibleItems.some(item => !Number.isInteger(item) || item < 0 || item >= proposal.length)
+                || new Set(target.eligibleItems).size !== target.eligibleItems.length) return null;
+            const eligible = [...target.eligibleItems].sort((a, b) => a - b);
+            const key = eligible.join(',');
+            const group = receiptGroups.get(key) ?? { indices: [], eligible, amount: 0n };
+            group.indices.push(index);
+            group.amount -= toScaledDecimal(discount);
+            receiptGroups.set(key, group);
+            continue;
+        }
+        if (!Number.isInteger(target) || target < 0 || target >= proposal.length) return null;
         const item = proposal[target];
         const amount = normalizeReceiptAmount(item.amount);
         if (amount === null) return null;
         item.originalAmount = item.originalAmount || amount;
         item.amount = sumDecimalAmounts([amount, discount]);
         item.discountAmount = sumDecimalAmounts([item.discountAmount || '0', discount]);
+        item.productDiscountAmount = item.discountAmount;
         item.receiptDiscountIndices.push(index);
+    }
+    // Group vouchers with the same eligibility so splitting/reordering voucher
+    // rows cannot change the allocated net prices. All weights are after product
+    // discounts and before any receipt voucher, including overlapping groups.
+    const normalizedWeights = proposal.map(item => normalizeReceiptAmount(item.amount));
+    if (normalizedWeights.some(amount => amount === null)) return null;
+    const weights = normalizedWeights.map(amount => toScaledDecimal(amount!));
+    if (weights.some(weight => weight <= 0n)) return null;
+    const quantum = currency === 'HUF' ? 10000n : currency === 'EUR' || currency === 'USD' ? 100n : null;
+    if (receiptGroups.size && quantum === null) return null;
+    for (const group of receiptGroups.values()) {
+        if (group.amount % quantum! !== 0n) return null;
+        const weightTotal = group.eligible.reduce((sum, index) => sum + weights[index], 0n);
+        if (group.amount >= weightTotal) return null;
+        const units = group.amount / quantum!;
+        const shares = group.eligible.map(index => ({
+            index, units: units * weights[index] / weightTotal, remainder: units * weights[index] % weightTotal,
+        }));
+        const leftover = units - shares.reduce((sum, share) => sum + share.units, 0n);
+        const remainderOrder = [...shares].sort((a, b) =>
+            a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1);
+        for (let index = 0; BigInt(index) < leftover; index++) remainderOrder[index].units++;
+        for (const share of shares) {
+            const item = proposal[share.index];
+            const discount = fromScaledDecimal(-share.units * quantum!);
+            item.originalAmount = item.originalAmount || item.amount;
+            item.amount = sumDecimalAmounts([item.amount, discount]);
+            item.receiptDiscountAmount = sumDecimalAmounts([item.receiptDiscountAmount || '0', discount]);
+            item.discountAmount = sumDecimalAmounts([item.discountAmount || '0', discount]);
+            // Include zero-rounded shares too: eligibility remains editable.
+            item.receiptDiscountIndices.push(...group.indices);
+            item.receiptLevelDiscountIndices.push(...group.indices);
+        }
     }
     return receiptReconciles(total, proposal) ? proposal : null;
 }

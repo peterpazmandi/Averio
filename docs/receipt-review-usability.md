@@ -10,6 +10,8 @@ Discount calculations retain printed gross values and show their suggested net a
 
 Apply suggested categories fills uncategorized items only, using the currently authorized, active catalogue. It does not overwrite chosen categories or opt into household learning. Remembering a category is an optional disclosure in each expanded item. Applying suggestions or discounts invalidates prior confirmation.
 
+Discount targets also offer Whole receipt (proportional). Eligible items are editable per voucher; deposits are excluded by default. Allocation uses prices after all product discounts, and combines vouchers with identical eligibility before largest-remainder rounding (whole HUF, EUR/USD cents). The preview shows each item's category, pre-voucher amount, voucher share and net amount, with separate voucher savings and net expense totals. Applying saves net prices through ordinary receipt confirmation, so category statistics, cash flow and refund limits include the voucher reduction. No negative voucher category or income row is created. Original voucher observations remain visible during review. Previously purchased gift-card tender is a Payment observation and does not reduce item prices. See ADR-066.
+
 The printed total remains visible; correcting it is a separate disclosure explaining when that action is appropriate. Notes/privacy, labels and other optional controls remain available. Existing API validation, privacy, idempotency and confirmation requirements are unchanged. Existing drafts work without another scan or quota charge.
 
 Queued and processing states have distinct copy. A pending receipt older than two minutes gets a longer-wait explanation on inbox refresh. This describes elapsed time, not a diagnosis of worker failure.

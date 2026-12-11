@@ -9,6 +9,7 @@ import { verifyLargeReceipt } from './receipt-large-review.mjs';
 import { verifyReceiptOverview } from './receipt-overview.mjs';
 import { verifyReceiptPhoto } from './receipt-photo.mjs';
 import { verifyFailedReceiptQuota } from './receipt-quota.mjs';
+import { verifyReceiptVouchers } from './receipt-vouchers.mjs';
 
 const root = process.cwd();
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', 'localhost', '--port', '5281', '--strictPort'], { cwd: root, stdio: 'ignore' });
@@ -342,13 +343,13 @@ try {
         const applyDiscounts = page.getByRole('button', { name: copy.ux.applyDiscounts, exact: true });
         assert.equal(await applyDiscounts.isDisabled(), true);
         const assignment = page.getByLabel(copy.ux.discountTarget.replace('{{description}}', 'Coupon').replace('{{amount}}', '-1.00'), { exact: true });
-        await assignment.selectOption({ index: 1 });
+        await assignment.selectOption(await page.locator('[data-receipt-item]').nth(0).getAttribute('data-receipt-item'));
         assert.equal(await applyDiscounts.isEnabled(), true);
         await applyDiscounts.click();
         const reassignDiscounts = page.getByRole('button', { name: copy.ux.reassignDiscounts, exact: true });
         await reassignDiscounts.waitFor();
         assert.equal(await assignment.isVisible(), true, 'Assignments remain editable after applying discounts.');
-        await assignment.selectOption({ index: 2 });
+        await assignment.selectOption(await page.locator('[data-receipt-item]').nth(1).getAttribute('data-receipt-item'));
         await page.getByText(copy.ux.discountsPending, { exact: true }).waitFor();
         assert.equal(await page.getByRole('checkbox', { name: copy.reviewConsent }).isDisabled(), true);
         await reassignDiscounts.click();
@@ -367,6 +368,7 @@ try {
     await verifyLargeReceipt(browser, url, artifacts);
     await verifyReceiptOverview(browser, url, artifacts);
     await verifyFailedReceiptQuota(browser, url);
+    await verifyReceiptVouchers(browser, url, copyModule.exports);
     console.log('PASS receipt inbox, reconciliation, categories, posting/upload retry, discard, disabled state, large item lists and EN/DE/HU mobile/desktop themes');
 } finally { await browser?.close(); server.kill(); }
 

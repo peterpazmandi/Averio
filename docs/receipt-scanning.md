@@ -2,6 +2,8 @@
 
 Receipt scanning creates a private, reviewable draft. Extracted text is untrusted and never writes transactions, balances, categories or allowances.
 
+Receipt-level promotional vouchers can be allocated proportionally across user-selected eligible items after product discounts, with deposits excluded by default. The review previews before-voucher amounts, voucher savings and net item prices. Only positive net item prices are confirmed, making category/cash-flow statistics reflect actual expenditure. Prepaid gift-card tender is payment evidence rather than a discount. No database migration or statistics rewrite is needed; see [ADR-066](decisions/ADR-066-receipt-level-vouchers-and-net-category-spending.md).
+
 ## Extracted amount formatting
 
 The provider prompt and field descriptions request exact dot-decimal strings without grouping, currency labels or calculations. Application validation also recognizes unambiguous observed formats such as `40 705,00 Ft`, `1.234,56 EUR` and `1,234.56 USD`, including ordinary/nonbreaking grouping spaces and negative discounts. Only matching HUF/EUR/USD currency affixes are removed. A lone separator with three fractional digits (for example `1,234`) is not guessed to be grouping; arithmetic, exponential notation and malformed grouping are not evaluated.
