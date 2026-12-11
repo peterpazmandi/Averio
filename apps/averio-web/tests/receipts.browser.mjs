@@ -157,7 +157,13 @@ try {
         }
         const confirm = page.getByRole('button', { name: copy.confirm, exact: true });
         assert.equal(await confirm.isDisabled(), true);
-        assert.equal(await page.locator('input[type="date"]').inputValue(), '', 'Missing dates must not silently become today.');
+        const dateEntry = page.locator('input[data-localized-date]');
+        const dateText = day => language === 'hu' ? '2026. 10. ' + day + '.' : language === 'de' ? day + '.10.2026' : '10/' + day + '/2026';
+        assert.equal(await dateEntry.inputValue(), '', 'Missing dates must not silently become today.');
+        await dateEntry.fill(language === 'hu' ? '2026. 02. 31.' : language === 'de' ? '31.02.2026' : '02/31/2026');
+        assert.equal(await dateEntry.evaluate(input => input.validity.patternMismatch), true, 'Impossible calendar dates remain invalid.');
+        assert.equal(await page.locator('input[type="date"]').inputValue(), '', 'Invalid localized text cannot retain a stale ISO date.');
+        await dateEntry.fill('');
         const account = page.locator('select').filter({ has: page.locator('option[value="eur"]') });
         assert.equal(await account.inputValue(), '', 'Receipt review requires an explicit account selection.');
         const labelsToggle = page.getByRole('button').filter({ hasText: copy.optionalLabels });
@@ -176,13 +182,22 @@ try {
         await page.getByText(copy.ux.rememberOptions, { exact: true }).click();
         const remember = page.getByRole('checkbox', { name: new RegExp(copy.rememberCategory) });
         assert.equal(await remember.isChecked(), false, 'Household rule sharing is opt-in.');
+        const rememberHelp = page.getByRole('button', { name: new RegExp(copy.rememberCategory) });
+        await rememberHelp.click();
+        await page.getByRole('dialog', { name: copy.rememberCategory, exact: true }).waitFor();
+        assert.equal(await page.getByRole('dialog', { name: copy.rememberCategory, exact: true }).innerText(), copy.rememberCategoryHelp);
+        assert.equal(await remember.isChecked(), false, 'Opening help must not change rule consent.');
+        await page.keyboard.press('Escape');
         if (dark) await remember.check();
         await assertItemAlignment();
         await page.getByLabel(copy.reviewedTotal, { exact: true }).fill('0009,00');
         await page.getByRole('checkbox', { name: copy.reviewConsent }).check();
         await page.locator('input[id$="-amount"]').fill('0009,00');
         assert.deepEqual(errors, [], 'Editing comma-decimal amounts must not crash the compact summary.');
-        await page.locator('input[type="date"]').fill('2026-10-28');
+        await dateEntry.fill(dateText('28'));
+        await dateEntry.blur();
+        assert.equal(await dateEntry.inputValue(), dateText('28'));
+        assert.equal(await page.locator('input[type="date"]').inputValue(), '2026-10-28', 'Localized entry preserves ISO dates for the calendar and API.');
         await account.selectOption('eur');
         await page.getByText(copy.labelsChooseAccount, { exact: true }).waitFor({ state: 'hidden' });
         if (hasWallet) {
@@ -224,10 +239,10 @@ try {
                 assert.equal(await confirm.isEnabled(), true);
             }
         }
-        await page.locator('input[type="date"]').fill('2026-10-29');
+        await dateEntry.fill(dateText('29'));
         assert.equal(await consent.isChecked(), false, 'Changing receipt details invalidates acknowledgement.');
         assert.deepEqual(errors, [], 'Editing comma-decimal amounts must not crash the compact summary.');
-        await page.locator('input[type="date"]').fill('2026-10-28');
+        await dateEntry.fill(dateText('28'));
         await consent.check();
         await confirm.click();
         await page.getByRole('alert').filter({ hasText: 'Please retry' }).waitFor();

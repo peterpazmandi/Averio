@@ -39,6 +39,7 @@ export async function verifyReceiptPhoto(page, dialog, copy) {
     // Pointer capture keeps dragging active even when the mouse leaves the photo.
     await page.mouse.move(box.x - 20, box.y - 20);
     await page.mouse.up();
+    await page.waitForFunction(element => getComputedStyle(element).cursor === 'grab', await region.elementHandle());
     assert.equal(await region.evaluate(element => getComputedStyle(element).cursor), 'grab');
     const released = await dimensions();
     await page.mouse.move(x, y);

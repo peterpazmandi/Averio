@@ -77,6 +77,8 @@ export function ReceiptPhotoViewer({ src, zoom, rotation, onZoom, onRotate, onEr
                 event.currentTarget.scrollTop = start.top + start.y - event.clientY;
             }}
             onPointerUp={event => {
+                drag.current = null;
+                setDragging(false);
                 if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
             }}
             onPointerCancel={() => { drag.current = null; setDragging(false); }}
