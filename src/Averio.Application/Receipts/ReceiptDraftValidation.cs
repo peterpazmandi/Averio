@@ -28,10 +28,11 @@ public static class ReceiptDraftValidation
         if (currency is not null && (currency.Length != 3 || currency.Any(c => c < 'A' || c > 'Z')))
             throw Invalid("currency_format_invalid");
         if (currency is not "EUR" and not "USD" and not "HUF") warnings.Add("currency_needs_review");
-        var total = Amount(draft.Total, "total_amount");
+        var total = Amount(draft.Total, "total_amount", currency, warnings);
+        if (total is null && draft.Lines.Length == 0) throw new ReceiptExtractionException("receipt_not_found", false);
         if (total is null || total <= 0) warnings.Add("total_needs_review");
         var lines = draft.Lines.Select(x => x with {
-            Amount = Format(Amount(x.Amount, "line_amount")),
+            Amount = Format(Amount(x.Amount, "line_amount", currency, warnings)),
             // Optional AI wording is a suggestion, never a replacement for source evidence.
             SuggestedDescription = x.Kind == "Item" && !string.IsNullOrWhiteSpace(x.SuggestedDescription)
                 && x.SuggestedDescription.Trim().Length <= 160
@@ -46,15 +47,21 @@ public static class ReceiptDraftValidation
             warnings.Add("items_total_mismatch");
         // Keep discounts, taxes and payments as evidence, not additional ledger items.
         warnings.Add("review_required");
-        return new(draft.Merchant?.Trim(), date, currency, Format(total), lines, warnings.ToArray());
+        return new(draft.Merchant?.Trim(), date, currency, Format(total), lines, warnings.Distinct().ToArray());
     }
-    private static decimal? Amount(string? text, string field)
+    private static decimal? Amount(string? text, string field, string? currency = null, List<string>? warnings = null)
     {
         if (text is null) return null;
-        if (text.Length > 24) throw Invalid($"{field}_text_too_long");
-        if (!decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture, out var amount)) throw Invalid($"{field}_format_invalid");
-        if (Math.Abs(amount) > 999999999999.99m) throw Invalid($"{field}_out_of_range");
+        if (text.Length > 64) throw Invalid($"{field}_text_too_long");
+        if (!ReceiptAmountParser.TryParse(text, currency, out var amount, out var normalized))
+        {
+            // A malformed observation must not discard all other readable rows.
+            // Never guess or derive its amount; review/posting requires correction.
+            warnings?.Add("amount_format_needs_review");
+            return null;
+        }
+        if (normalized) warnings?.Add("amount_format_normalized");
+        if (amount < -999999999999.99m || amount > 999999999999.99m) throw Invalid($"{field}_out_of_range");
         if (decimal.Round(amount, 2) != amount) throw Invalid($"{field}_precision_exceeded");
         return amount;
     }

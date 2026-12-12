@@ -240,6 +240,7 @@ static async Task RunVerificationAsync(string connectionString)
         "previously applied allowance migration repairs live records",
         () => VerifyLegacyRecurringAllowanceUpgradeAsync(provider, currentUser, fixture, clock));
     await ReceiptPostingVerification.RunAsync(provider, currentUser, fixture, clock);
+    await ReceiptVoucherVerification.RunAsync(provider, currentUser, fixture, clock);
     await ReceiptRolloutVerification.RunAsync(provider, currentUser, fixture, clock.GetUtcNow());
     await ImportVerification.RunAsync(provider, currentUser, fixture, clock.GetUtcNow());
 }

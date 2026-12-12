@@ -1,7 +1,9 @@
 using Averio.Application.Common.Abstractions;
 using Averio.Application.Common.Exceptions;
 using Averio.Application.Receipts;
+using Averio.Infrastructure.Persistence;
 using Averio.Infrastructure.Receipts;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SkiaSharp;
 
@@ -56,6 +58,25 @@ internal static class ReceiptRolloutVerification
         user.UserId = f.OwnerUserId;
         options.PaidHouseholds[f.HouseholdId] = now;
         Check(await Admit(Guid.NewGuid()) is null, "Expired entitlement allowed another upload");
+        // Fill exactly the existing usage, then fail one reservation through the
+        // real result fence. Exactly one concurrent replacement may use its slot.
+        options.FreeMonthlyLimit = (await Usage()).MonthlyUsed;
+        using (var scope = provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+            var token = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE receipt_scans SET status = 'Processing', attempts = 1,
+                    lease_token = {token}, lease_until = {now.AddMinutes(2)}
+                WHERE id = {accepted.Id}
+                """);
+            Check(await scope.ServiceProvider.GetRequiredService<IReceiptRepository>()
+                .FinishAsync(accepted.Id, token, now, null, "invalid_extraction", false, default), "Failure transition rejected");
+        }
+        Check((await Usage()).MonthlyUsed == options.FreeMonthlyLimit - 1, "Failed scan did not free its slot");
+        var replacements = await Task.WhenAll(Admit(Guid.NewGuid()), Admit(Guid.NewGuid()));
+        Check(replacements.Count(scan => scan is not null) == 1
+            && (await Usage()).MonthlyUsed == options.FreeMonthlyLimit, "Released quota slot admitted multiple replacements");
         var reset = ReceiptOptions.MonthStart(now).AddMonths(1);
         clock.Advance(reset - now);
         Check((await Usage()).MonthlyUsed == 0 && (await Usage()).ResetsAt == reset.AddMonths(1), "UTC monthly reset excludes prior month");

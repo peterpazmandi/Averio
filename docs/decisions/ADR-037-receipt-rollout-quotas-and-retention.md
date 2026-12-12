@@ -2,6 +2,8 @@
 
 Status: Accepted
 
+Quota accounting is partially superseded by [ADR-065](ADR-065-successful-receipt-scan-allowance.md): failed scans release their monthly reservation. The original decision below is retained as history; its other provisions still apply.
+
 ## Decision
 
 Receipt scanning remains explicitly enabled by operators. All accepted uploads reserve one household scan in a UTC calendar month, under the existing household database lock. Defaults are 10 free and 100 paid scans/month, configurable before launch; these are operational defaults, not published pricing. Failed/discarded scans count because provider and storage costs may already have been incurred. Retries with the same operation ID and image return their existing reservation, even after quota exhaustion or disabling uploads. Provider retries never reserve again. The rolling daily member limit remains an independent abuse control.
