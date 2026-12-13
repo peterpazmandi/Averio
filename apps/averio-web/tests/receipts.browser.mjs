@@ -57,7 +57,7 @@ try {
         const ready = () => ({ id: 'scan', status: recorded ? 'Posted' : 'Ready', version: 'version', attempts: 1,
             createdAt: '2026-10-28T08:00:00Z', expiresAt: '2026-11-04T08:00:00Z', failureCode: null,
             postedTransactionId: recorded ? 'transaction' : null, imageAvailable: !photoDeleted, possibleDuplicate: true, matchingReceiptId: 'original',
-            draft: recorded ? null : { merchant: 'Shop <script>', date: null, currency: 'EUR', total: '9.00',
+            draft: recorded ? null : { merchant: manualCategory && !manualDiscount ? null : 'Shop <script>', date: null, currency: 'EUR', total: '9.00',
                 lines: [{ description: 'FOOD APPLES', suggestedDescription: manualCategory && !manualDiscount ? 'Apples' : 'Food Apples', suggestedCategoryId: manualCategory && !manualDiscount ? null : 'food', categorySuggestionSource: dark ? 'HouseholdRule' : 'Model', amount: manualDiscount ? '8.00' : '10.00', kind: 'Item' },
                     ...(manualDiscount ? [{ description: 'Second item', amount: '2.00', kind: 'Item' }] : []),
                     { description: manualDiscount ? 'Coupon' : 'Food Apples Discount', amount: '-1.00', kind: 'Discount' },
@@ -199,6 +199,11 @@ try {
             await sheet.getByRole('button', { name: 'Category', exact: true }).click();
             const picker = page.getByRole('dialog', { name: 'Category', exact: true });
             await picker.getByRole('button', { name: /^Food/ }).click();
+            assert.equal(await remember.isVisible(), true, 'An unknown merchant does not hide the remember control.');
+            assert.equal(await remember.isDisabled(), true);
+            await dismissSheet();
+            await page.getByLabel('Merchant / Store', { exact: true }).fill('Reviewed shop');
+            await openItem();
             assert.equal(await remember.isEnabled(), true);
         } else {
             await page.getByText(dark ? copy.householdRuleSuggestion : copy.modelCategorySuggestion, { exact: true }).waitFor();

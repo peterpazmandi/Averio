@@ -61,13 +61,14 @@ public sealed class ReceiptCategorization(ICategoryRepository categories, IRecei
         if (selections.Count == 0) return;
         if (draft is null || selections.Count > 100 || selections.Select(s => s.LineIndex).Distinct().Count() != selections.Count
             || selections.Select(s => s.ItemIndex).Distinct().Count() != selections.Count) throw Invalid();
+        var merchant = string.IsNullOrWhiteSpace(draft.Merchant) ? command.Merchant : draft.Merchant;
         var chosen = new Dictionary<string, Guid>();
         foreach (var selection in selections)
         {
             if (selection.LineIndex < 0 || selection.LineIndex >= draft.Lines.Length
                 || selection.ItemIndex < 0 || selection.ItemIndex >= command.Items.Count) throw Invalid();
             var line = draft.Lines[selection.LineIndex];
-            var key = MatchKey(draft.Merchant, line.Description);
+            var key = MatchKey(merchant, line.Description);
             if (line.Kind != "Item" || key is null) throw Invalid();
             var category = command.Items[selection.ItemIndex].CategoryId;
             if (chosen.TryGetValue(key, out var previous) && previous != category) throw Invalid();

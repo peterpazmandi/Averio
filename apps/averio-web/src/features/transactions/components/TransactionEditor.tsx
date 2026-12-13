@@ -310,6 +310,13 @@ export function TransactionEditor({
         .map(c => ({ id: c.id, displayName: getCategoryDisplayName(c, t) })), [categories.data, t]);
     const rememberableCategoryIds = useMemo(() => new Set(availableSuggestions.map(category => category.id)), [availableSuggestions]);
 
+    function categoryMemoryIssue(item: EditorItem) {
+        if (!item.canRememberCategory || !item.originalDescription?.trim()) return 'receipts.rememberCategoryMissingItem';
+        if (!receiptDraft?.merchant?.trim() && !merchant.trim()) return 'receipts.rememberCategoryMissingMerchant';
+        if (!rememberableCategoryIds.has(item.categoryId)) return 'receipts.rememberCategoryChooseCategory';
+        return null;
+    }
+
     function categorySuggestion(item: EditorItem) {
         return availableSuggestions.find(c => c.id === item.suggestedCategoryId)
             ?? suggestReceiptCategory(item.description, availableSuggestions);
@@ -558,8 +565,8 @@ export function TransactionEditor({
                 });
                 return;
             }
-            const remembered = resolvedItems.flatMap((item, itemIndex) => item.rememberCategory && item.canRememberCategory
-                && item.receiptLineIndex !== undefined && rememberableCategoryIds.has(item.categoryId)
+            const remembered = resolvedItems.flatMap((item, itemIndex) => item.rememberCategory
+                && item.receiptLineIndex !== undefined && !categoryMemoryIssue(item)
                 ? [{ lineIndex: item.receiptLineIndex, itemIndex }] : []);
             const save = onSaveReceipt ? (request: TransactionInputDto) => onSaveReceipt(request, receiptCurrency, submittedAmount(reviewedTotal), remembered) : onSave;
             await save?.({
@@ -779,25 +786,25 @@ export function TransactionEditor({
                                     disabled={busy || categories.isPending || categories.isError} label={t('transactionManagement.category')} onChange={categoryId => updateItem(item.key, { categoryId })}
                                     onCreate={kind === 'Refund' ? undefined : () => setCategoryItemKey(item.key)} />
                                 {receiptDraft && (() => {
-                                    const available = availableSuggestions;
-                                    const supplied = available.find(c => c.id === item.suggestedCategoryId);
+                                    const supplied = availableSuggestions.find(c => c.id === item.suggestedCategoryId);
                                     const suggestion = categorySuggestion(item);
+                                    const memoryIssue = categoryMemoryIssue(item);
                                     return <>
                                     {suggestion && suggestion.id !== item.categoryId ? <AverioButton disabled={busy} className="mt-2 text-xs"
                                         onClick={() => updateItem(item.key, { categoryId: suggestion.id })}>{t('receipts.suggestion', { category: suggestion.displayName })}</AverioButton> : null}
                                     {supplied && supplied.id !== item.categoryId && <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{t(item.categorySuggestionSource === 'HouseholdRule' ? 'receipts.householdRuleSuggestion' : 'receipts.modelCategorySuggestion')}</p>}
-                                    {item.canRememberCategory && item.originalDescription?.trim() && <div className="mt-2 flex items-center gap-1">
+                                    <div className="mt-2 flex items-center gap-1">
                                         <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm">
                                             <input type="checkbox" className="size-5 shrink-0 accent-emerald-500" aria-describedby={item.key + '-remember-help'}
-                                                checked={!!item.rememberCategory && rememberableCategoryIds.has(item.categoryId)}
-                                                disabled={busy || !receiptDraft.merchant?.trim() || !rememberableCategoryIds.has(item.categoryId)}
+                                                checked={!!item.rememberCategory && !memoryIssue}
+                                                disabled={busy || !!memoryIssue}
                                                 onChange={event => updateItem(item.key, { rememberCategory: event.target.checked })} />
                                             <span>{t('receipts.rememberCategory')}</span>
                                         </label>
-                                        <InfoPopover label={t('receipts.rememberCategory')} id={item.key + '-remember-help'}>{t(!receiptDraft.merchant?.trim()
-                                            ? 'receipts.rememberCategoryMissingMerchant' : !rememberableCategoryIds.has(item.categoryId)
-                                                ? 'receipts.rememberCategoryChooseCategory' : 'receipts.rememberCategoryHelp')}</InfoPopover>
-                                    </div>}
+                                        <InfoPopover label={t('receipts.rememberCategory')} id={item.key + '-remember-help'}>
+                                            {t(memoryIssue ?? 'receipts.rememberCategoryHelp')}
+                                        </InfoPopover>
+                                    </div>
                                     </>;
                                 })()}
                             </div>

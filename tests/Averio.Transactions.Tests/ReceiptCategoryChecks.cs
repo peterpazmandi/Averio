@@ -43,7 +43,13 @@ internal static class ReceiptCategoryChecks
         await Reject(() => service.RememberAsync(household, member, draft, command, [new(2, 0)], now, default));
         await Reject(() => service.RememberAsync(household, member, draft, command, [new(0, 4)], now, default));
         await Reject(() => service.RememberAsync(household, member, draft, command, [new(0, 0), new(0, 0)], now, default));
-        await Reject(() => service.RememberAsync(household, member, draft with { Merchant = null }, command, [new(0, 0)], now, default));
+        var noMerchant = draft with { Merchant = null };
+        await Reject(() => service.RememberAsync(household, member, noMerchant, command with { Merchant = " " }, [new(0, 0)], now, default));
+        await service.RememberAsync(household, member, noMerchant, command, [new(0, 0)], now, default);
+        var laterScan = scan with { Draft = draft with { Merchant = command.Merchant } };
+        var laterSuggestion = (await service.ApplyAsync(household, [laterScan], default))[0].Draft!.Lines[0];
+        Check(laterSuggestion.SuggestedCategoryId == food.Id && laterSuggestion.CategorySuggestionSource == "HouseholdRule",
+            "reviewed merchant is used when the scan has no merchant");
         await Reject(() => service.RememberAsync(household, member, draft, command with { Items = [new TransactionItemInput("X", foreign.Id, 3m)] }, [new(0, 0)], now, default));
         food.SetArchived(true, now.AddSeconds(1));
         Check((await Apply(household)).Lines[0].SuggestedCategoryId == dairy.Id, "archived rule target ignored");
