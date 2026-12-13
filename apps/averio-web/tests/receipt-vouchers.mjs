@@ -86,9 +86,20 @@ export async function verifyReceiptVouchers(browser, url, copies) {
             await eligibility.getByRole('checkbox', { name: 'Chocolate peanut bar', exact: true }).check();
             await page.getByRole('button', { name: copy.ux.applyDiscounts, exact: true }).click();
             await page.getByRole('button', { name: copy.ux.reassignDiscounts, exact: true }).click();
-            await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
-            assert.deepEqual(await page.locator('input[id$="-amount"]').evaluateAll(inputs => inputs.map(input => input.value)),
-                ['260', '260', '476', '2019', ...(withDeposit ? ['50'] : [])], 'Net item prices include vouchers exactly once.');
+            const expectedAmounts = ['260', '260', '476', '2019', ...(withDeposit ? ['50'] : [])];
+            if (width <= 600) {
+                const sheet = page.getByRole('dialog', { name: copy.ux.editItem, exact: true });
+                const cards = page.locator('[data-receipt-item]');
+                for (const [index, amount] of expectedAmounts.entries()) {
+                    await cards.nth(index).getByRole('button', { name: copy.ux.edit, exact: true }).click();
+                    assert.equal(await sheet.locator('input[id$="-amount"]').inputValue(), amount);
+                    await sheet.getByRole('button', { name: copy.ux.done, exact: true }).click();
+                }
+            } else {
+                await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
+                assert.deepEqual(await page.locator('input[id$="-amount"]').evaluateAll(inputs => inputs.map(input => input.value)),
+                    expectedAmounts, 'Net item prices include vouchers exactly once.');
+            }
             const account = page.locator('select').filter({ has: page.locator('option[value="huf"]') });
             await account.selectOption('huf');
             await page.getByRole('checkbox', { name: copy.reviewConsent }).check();

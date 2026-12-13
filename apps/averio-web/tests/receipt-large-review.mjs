@@ -37,27 +37,38 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         assert.equal(await cards.count(), 60);
         assert.equal(await cards.locator('input[id$="-amount"]').count(), 0, 'Compact items do not mount hidden editors.');
         assert.equal(await page.locator('[data-receipt-checked="true"]').count(), 0, 'Initially collapsed items have not been checked by the reviewer.');
-        await cards.nth(0).getByRole('button', { name: 'Edit', exact: true }).click();
-        await cards.nth(1).getByRole('button', { name: 'Edit', exact: true }).click();
-        assert.equal(await cards.nth(0).locator('div[role=group]').isVisible(), true);
-        assert.equal(await cards.nth(1).locator('div[role=group]').isVisible(), true);
-        assert.equal(await cards.nth(2).locator('div[role=group]').isVisible(), false);
-        assert.equal(await cards.locator('input[id$="-amount"]').count(), 2, 'Only the two expanded items mount their controls.');
-        await cards.nth(0).locator('input[id$="-description"]').fill('Edited groceries');
-        assert.equal(await cards.nth(1).locator('input[id$="-description"]').inputValue(), 'Product 2');
-        await cards.nth(0).getByRole('button', { name: 'Category', exact: true }).click();
+        const sheet = page.getByRole('dialog', { name: 'Edit item', exact: true });
+        const firstEdit = cards.nth(0).getByRole('button', { name: 'Edit', exact: true });
+        const done = sheet.getByRole('button', { name: 'Done', exact: true });
+        const description = sheet.locator('input[id$="-description"]');
+        const amount = sheet.locator('input[id$="-amount"]');
+        await firstEdit.click();
+        await sheet.waitFor();
+        await sheet.evaluate(dialog => Promise.all(dialog.getAnimations().map(animation => animation.finished)));
+        assert.equal(await sheet.evaluate(dialog => dialog.getBoundingClientRect().bottom), 844, 'The mobile editor opens at the bottom of the viewport.');
+        assert.equal(await page.locator('input[id$="-amount"]').count(), 1, 'Only the active item mounts its fields.');
+        await sheet.getByText('Printed: Product 1', { exact: true }).waitFor();
+        await description.fill('Edited groceries');
+        const remember = sheet.getByRole('checkbox', { name: 'Remember this category for our household' });
+        assert.equal(await remember.isDisabled(), true, 'A category must be chosen first.');
+        await sheet.getByRole('button', { name: 'Category', exact: true }).click();
         const picker = page.getByRole('dialog', { name: 'Category', exact: true });
         await picker.locator('input[type="search"]').fill('Category 179');
         await picker.getByRole('button', { name: /Category 179/ }).click();
-        assert.match(await cards.nth(0).innerText(), /Category 179/);
-        assert.equal(await cards.nth(1).locator('div[role=group]').isVisible(), true);
-        await cards.nth(0).getByRole('button', { name: 'Done', exact: true }).click();
+        assert.equal(await remember.isEnabled(), true, 'A manual selection can be remembered without an automatic suggestion.');
+        await remember.check();
+        await done.click();
         assert.equal(await cards.nth(0).getAttribute('data-receipt-checked'), 'true');
         assert.equal(await cards.nth(0).getByText('Checked', { exact: true }).isVisible(), true);
-        assert.equal(await cards.nth(1).getAttribute('data-receipt-checked'), 'false', 'Open and untouched items are distinct from checked items.');
-        await cards.nth(0).getByRole('button', { name: 'Edit', exact: true }).click();
-        assert.equal(await cards.nth(0).getAttribute('data-receipt-checked'), 'false', 'Reopening shows editing state until Done is clicked again.');
-        assert.equal(await cards.nth(0).locator('input[id$="-description"]').inputValue(), 'Edited groceries');
+        assert.match(await cards.nth(0).innerText(), /Category 179/);
+        assert.equal(await firstEdit.evaluate(button => button === document.activeElement), true, 'Closing the sheet returns focus to the edited row.');
+        await cards.nth(1).getByRole('button', { name: 'Edit', exact: true }).click();
+        assert.equal(await description.inputValue(), 'Product 2');
+        await done.click();
+        await firstEdit.click();
+        assert.equal(await cards.nth(0).getAttribute('data-receipt-checked'), 'false');
+        assert.equal(await description.inputValue(), 'Edited groceries');
+        assert.equal(await remember.isChecked(), true);
         const bounds = await cards.evaluateAll(nodes => nodes.slice(0, 3).map(node => {
             const box = node.getBoundingClientRect();
             return { top: box.top, bottom: box.bottom, border: getComputedStyle(node).borderLeftWidth };
@@ -66,7 +77,7 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         assert.ok(bounds.every(box => parseFloat(box.border) >= 3));
         // Measure input-to-next-paint with a larger list. Report timings rather
         // than enforce a hardware-dependent benchmark threshold in CI.
-        const durations = await cards.nth(0).locator('input[id$="-amount"]').evaluate(async input => {
+        const durations = await amount.evaluate(async input => {
             const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
             const times = [];
             for (const value of ['1', '12', '12.', '12.5', '12.50']) {
@@ -78,12 +89,14 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
             }
             return times;
         });
-        assert.equal(await cards.nth(0).locator('input[id$="-amount"]').inputValue(), '12.50');
-        await cards.nth(0).locator('input[id$="-amount"]').fill('0');
-        assert.equal(await cards.nth(0).getByRole('button', { name: 'Done', exact: true }).isDisabled(), true, 'An invalid item cannot be marked checked.');
-        await cards.nth(0).locator('input[id$="-amount"]').fill('12.50');
+        assert.equal(await amount.inputValue(), '12.50');
+        await amount.fill('0');
+        assert.equal(await done.isDisabled(), true, 'An invalid item cannot be marked checked.');
+        await amount.fill('12.50');
         assert.match(await page.getByRole('dialog', { name: 'Review receipt', exact: true }).locator('footer').innerText(), /602\.50/, 'Typing updates React state and the exact total, not only the input DOM value.');
         console.log('Large receipt input-to-paint (60 items / 180 categories), ms:', durations.map(Math.round));
+        await page.screenshot({ path: path.join(artifacts, 'large-receipt-item-sheet.png') });
+        await done.click();
         await cards.nth(0).scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(artifacts, 'large-receipt-item-cards.png') });
         assert.deepEqual(errors, []);
