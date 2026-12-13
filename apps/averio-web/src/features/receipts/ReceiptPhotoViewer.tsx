@@ -5,6 +5,7 @@ import { InfoPopover } from '../../shared/components/ui/InfoPopover';
 
 interface ReceiptPhotoViewerProps {
     src: string;
+    comparison?: boolean;
     zoom: number;
     rotation: number;
     onZoom: (zoom: number) => void;
@@ -13,7 +14,7 @@ interface ReceiptPhotoViewerProps {
 }
 
 /** Rotation changes the scrollable bounds as well as the image itself. */
-export function ReceiptPhotoViewer({ src, zoom, rotation, onZoom, onRotate, onError }: ReceiptPhotoViewerProps) {
+export function ReceiptPhotoViewer({ src, comparison = false, zoom, rotation, onZoom, onRotate, onError }: ReceiptPhotoViewerProps) {
     const { t } = useTranslation();
     const viewport = useRef<HTMLDivElement>(null);
     const drag = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null);
@@ -56,7 +57,7 @@ export function ReceiptPhotoViewer({ src, zoom, rotation, onZoom, onRotate, onEr
             </AverioButton>
         </div>
         <div ref={viewport} tabIndex={0} role="region" aria-label={t('receipts.imageAlt')}
-            className={`max-h-[65dvh] overflow-auto rounded-xl bg-slate-100 outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary-500 dark:bg-slate-900 ${canPan ? dragging ? 'cursor-grabbing select-none' : 'cursor-grab' : ''}`}
+            className={`${comparison ? 'max-h-[max(12rem,calc(100dvh-24rem))]' : 'max-h-[65dvh]'} overflow-auto rounded-xl bg-slate-100 outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary-500 dark:bg-slate-900 ${canPan ? dragging ? 'cursor-grabbing select-none' : 'cursor-grab' : ''}`}
             onPointerDown={event => {
                 const element = event.currentTarget;
                 const bounds = element.getBoundingClientRect();

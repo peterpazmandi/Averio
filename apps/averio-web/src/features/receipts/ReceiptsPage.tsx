@@ -151,7 +151,10 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
         </header>
         <div id="receipt-upload-panel" hidden={!captureOpen}>
         <AverioCard className="grid gap-4">
-            <h3 className="font-bold">{t('receipts.capture')}</h3>
+            <div className="flex items-center gap-2">
+                <h3 className="font-bold">{t('receipts.capture')}</h3>
+                <InfoPopover label={t('receipts.capture')}>{t('receipts.photoHelp')}</InfoPopover>
+            </div>
 
             {quota && quota.resetsAt && <div className="grid gap-1 text-sm" role="status">
                 <div className="flex items-center gap-1">
@@ -162,7 +165,6 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
                 {exhausted && <p className="text-amber-900 dark:text-amber-200">{t('receipts.quotaExhausted')}</p>}
             </div>}
             {quota && <p className="text-xs text-slate-600 dark:text-slate-300">{t((quota.postedImageRetentionDays ?? 0) > 0 ? 'receipts.retentionHelp' : 'receipts.temporaryHelp', { days: quota.postedImageRetentionDays })}</p>}
-            <p className="text-sm text-slate-600 dark:text-slate-300">{t('receipts.photoHelp')}</p>
             {capabilities.isPending && <p role="status">{t('common.status.loading')}</p>}
             {capabilities.isError && <p role="alert">{capabilities.error.message} <AverioButton onClick={() => void capabilities.refetch()}>{t('receipts.retry')}</AverioButton></p>}
             {capabilities.isSuccess && !capabilities.data.enabled && <p role="status">{t('receipts.disabled')}</p>}
@@ -264,8 +266,8 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
         </AverioCard>
         {review?.draft && <TransactionEditor key={review.id} userId={userId} householdId={householdId} transaction={null}
             receiptDraft={review.draft} receiptEvidence={<ReceiptEvidence householdId={householdId} scan={review} onMatch={() => setMatching(review.id)} />}
-            receiptPhotoAction={<ReceiptPhoto householdId={householdId} scan={review} buttonOnly />}
-            receiptComparison={<ReceiptPhoto householdId={householdId} scan={review} comparison />}
+            receiptPhotoAction={review.imageAvailable ? <ReceiptPhoto householdId={householdId} scan={review} buttonOnly /> : undefined}
+            receiptComparison={review.imageAvailable ? <ReceiptPhoto householdId={householdId} scan={review} comparison /> : undefined}
             onSaveReceipt={(request, currency, reviewedTotal, rememberCategoryRules) => post.mutateAsync({ scan: review, request, currency, reviewedTotal, rememberCategoryRules }).then(() => undefined)}
             busy={post.isPending} onCancel={() => setReview(null)} />}
         {manual && <TransactionEditor key={'manual-' + manual.id} userId={userId} householdId={householdId} transaction={null}
@@ -303,12 +305,14 @@ function ReceiptEvidence({ householdId, scan, onMatch }: { householdId: string; 
     return <div className="grid gap-3">
         {scan.possibleDuplicate && <p role="alert" className="text-sm text-amber-900 dark:text-amber-200">{t('receipts.duplicate')} <AverioButton onClick={onMatch}>{t('receipts.viewMatch')}</AverioButton></p>}
         <ul className="space-y-1 text-sm text-amber-900 dark:text-amber-200">{scan.draft?.warnings.filter(warning => warning !== 'review_required').map(warning => <li key={warning}>{t('receipts.warnings.' + warning, { defaultValue: t('receipts.warnings.review_required') })}</li>)}</ul>
-        <details className="rounded-xl border border-slate-200 p-3 dark:border-slate-700"><summary className="min-h-11 cursor-pointer py-3 font-semibold">{t('receipts.viewPhoto')}</summary>
-        <ReceiptPhoto householdId={householdId} scan={scan} />
-        </details>
-        <details className="rounded-xl border border-slate-200 p-3 dark:border-slate-700"><summary className="min-h-11 cursor-pointer font-semibold">{t('receipts.observations')}</summary>
-            <p className="mb-3 text-sm">{t('receipts.observationsHelp')}</p>
-            <ul className="grid gap-2 text-sm">{scan.draft?.lines.map((line, index) => <li key={index} className="flex flex-wrap justify-between gap-2 border-b border-slate-200 pb-2 dark:border-slate-700">
+        {scan.imageAvailable && <details className="rounded-xl border border-slate-200 dark:border-slate-700 lg:hidden">
+            <summary className="min-h-11 cursor-pointer px-3 py-2.5 font-semibold">{t('receipts.viewPhoto')}</summary>
+            <div className="grid gap-2 px-3 pb-3"><ReceiptPhoto householdId={householdId} scan={scan} /></div>
+        </details>}
+        <details className="rounded-xl border border-slate-200 px-3 dark:border-slate-700">
+            <summary className="min-h-11 cursor-pointer py-2.5 font-semibold">{t('receipts.observations')}</summary>
+            <InfoPopover label={t('receipts.observations')}>{t('receipts.observationsHelp')}</InfoPopover>
+            <ul className="grid gap-2 pb-3 text-sm">{scan.draft?.lines.map((line, index) => <li key={index} className="flex flex-wrap justify-between gap-2 border-b border-slate-200 pb-2 dark:border-slate-700">
                 <span className="min-w-0 break-words">{line.description} <span className="text-xs">({t('receipts.kinds.' + line.kind)})</span></span><span>{line.amount ?? t('receipts.unknownAmount')}</span>
             </li>)}</ul>
         </details>
@@ -325,7 +329,7 @@ function ReceiptPhoto({ householdId, scan, buttonOnly = false, comparison = fals
     const src = `${API_BASE_URL}/api/v1/households/${encodeURIComponent(householdId)}/receipt-scans/${encodeURIComponent(scan.id)}/image`;
     const retry = <p role="alert">{t('receipts.imageFailed')} <AverioButton onClick={() => setImageFailed(false)}>{t('receipts.retry')}</AverioButton></p>;
     return <>
-        {comparison && (!imageFailed ? <ReceiptPhotoViewer src={src} zoom={zoom} rotation={rotation}
+        {comparison && (!imageFailed ? <ReceiptPhotoViewer comparison src={src} zoom={zoom} rotation={rotation}
             onZoom={setZoom} onRotate={setRotation} onError={() => setImageFailed(true)} /> : retry)}
         {!buttonOnly && !comparison && (!imageFailed ? <img src={src} alt={t('receipts.imageAlt')} className="max-h-80 w-full rounded-xl bg-slate-100 object-contain dark:bg-slate-900" onError={() => { receiptLog('photo.load_failed', { scanId: scan.id }, 'warn'); setImageFailed(true); }} /> : retry)}
         <AverioButton onClick={() => { setZoom(100); setExpanded(true); }}>{t('receipts.expandPhoto')}</AverioButton>

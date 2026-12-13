@@ -27,7 +27,7 @@ let browser;
 try {
     for (let i = 0; i < 80; i++) { try { if ((await fetch(url)).ok) break; } catch {} await pause(100); }
     browser = await chromium.launch({ ...(process.argv[2] ? { executablePath: process.argv[2] } : { channel: 'chrome' }), headless: true });
-    for (const language of ['en', 'de', 'hu']) for (const dark of [false, true]) for (const width of [375, 1440]) {
+    for (const language of ['en', 'de', 'hu']) for (const dark of [false, true]) for (const width of [375, 1100]) {
         console.log(`Receipt browser scenario: ${language}/${dark ? 'dark' : 'light'}/${width}`);
         const copy = copyModule.exports['receipts' + language.toUpperCase()];
         const moneyCopy = moneyCopyModule.exports['personalMoney' + language.toUpperCase()];
@@ -119,6 +119,13 @@ try {
         await page.goto(url);
         await page.getByRole('button', { name: copy.retry, exact: true }).click();
         await page.getByRole('button', { name: copy.review, exact: true }).click();
+        const reviewDialog = page.getByRole('dialog', { name: copy.review, exact: true });
+        const shortcuts = reviewDialog.getByRole('navigation', { name: copy.review });
+        for (const [label, heading] of [[copy.ux.jumpItems, copy.itemsStep], [copy.ux.jumpTotal, copy.confirmStep], [copy.ux.jumpDetails, copy.detailsStep]]) {
+            await shortcuts.getByRole('button', { name: label, exact: true }).click();
+            assert.equal(await reviewDialog.getByRole('heading', { name: heading, exact: true }).evaluate(element => element === document.activeElement), true);
+        }
+        assert.equal(await reviewDialog.getByRole('complementary', { name: copy.imageAlt }).isVisible(), !mobile, 'Laptop-sized desktop review has a side-by-side photo.');
         assert.equal(await page.locator('input[id$="-amount"]').isVisible(), false, 'Valid receipt items start compact.');
         assert.doesNotMatch(await page.getByRole('dialog', { name: copy.review, exact: true }).innerText(), /\breceipts\.[a-zA-Z]/, 'Receipt review must not expose untranslated keys.');
         if (!mobile) await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
@@ -251,11 +258,23 @@ try {
         await page.getByText(copy.observations, { exact: true }).click();
         await page.getByRole('checkbox', { name: copy.reviewConsent }).check();
         assert.ok((await page.locator('details').filter({ has: page.getByText(copy.observations, { exact: true }) }).textContent()).includes('Discount'));
-        await page.getByText(copy.viewPhoto, { exact: true }).click();
-        await page.getByAltText(copy.imageAlt).filter({ visible: true }).last().waitFor();
-        await page.getByText(copy.viewPhoto, { exact: true }).click();
+        if (mobile) {
+            await page.getByText(copy.viewPhoto, { exact: true }).click();
+            await page.getByAltText(copy.imageAlt).filter({ visible: true }).last().waitFor();
+            await page.getByText(copy.viewPhoto, { exact: true }).click();
+        } else {
+            assert.equal(await page.getByText(copy.viewPhoto, { exact: true }).isVisible(), false, 'Desktop review uses its dedicated photo pane.');
+        }
         await page.screenshot({ path: path.join(artifacts, `review-${language}-${dark}-${width}.png`), fullPage: true });
-        if (mobile) await openItem();
+        if (mobile) {
+            await openItem();
+            await sheet.getByRole('button', { name: copy.expandPhoto, exact: true }).click();
+            const itemPhoto = page.getByRole('dialog', { name: copy.expandPhoto, exact: true });
+            await itemPhoto.getByAltText(copy.imageAlt).waitFor();
+            await page.keyboard.press('Escape');
+            await itemPhoto.waitFor({ state: 'hidden' });
+            assert.equal(await sheet.isVisible(), true, 'Closing the photo returns to the same item sheet.');
+        }
         await page.locator('input[id$="-description"]').scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(artifacts, `items-${language}-${dark}-${width}.png`), fullPage: true });
         if (mobile) await done();

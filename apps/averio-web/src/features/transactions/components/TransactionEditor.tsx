@@ -8,7 +8,7 @@ import { ReceiptDiscountEditor, receiptDiscountScope } from '../../receipts/Rece
 import { getCategoryDisplayName } from '../categoryLocalization';
 import type { ReactNode } from 'react';
 import { InfoPopover } from '../../../shared/components/ui/InfoPopover';
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AverioDateInput } from '../../../shared/components/ui/AverioDateInput';
 import { formatDateInput } from '../../../shared/date/localizedDate';
 import type { RecurringRuleResponse, SaveRecurringRuleRequest } from '../../../shared/api/generated';
@@ -196,6 +196,9 @@ export function TransactionEditor({
     const mobileReceipt = useSyncExternalStore(subscribeToMobileReceiptLayout, isMobileReceiptLayout);
     const [checkedItems, setCheckedItems] = useState<Record<string, string>>({});
     const dateInputId = useId();
+    const receiptDetailsHeading = useRef<HTMLHeadingElement>(null);
+    const receiptItemsHeading = useRef<HTMLHeadingElement>(null);
+    const receiptTotalHeading = useRef<HTMLHeadingElement>(null);
     const accounts = useQuery(accountsQueries.list(userId, householdId, !!rule));
     const owners = useQuery(accountsQueries.ownerOptions(userId, householdId));
     const writableAccounts = useMemo(() => (accounts.data ?? []).filter(account =>
@@ -630,6 +633,11 @@ export function TransactionEditor({
         ? activities.data?.find(activity => activity.id === activityId)?.name ?? t('activities.unavailable')
         : t('activities.none');
 
+    function jumpToReceiptSection(heading: HTMLHeadingElement | null) {
+        heading?.scrollIntoView({ block: 'start' });
+        heading?.focus({ preventScroll: true });
+    }
+
     return <><AverioDialog open wide extraWide={!!receiptComparison} title={t(receiptDraft ? 'receipts.review' : rule ? 'recurring.edit' : transaction ? 'transactionManagement.edit' : initialRecurring ? 'recurring.add' : 'transactionManagement.add')}
         closeLabel={t('common.actions.close')} busy={busy} onDismiss={dismiss}
         actions={<>
@@ -660,8 +668,8 @@ export function TransactionEditor({
                 {t(busy ? 'transactionManagement.saving' : receiptDraft ? 'receipts.confirm' : recurring ? 'recurring.save' : 'transactionManagement.save')}
             </AverioButton>
         </>}>
-        <div className={receiptComparison ? 'grid items-start gap-5 xl:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.6fr)]' : ''}>
-        {receiptComparison && <aside className="hidden xl:sticky xl:top-0 xl:block">{receiptComparison}</aside>}
+        <div className={receiptComparison ? 'grid items-start gap-5 lg:grid-cols-[minmax(260px,0.85fr)_minmax(0,1.6fr)]' : ''}>
+        {receiptComparison && <aside aria-label={t('receipts.imageAlt')} className="hidden lg:sticky lg:top-0 lg:block">{receiptComparison}</aside>}
         {paymentProtected && <AverioCard role="status" className="mb-4 grid gap-2" id="payment-protection">
             <h3 className="font-semibold">{t('transactionManagement.paymentProtection.title')}</h3>
             <p className="text-sm">{t('transactionManagement.paymentProtection.locked')}</p>
@@ -688,9 +696,14 @@ export function TransactionEditor({
                 <p className="text-xs min-[601px]:text-sm">{formatDateInput(occurredOn, language) || t('receipts.ux.checkDate')} · {account?.name || t('receipts.ux.chooseAccount')}</p>
                 <p className="hidden font-semibold min-[601px]:block">{t('receipts.reviewedTotal')}: {reviewedTotal || '—'} {receiptCurrency}</p>
                 <p className="hidden text-xs min-[601px]:block">{t(effectiveVisibility === 'Private' ? 'transactionManagement.private' : 'transactionManagement.household')}</p>
+                <nav aria-label={t('receipts.review')} className="mt-1 flex flex-wrap items-center gap-2">
+                    <AverioButton onClick={() => jumpToReceiptSection(receiptDetailsHeading.current)}>{t('receipts.ux.jumpDetails')}</AverioButton>
+                    <AverioButton onClick={() => jumpToReceiptSection(receiptItemsHeading.current)}>{t('receipts.ux.jumpItems')}</AverioButton>
+                    <AverioButton onClick={() => jumpToReceiptSection(receiptTotalHeading.current)}>{t('receipts.ux.jumpTotal')}</AverioButton>
+                    <InfoPopover label={t('receipts.review')}>{t('receipts.reviewHelp')}</InfoPopover>
+                </nav>
             </AverioCard>}
-            {(receiptDraft || receiptEvidence) && <AverioCard className="grid gap-3">
-                <p className="text-sm">{t('receipts.reviewHelp')}</p>
+            {receiptEvidence && <AverioCard className="grid gap-3">
                 {receiptEvidence}
             </AverioCard>}
             {receiptDraft && [accounts, owners, categories].map((query, index) => query.isError && <AverioCard key={index} className="grid gap-2">
@@ -708,7 +721,7 @@ export function TransactionEditor({
             </div>}
 
             <AverioCard className="grid gap-4">
-                <div><h3 className="font-bold" aria-label={t(receiptDraft ? 'receipts.detailsStep' : 'transactionManagement.basics')}>{t(receiptDraft ? 'receipts.detailsStep' : 'transactionManagement.basics')} <InfoPopover label={t('transactionManagement.basics')}>{t('transactionManagement.basicsHelp')}</InfoPopover></h3></div>
+                <div><h3 ref={receiptDraft ? receiptDetailsHeading : undefined} tabIndex={receiptDraft ? -1 : undefined} className="scroll-mt-2 font-bold" aria-label={t(receiptDraft ? 'receipts.detailsStep' : 'transactionManagement.basics')}>{t(receiptDraft ? 'receipts.detailsStep' : 'transactionManagement.basics')} <InfoPopover label={t('transactionManagement.basics')}>{t('transactionManagement.basicsHelp')}</InfoPopover></h3></div>
                 {!receiptDraft && <fieldset className="flex gap-3" aria-describedby={paymentProtected ? "payment-protection" : undefined} disabled={busy || !!rule || refundProtected || paymentProtected}>
                     <legend className="sr-only">{t('transactionManagement.type')}</legend>
                     {(['Income', 'Expense'] as const).map(value => <label key={value}
@@ -742,7 +755,7 @@ export function TransactionEditor({
             </AverioCard>
             <AverioCard className="grid gap-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div><h3 className="font-bold" aria-label={t(receiptDraft ? 'receipts.itemsStep' : 'transactionManagement.items')}>{t(receiptDraft ? 'receipts.itemsStep' : 'transactionManagement.items')} <InfoPopover label={t('transactionManagement.items')}>{t('transactionManagement.itemsHelp')}</InfoPopover></h3></div>
+                    <div><h3 ref={receiptDraft ? receiptItemsHeading : undefined} tabIndex={receiptDraft ? -1 : undefined} className="scroll-mt-2 font-bold" aria-label={t(receiptDraft ? 'receipts.itemsStep' : 'transactionManagement.items')}>{t(receiptDraft ? 'receipts.itemsStep' : 'transactionManagement.items')} <InfoPopover label={t('transactionManagement.items')}>{t('transactionManagement.itemsHelp')}</InfoPopover></h3></div>
                     <div className="flex flex-wrap gap-2">
                         <AverioButton disabled={busy || paymentProtected || resolvedItems.length >= 100} onClick={addItem}>+ {t('transactionManagement.addItem')}</AverioButton>
                     </div>
@@ -861,10 +874,13 @@ export function TransactionEditor({
                     </div>}
                     {sheetOpen ? <AverioDialog open animated title={t('receipts.ux.editItem')}
                         closeLabel={t('common.actions.close')} onDismiss={() => setReceiptItemKey(null)}
-                        actions={<AverioButton variant="primary" disabled={busy || invalid} onClick={() => {
-                            markItemChecked();
-                            setReceiptItemKey(null);
-                        }}>{t('receipts.ux.done')}</AverioButton>}>
+                        actions={<>
+                            {receiptPhotoAction}
+                            <AverioButton variant="primary" disabled={busy || invalid} onClick={() => {
+                                markItemChecked();
+                                setReceiptItemKey(null);
+                            }}>{t('receipts.ux.done')}</AverioButton>
+                        </>}>
                         {itemFields}
                     </AverioDialog> : <div id={item.key + '-fields'} className={receiptDraft ? 'p-3 sm:p-4' : undefined}
                         role={receiptDraft ? 'group' : undefined} aria-labelledby={receiptDraft ? item.key + '-heading' : undefined}
@@ -949,7 +965,7 @@ export function TransactionEditor({
                 <p className="text-xs">{t('transactionManagement.currencyLocked')}</p>
             </AverioDisclosure>}
             {receiptDraft && <AverioCard className="grid gap-4">
-                <h3 className="font-bold">{t('receipts.confirmStep')}</h3>
+                <h3 ref={receiptTotalHeading} tabIndex={-1} className="scroll-mt-2 font-bold">{t('receipts.confirmStep')}</h3>
                 <div className="grid items-end gap-3 sm:grid-cols-2">
                     <details><summary className="cursor-pointer py-3 font-semibold">{t('receipts.ux.correctTotal')}</summary>
                     <p className="mb-2 text-xs">{t('receipts.ux.correctTotalHelp')}</p>
