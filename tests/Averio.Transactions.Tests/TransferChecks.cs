@@ -21,6 +21,13 @@ internal static class TransferChecks
             throw new Exception("Goal target date was not retained.");
         savings.SetSavingsTarget(null, DateTimeOffset.UtcNow);
         if (savings.SavingsTargetDate is not null) throw new Exception("Removing the target must clear its date.");
+        var jsonOptions = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        var oldRequest = System.Text.Json.JsonSerializer.Deserialize<Averio.Api.Controllers.SavingsTargetRequest>(
+            "{\"target\":\"100\",\"version\":\"2026-01-01T00:00:00Z\"}", jsonOptions)!;
+        var clearDateRequest = System.Text.Json.JsonSerializer.Deserialize<Averio.Api.Controllers.SavingsTargetRequest>(
+            "{\"target\":\"100\",\"version\":\"2026-01-01T00:00:00Z\",\"targetDate\":null}", jsonOptions)!;
+        if (oldRequest.TargetDateSpecified || !clearDateRequest.TargetDateSpecified)
+            throw new Exception("The API must distinguish an omitted deadline from an explicit clear.");
         var today = new DateOnly(2026, 12, 14);
         Func<decimal, DateOnly?, DateOnly, decimal?> pace = Averio.Application.Statistics.Reports.StatisticsReports.MonthlyRequired;
         if (pace(300m, new DateOnly(2027, 2, 1), today) != 100m

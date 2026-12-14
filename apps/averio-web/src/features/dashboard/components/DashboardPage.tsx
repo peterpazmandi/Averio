@@ -195,7 +195,7 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                 <CategorySpendingCard key={`${userId}:${householdId}`} userId={userId} householdId={householdId} reportingCurrency={dashboard.reportingCurrency} />
                 <AverioCard className="av-span-4 space-y-3">
                     <div className="flex items-center justify-between gap-2"><h3 className="font-bold">{t('concept.goalsTitle')}</h3>
-                        <Link to={'/app/goals' as never} className="font-semibold text-primary-700 underline dark:text-primary-300">{t('goals.title')}</Link></div>
+                        <Link to="/app/goals" className="font-semibold text-primary-700 underline dark:text-primary-300">{t('goals.title')}</Link></div>
                     {goalQuery.isPending && <p role="status">{t('common.status.loading')}</p>}
                     {goalQuery.isError && <p role="alert">{t('goals.loadError')}</p>}
                     {goalQuery.data?.filter(goal => goal.target).slice(0, 3).map(goal =>

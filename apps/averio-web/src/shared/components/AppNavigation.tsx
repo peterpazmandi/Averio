@@ -49,7 +49,7 @@ export function AppNavigation({ onNavigate }: { onNavigate?: () => void }) {
                 activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
                 <ConceptIcon name="goals" />{t('activities.title')}
             </Link>
-            <Link to={'/app/goals' as never} className="av-nav-item"
+            <Link to="/app/goals" className="av-nav-item"
                 activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
                 <ConceptIcon name="goals" />{t('concept.nav.goals')}
             </Link>

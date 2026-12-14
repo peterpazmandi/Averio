@@ -765,7 +765,7 @@ try {
         // Goals use the same responsive shell and only show transfers whose two sides are visible.
         let linkedGoalTransfer = false;
         const goalId = '77777777-7777-4777-8777-777777777777';
-        await page.route('**/statistics/goals?**', route => route.fulfill({ json:
+        await page.route(/\/statistics\/goals\?/, route => route.fulfill({ json:
             new URL(route.request().url()).searchParams.get('currency') === 'EUR'
                 && new URL(route.request().url()).searchParams.get('personal') === 'false'
                 ? [{ accountId: goalId, name: 'Holiday savings', target: '100', balance: '25',
@@ -773,7 +773,7 @@ try {
                     targetDate: '2027-03-01', remaining: '75', monthlyRequired: '18.75',
                     linkedContributions: linkedGoalTransfer ? '25' : '0' }] : [],
         }));
-        await page.route('**/transfers?**', route => route.fulfill({ json: { hasMore: false, items: [
+        await page.route(/\/transfers\?/, route => route.fulfill({ json: { hasMore: false, items: [
             { id: '88888888-8888-4888-8888-888888888888', occurredOn: '2026-12-01',
                 createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
                 source: { accountId: 'source', accountName: 'Checking', currency: 'EUR', amount: '25' },
@@ -785,7 +785,7 @@ try {
                 destination: { accountId: goalId, accountName: 'Holiday savings', currency: 'EUR', amount: '1000' },
                 note: null, isVoided: false, canModify: false, goalAccountId: goalId },
         ] } }));
-        await page.route('**/statistics/goals/*/contributions/*', route => {
+        await page.route(/\/statistics\/goals\/[^/]+\/contributions\//, route => {
             linkedGoalTransfer = route.request().method() === 'PUT';
             return route.fulfill({ status: 204, body: '' });
         });
@@ -793,6 +793,7 @@ try {
         await page.getByRole('heading', { name: 'Holiday savings' }).waitFor();
         await page.getByText('€75.00').waitFor();
         await page.getByText('€18.75 per month needed').waitFor();
+        await page.getByRole('button', { name: 'Link transfer' }).waitFor();
         assert.equal(await page.getByRole('button', { name: 'Link transfer' }).count(), 1,
             'A private counterparty does not appear in the contribution picker');
         await page.getByRole('button', { name: 'Link transfer' }).click();
