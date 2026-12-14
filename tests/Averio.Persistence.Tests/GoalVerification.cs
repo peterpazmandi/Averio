@@ -93,10 +93,21 @@ internal static class GoalVerification
         }
         await using (var scope = provider.CreateAsyncScope())
         {
-            var goal = (await scope.ServiceProvider.GetRequiredService<StatisticsReports>()
+            var reports = scope.ServiceProvider.GetRequiredService<StatisticsReports>();
+            var goal = (await reports
                 .GoalsAsync(fixture.HouseholdId, "EUR", false, today, ct)).Single(g => g.AccountId == goalId);
             Check(goal.Balance == "40" && goal.Remaining == "60" && goal.LinkedContributions == "40",
                 "An edited transfer updates goal progress without copying an amount.");
+            var transfer = await scope.ServiceProvider.GetRequiredService<TransferHandler>()
+                .GetAsync(fixture.HouseholdId, transferId, ct);
+            await reports.SetContributionAsync(fixture.HouseholdId, goalId, transferId, transfer.UpdatedAt, false, ct);
+            var unlinked = (await reports.GoalsAsync(fixture.HouseholdId, "EUR", false, today, ct))
+                .Single(g => g.AccountId == goalId);
+            Check(unlinked.Balance == "40" && unlinked.LinkedContributions == "0",
+                "Unlinking preserves the original transfer and the account balance.");
+            transfer = await scope.ServiceProvider.GetRequiredService<TransferHandler>()
+                .GetAsync(fixture.HouseholdId, transferId, ct);
+            await reports.SetContributionAsync(fixture.HouseholdId, goalId, transferId, transfer.UpdatedAt, true, ct);
         }
         user.UserId = fixture.MemberUserId;
         try

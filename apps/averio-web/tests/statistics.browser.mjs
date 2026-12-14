@@ -798,6 +798,8 @@ try {
             'A private counterparty does not appear in the contribution picker');
         await page.getByRole('button', { name: 'Link transfer' }).click();
         await page.getByRole('button', { name: 'Unlink' }).waitFor();
+        await page.getByRole('button', { name: 'Unlink' }).click();
+        await page.getByRole('button', { name: 'Link transfer' }).waitFor();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
             'Goal card remains within the viewport');
         assert.deepEqual(errors, []);
