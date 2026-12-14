@@ -768,7 +768,7 @@ try {
         const transferId = '88888888-8888-4888-8888-888888888888';
         const purchaseId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
         let purpose = null;
-        await page.route(/\/goals(\?|$)/, route => {
+        await page.route(/\/api\/v1\/households\/[^/]+\/goals(\?|$)/, route => {
             if (route.request().method() === 'POST') {
                 const input = route.request().postDataJSON();
                 purpose = { id: goalId, name: input.name, description: input.description,
@@ -827,8 +827,6 @@ try {
                 createdAt: '2026-12-02T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z', items: [], labels: [] },
         ] } }));
         await page.goto(origin + '/app/goals');
-        await page.waitForTimeout(1000);
-        console.log('GOALS DEBUG', await page.url(), (await page.locator('body').innerText()).slice(0, 900), errors, requests.slice(-15).map(url => url.pathname));
         await page.getByRole('button', { name: 'New goal' }).click();
         await page.getByRole('textbox', { name: 'Goal name' }).fill('New car');
         await page.getByRole('textbox', { name: 'Target amount' }).fill('100');
