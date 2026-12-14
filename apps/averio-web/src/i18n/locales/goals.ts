@@ -10,6 +10,7 @@ export const goalsEN = {
     allocate: 'Set aside', allocations: 'Allocated from accounts', account: 'Account', amount: 'Amount', chooseAccount: 'Choose an account',
     removeAllocation: 'Release', allocationError: 'Could not allocate this amount. Check the account’s unallocated balance and try again.',
     available: '{{amount}} still reserved', spent: '{{amount}} used for purchases',
+    underfunded: 'An account now holds less money than its goal reservations. Review its allocations before setting more aside.',
     contributions: 'Linked transfers', linkTransfer: 'Link a transfer',
     contributionHelp: 'A linked transfer earmarks its received amount for this goal. It remains a normal transfer; edits and voids update progress. Other members never see private source details.',
     linkContribution: 'Set aside transfer', removeContribution: 'Unlink', noTransfers: 'No eligible transfers found.',
@@ -21,6 +22,8 @@ export const goalsEN = {
     saveError: 'Could not save this change. Refresh and try again.', retry: 'Retry',
     emptyTitle: 'Start a savings goal', empty: 'Create a purpose such as a new car, then set money aside from an account.',
     dashboardEmpty: 'No household goals yet. Create one for something you are saving toward.',
+    legacyTitle: 'Existing account targets', legacyHelp: 'Savings account targets remain available here and in Statistics. Create a purpose goal above to set aside money independently of an account.',
+    removeTarget: 'Remove account target',
 };
 
 export const goalsDE = {
@@ -35,6 +38,7 @@ export const goalsDE = {
     allocate: 'Zurücklegen', allocations: 'Von Konten zugeordnet', account: 'Konto', amount: 'Betrag', chooseAccount: 'Konto auswählen',
     removeAllocation: 'Freigeben', allocationError: 'Betrag konnte nicht zugeordnet werden. Prüfe den noch freien Kontostand.',
     available: '{{amount}} noch reserviert', spent: '{{amount}} für Käufe verwendet',
+    underfunded: 'Ein Konto enthält jetzt weniger Geld als dafür reserviert ist. Prüfe die Zuordnungen, bevor du mehr zurücklegst.',
     contributions: 'Verknüpfte Überträge', linkTransfer: 'Übertrag verknüpfen',
     contributionHelp: 'Ein Übertrag reserviert den empfangenen Betrag für dieses Ziel. Er bleibt unverändert; Änderungen und Stornos aktualisieren den Fortschritt. Private Quelldaten bleiben verborgen.',
     linkContribution: 'Übertrag zurücklegen', removeContribution: 'Lösen', noTransfers: 'Keine geeigneten Überträge gefunden.',
@@ -46,6 +50,8 @@ export const goalsDE = {
     saveError: 'Die Änderung konnte nicht gespeichert werden. Bitte aktualisieren.', retry: 'Erneut versuchen',
     emptyTitle: 'Sparziel erstellen', empty: 'Erstelle einen Zweck wie ein neues Auto und lege Geld von einem Konto dafür zurück.',
     dashboardEmpty: 'Noch keine gemeinsamen Ziele. Erstelle ein Ziel für deinen nächsten Wunsch.',
+    legacyTitle: 'Bestehende Kontoziele', legacyHelp: 'Zielbeträge für Sparkonten bleiben hier und in der Statistik verfügbar. Erstelle oben ein eigenständiges Ziel, um Geld für einen Zweck zurückzulegen.',
+    removeTarget: 'Kontoziel entfernen',
 };
 
 export const goalsHU = {
@@ -60,6 +66,7 @@ export const goalsHU = {
     allocate: 'Félreteszem', allocations: 'Számlákról félretéve', account: 'Számla', amount: 'Összeg', chooseAccount: 'Válassz számlát',
     removeAllocation: 'Felszabadítás', allocationError: 'Nem sikerült félretenni ezt az összeget. Nézd meg a számlán még szabadon felhasználható pénzt.',
     available: '{{amount}} még félretéve', spent: '{{amount}} felhasználva vásárlásra',
+    underfunded: 'Egy számlán most kevesebb pénz van, mint amennyit a célokra félretettél. Nézd át a hozzárendeléseket, mielőtt többet teszel félre.',
     contributions: 'Kapcsolt átvezetések', linkTransfer: 'Átvezetés kapcsolása',
     contributionHelp: 'A kapcsolt átvezetés beérkezett összegét félretesszük a célra. Az átvezetés változatlan marad; módosítása és sztornózása frissíti a haladást. Mások nem látják a privát forrás adatait.',
     linkContribution: 'Átvezetés félretétele', removeContribution: 'Leválasztás', noTransfers: 'Nincs megfelelő átvezetés.',
@@ -71,4 +78,6 @@ export const goalsHU = {
     saveError: 'Nem sikerült menteni a módosítást. Frissíts és próbáld újra.', retry: 'Újrapróbálás',
     emptyTitle: 'Hozd létre az első célodat', empty: 'Adj meg egy célt, például egy új autót, majd tegyél félre rá pénzt valamelyik számládról.',
     dashboardEmpty: 'Még nincs közös cél. Hozz létre egyet, amire együtt gyűjtötök.',
+    legacyTitle: 'Meglévő számlacélok', legacyHelp: 'A megtakarítási számlák célösszegei itt és a statisztikában továbbra is elérhetők. Fent létrehozhatsz egy külön célt, amihez a számláktól függetlenül tehetsz félre pénzt.',
+    removeTarget: 'Számlacél eltávolítása',
 };

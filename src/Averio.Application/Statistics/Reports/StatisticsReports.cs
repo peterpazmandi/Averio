@@ -6,6 +6,7 @@ using Averio.Domain.Accounts;
 using Averio.Domain.Common;
 using Averio.Domain.Households;
 using Averio.Application.Transfers;
+using Averio.Application.Goals;
 
 namespace Averio.Application.Statistics.Reports;
 
@@ -41,7 +42,7 @@ public interface IStatisticsReportReader
 
 public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository households, IStatisticsReportReader reader,
     StatisticsBetaPlans plans, IAccountRepository accounts, IUnitOfWork unit, TimeProvider clock,
-    ITransferRepository transfers)
+    ITransferRepository transfers, IGoalRepository goals)
 {
     public static string Money(decimal amount) => amount.ToString("0.####", CultureInfo.InvariantCulture);
     public static decimal? MonthlyRequired(decimal remaining, DateOnly? targetDate, DateOnly today)
@@ -199,7 +200,8 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         if (transfer.UpdatedAt != expectedVersion)
             throw new ConflictException("transfer_changed", "Error_TransferChanged");
         if (linked && (account.Status != AccountStatus.Active || account.Type != AccountType.Savings
-            || account.SavingsTarget is null || transfer.GoalAccountId is not null)
+            || account.SavingsTarget is null || transfer.GoalAccountId is not null
+            || await goals.GetContributionAsync(transferId, ct) is not null)
             || !linked && transfer.GoalAccountId != accountId)
             throw new ConflictException("goal_contribution_changed", "Error_TransferChanged");
         transfer.SetGoalAccount(linked ? accountId : null, clock.GetUtcNow());

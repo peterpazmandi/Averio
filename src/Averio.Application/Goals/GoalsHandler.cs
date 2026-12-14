@@ -15,7 +15,7 @@ public sealed record GoalView(Guid Id, string Name, string? Description, string 
     DateOnly? TargetDate, Guid? OwnerHouseholdMemberId, string Saved, string Remaining,
     string? MonthlyRequired, DateTimeOffset Version, IReadOnlyList<Guid> LinkedTransferIds,
     IReadOnlyList<GoalAllocationView> Allocations, string Spent, string Available,
-    IReadOnlyList<GoalPurchaseView> Purchases);
+    IReadOnlyList<GoalPurchaseView> Purchases, bool Underfunded);
 public sealed record GoalAllocationView(Guid Id, Guid AccountId, string AccountName, string Amount);
 public sealed record GoalPurchaseView(Guid TransactionId, string Amount);
 
@@ -49,6 +49,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         var userId = actor.UserId ?? throw new AuthenticationFailedException();
         var household = await households.GetByIdForUserAsync(householdId, userId, ct)
             ?? throw new NotFoundException("household", householdId);
+        if (!household.IsFinancialSetupCompleted) throw new OnboardingRequiredException();
         return (household, household.Members.Single(x => x.UserId == userId && x.LeftAtUtc == null));
     }
 
@@ -115,7 +116,8 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
                 || transfer.DestinationCurrency != goal.Currency
                 || goal.OwnerHouseholdMemberId is null && destination.Visibility != AccountVisibility.Household
                 || goal.OwnerHouseholdMemberId is not null
-                    && !destination.Owners.Any(x => x.HouseholdMemberId == member.Id))
+                    && (destination.Visibility != AccountVisibility.Private
+                        || !destination.Owners.Any(x => x.HouseholdMemberId == member.Id)))
                 throw new ConflictException("goal_contribution_changed", "Error_TransferChanged");
             var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
             var current = await balances.GetCurrentBalancesAsync(householdId, member.Id,
@@ -155,7 +157,8 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         if (account.Status != AccountStatus.Active || goal.Currency != account.Currency
             || goal.OwnerHouseholdMemberId is null && account.Visibility != AccountVisibility.Household
             || goal.OwnerHouseholdMemberId is not null &&
-                !account.Owners.Any(x => x.HouseholdMemberId == member.Id))
+                (account.Visibility != AccountVisibility.Private
+                    || !account.Owners.Any(x => x.HouseholdMemberId == member.Id)))
             throw new ConflictException("goal_account_invalid", "Error_AccountChanged");
         var current = await balances.GetCurrentBalancesAsync(householdId, member.Id, [accountId], today, ct);
         var reserved = await goals.ReservedInAccountAsync(householdId, accountId, today, ct);
@@ -201,6 +204,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         if (expense.UpdatedAt != version || await goals.GetPurchaseAsync(transactionId, ct) is not null)
             throw new ConflictException("goal_purchase_changed", "Error_TransactionLinked");
         if (expense.Kind != TransactionKind.Expense || expense.Status != TransactionStatus.Posted
+            || expense.OccurredOn > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)
             || expense.Currency != goal.Currency || expense.AccountId != account.Id
             || goal.OwnerHouseholdMemberId is null && expense.Visibility != TransactionVisibility.Household
             || goal.OwnerHouseholdMemberId is not null &&

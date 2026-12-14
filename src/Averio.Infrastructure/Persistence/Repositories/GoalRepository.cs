@@ -1,5 +1,6 @@
 using System.Globalization;
 using Averio.Application.Goals;
+using Averio.Application.Common.Abstractions;
 using Averio.Application.Statistics.Reports;
 using Averio.Domain.Accounts;
 using Averio.Domain.Goals;
@@ -8,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Averio.Infrastructure.Persistence.Repositories;
 
-internal sealed class GoalRepository(AverioDbContext db) : IGoalRepository
+internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader balances) : IGoalRepository
 {
     public void Add(Goal goal) => db.Goals.Add(goal);
     public void Add(GoalContribution contribution) => db.GoalContributions.Add(contribution);
@@ -114,6 +115,21 @@ internal sealed class GoalRepository(AverioDbContext db) : IGoalRepository
             select new { allocation.GoalId, allocation.Id, allocation.AccountId,
                 AccountName = account.Name, allocation.Amount }).ToListAsync(ct);
         var purchases = await ActivePurchasesAsync(householdId, ct);
+        var linkedAccounts = await (from link in db.GoalContributions.AsNoTracking()
+            join transfer in db.Transfers.AsNoTracking() on link.TransferId equals transfer.Id
+            where link.HouseholdId == householdId && ids.Contains(link.GoalId)
+                && transfer.VoidedAt == null && transfer.OccurredOn <= today
+            select new { link.GoalId, AccountId = transfer.DestinationAccountId }).ToListAsync(ct);
+        var usedAccountIds = allocations.Select(x => x.AccountId).Concat(linkedAccounts.Select(x => x.AccountId))
+            .Distinct().ToArray();
+        var currentBalances = await balances.GetCurrentBalancesAsync(householdId, memberId, usedAccountIds, today, ct);
+        var underfunded = new HashSet<Guid>();
+        foreach (var accountId in usedAccountIds)
+        {
+            var reserved = await ReservedInAccountAsync(householdId, accountId, today, ct);
+            if (!currentBalances.TryGetValue(accountId, out var balance) || reserved > balance)
+                underfunded.Add(accountId);
+        }
         // Only the actor's fully visible, writable transfer IDs leave this repository.
         // Household goal totals can include a private source only when its destination is shared.
         var visibleLinks = await (from link in db.GoalContributions.AsNoTracking()
@@ -140,7 +156,9 @@ internal sealed class GoalRepository(AverioDbContext db) : IGoalRepository
                     .Select(x => new GoalAllocationView(x.Id, x.AccountId, x.AccountName, Money(x.Amount))).ToArray(),
                 Money(spent), Money(Math.Max(0m, saved - spent)),
                 purchases.Where(x => x.GoalId == g.Id)
-                    .Select(x => new GoalPurchaseView(x.TransactionId, Money(x.Amount))).ToArray());
+                    .Select(x => new GoalPurchaseView(x.TransactionId, Money(x.Amount))).ToArray(),
+                allocations.Any(x => x.GoalId == g.Id && underfunded.Contains(x.AccountId))
+                    || linkedAccounts.Any(x => x.GoalId == g.Id && underfunded.Contains(x.AccountId)));
         }).ToList();
     }
 

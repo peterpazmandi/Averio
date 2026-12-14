@@ -827,6 +827,7 @@ try {
         await page.getByRole('button', { name: 'New goal' }).click();
         await page.getByRole('textbox', { name: 'Goal name' }).fill('New car');
         await page.getByRole('textbox', { name: 'Target amount' }).fill('100');
+        await page.getByLabel('Target date (optional)').fill('2027-03-01');
         await page.getByRole('button', { name: 'Save goal' }).click();
         await page.getByRole('heading', { name: 'New car' }).waitFor();
         await page.getByRole('combobox', { name: 'Account' }).selectOption(accountId);

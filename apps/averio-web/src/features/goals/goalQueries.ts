@@ -8,6 +8,7 @@ export type Goal = {
     version: string; linkedTransferIds: string[];
     allocations: { id: string; accountId: string; accountName: string; amount: string }[];
     spent: string; available: string; purchases: { transactionId: string; amount: string }[];
+    underfunded: boolean;
 };
 export type GoalInput = {
     name: string; description: string | null; currency: string; targetAmount: string;
