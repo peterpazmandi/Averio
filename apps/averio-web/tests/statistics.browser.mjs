@@ -827,7 +827,7 @@ try {
                 createdAt: '2026-12-02T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z', items: [], labels: [] },
         ] } }));
         await page.goto(origin + '/app/goals');
-        await page.getByRole('button', { name: 'New goal' }).click();
+        await page.getByRole('button', { name: 'New goal' }).first().click();
         await page.getByRole('textbox', { name: 'Goal name' }).fill('New car');
         await page.getByRole('textbox', { name: 'Target amount' }).fill('100');
         await page.getByLabel('Target date (optional)').fill('2027-03-01');

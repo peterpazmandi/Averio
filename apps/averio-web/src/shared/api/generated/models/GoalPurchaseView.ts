@@ -35,6 +35,10 @@ export interface GoalPurchaseView {
      * 
      */
     amount: string;
+    /**
+     * 
+     */
+    isActive: boolean;
 }
 
 /**
@@ -45,6 +49,7 @@ export function instanceOfGoalPurchaseView(value: object): value is GoalPurchase
     if (!('description' in value) || value['description'] === undefined) return false;
     if (!('occurredOn' in value) || value['occurredOn'] === undefined) return false;
     if (!('amount' in value) || value['amount'] === undefined) return false;
+    if (!('isActive' in value) || value['isActive'] === undefined) return false;
     return true;
 }
 
@@ -62,6 +67,7 @@ export function GoalPurchaseViewFromJSONTyped(json: any, ignoreDiscriminator: bo
         'description': json['description'],
         'occurredOn': json['occurredOn'],
         'amount': json['amount'],
+        'isActive': json['isActive'],
     };
 }
 
@@ -80,6 +86,7 @@ export function GoalPurchaseViewToJSONTyped(value?: GoalPurchaseView | null, ign
         'description': value['description'],
         'occurredOn': value['occurredOn'],
         'amount': value['amount'],
+        'isActive': value['isActive'],
     };
 }
 
