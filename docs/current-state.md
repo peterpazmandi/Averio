@@ -152,9 +152,17 @@ or link an existing transfer into the goal. The same account money cannot be
 newly allocated to multiple goals beyond its current unallocated balance.
 Linked transfers remain intact; their current received amount funds the goal,
 and voided transfers cease to fund it. A completed goal may link a posted
-expense paid from its allocated account as a separate purchase. Funded progress
-remains visible while the purchase frees the corresponding account reservation;
-the expense stays in ordinary expense totals. Shared goal allocations use
+expense as a separate purchase. The user chooses which allocated account covers
+the purchase, including when a checking or credit card account paid it. Funded
+progress remains visible and the expense stays in ordinary expense totals. If
+the money is in another account, it stays committed until a matching transfer
+from the funding account to the paying account is linked. Edits and voids of
+that transfer restore the pending state. The Goals, Accounts, and dashboard
+surfaces show reserved and unallocated balances by currency. Allocations can
+move atomically between compatible goals; an activity timeline explains the
+change. A planned monthly amount provides an estimated completion date and
+on-track status. Optional monthly rules allocate only money currently available
+and retry after an insufficient-balance night, at most once per month. Shared goal allocations use
 household-visible accounts, and private goals are visible only to their owner.
 Existing savings-account targets remain supported in Statistics, including
 undated targets, but they are separate from purpose goals. Goal scenarios remain

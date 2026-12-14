@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Averio.Infrastructure.Persistence.Repositories;
 
-internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader balances) : IGoalRepository
+internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader balances, TimeProvider clock) : IGoalRepository
 {
     public void Add(Goal goal) => db.Goals.Add(goal);
     public void Add(GoalContribution contribution) => db.GoalContributions.Add(contribution);
@@ -105,6 +105,7 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
         string Description, DateOnly OccurredOn, decimal Amount, bool Settled);
     private async Task<List<EffectivePurchase>> ActivePurchasesAsync(Guid householdId, CancellationToken ct)
     {
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var rows = await (from purchase in db.GoalPurchases.AsNoTracking()
             join transaction in db.Transactions.AsNoTracking() on purchase.TransactionId equals transaction.Id
             join goal in db.Goals.AsNoTracking() on purchase.GoalId equals goal.Id
@@ -117,13 +118,18 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
                 transaction.Description, transaction.OccurredOn,
                 Allocated = purchase.Amount, Actual = transaction.Amount,
                 ExpenseAccountId = transaction.AccountId,
-                Settled = settlement != null && settlement.VoidedAt == null
+                SettlementId = purchase.SettlementTransferId,
+                SettlementAmount = settlement != null ? settlement.SentAmount : 0m,
+                ValidRoute = settlement != null && settlement.VoidedAt == null && settlement.OccurredOn <= today
                     && settlement.SourceAccountId == purchase.AccountId
-                    && settlement.DestinationAccountId == transaction.AccountId
-                    && settlement.SentAmount >= purchase.Amount }).ToListAsync(ct);
+                    && settlement.DestinationAccountId == transaction.AccountId }).ToListAsync(ct);
+        var settlementTotals = rows.Where(x => x.SettlementId is not null)
+            .GroupBy(x => x.SettlementId!.Value).ToDictionary(x => x.Key, x => x.Sum(p => p.Allocated));
         return rows.Select(x => new EffectivePurchase(x.GoalId, x.AccountId, x.TransactionId,
             x.Description, x.OccurredOn,
-            Math.Min(x.Allocated, x.Actual), x.AccountId == x.ExpenseAccountId || x.Settled)).ToList();
+            Math.Min(x.Allocated, x.Actual), x.AccountId == x.ExpenseAccountId
+                || x.ValidRoute && x.SettlementId is { } transferId
+                    && settlementTotals[transferId] <= x.SettlementAmount)).ToList();
     }
 
     public async Task LockTransferAsync(Guid householdId, Guid transferId, CancellationToken ct)
@@ -196,10 +202,20 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
                     && (a.Visibility == AccountVisibility.Household
                         || a.Owners.Any(o => o.HouseholdMemberId == memberId)))
             select new { link.GoalId, link.TransferId }).ToListAsync(ct);
-        var visibleTransferIds = visibleLinks.Select(x => x.TransferId).ToHashSet();
         var activity = await db.GoalActivities.AsNoTracking().Where(x => x.HouseholdId == householdId
             && ids.Contains(x.GoalId)).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Take(300).ToListAsync(ct);
+        var historicalTransferIds = activity.Where(x => x.TransferId is not null)
+            .Select(x => x.TransferId!.Value).Distinct().ToArray();
+        var visibleActivityTransferIds = (await db.Transfers.AsNoTracking()
+            .Where(transfer => transfer.HouseholdId == householdId && historicalTransferIds.Contains(transfer.Id)
+                && db.Accounts.Any(a => a.Id == transfer.SourceAccountId && a.HouseholdId == householdId
+                    && (a.Visibility == AccountVisibility.Household
+                        || a.Owners.Any(o => o.HouseholdMemberId == memberId)))
+                && db.Accounts.Any(a => a.Id == transfer.DestinationAccountId && a.HouseholdId == householdId
+                    && (a.Visibility == AccountVisibility.Household
+                        || a.Owners.Any(o => o.HouseholdMemberId == memberId))))
+            .Select(x => x.Id).ToArrayAsync(ct)).ToHashSet();
         var activityAccounts = await db.Accounts.AsNoTracking().Where(a => a.HouseholdId == householdId
             && (a.Visibility == AccountVisibility.Household
                 || a.Owners.Any(o => o.HouseholdMemberId == memberId)))
@@ -217,7 +233,7 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
             else if (g.PlannedMonthlyAmount is { } planned && planned > 0m)
             {
                 var months = decimal.Ceiling(remaining / planned);
-                if (months <= 1200m) estimated = today.AddMonths((int)months - 1);
+                if (months <= 1200m) estimated = new DateOnly(today.Year, today.Month, 1).AddMonths((int)months - 1);
             }
             bool? onTrack = remaining <= 0m ? true : g.TargetDate is null || g.PlannedMonthlyAmount is null
                 ? null : estimated is { } finish && finish <= g.TargetDate;
@@ -239,7 +255,7 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
                     || linkedAccounts.Any(x => x.GoalId == g.Id && underfunded.Contains(x.AccountId)),
                 g.PlannedMonthlyAmount is { } plan ? Money(plan) : null, estimated, onTrack,
                 activity.Where(x => x.GoalId == g.Id && (x.TransferId is null
-                    || visibleTransferIds.Contains(x.TransferId.Value) || x.ActorMemberId == memberId))
+                    || visibleActivityTransferIds.Contains(x.TransferId.Value) || x.ActorMemberId == memberId))
                     .Take(30).Select(x => new GoalActivityView(x.Id, x.Type, Money(x.Amount), x.CreatedAt,
                         x.AccountId is { } accountId && activityAccounts.TryGetValue(accountId, out var name)
                             ? name : null,

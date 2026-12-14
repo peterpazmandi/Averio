@@ -844,6 +844,7 @@ try {
             'A private counterparty does not appear in the contribution picker');
         await page.getByRole('button', { name: 'Link purchase' }).first().click();
         await page.getByText('Car deposit').waitFor();
+        await page.getByRole('combobox', { name: 'Account holding the reserved money' }).selectOption(accountId);
         await page.getByRole('button', { name: 'Link purchase' }).last().click();
         await page.getByText('€80.00 still reserved').waitFor();
         await page.getByText('€100.00', { exact: true }).first().waitFor();
