@@ -216,6 +216,7 @@ static async Task RunVerificationAsync(string connectionString)
 
     await TransferVerification.RunAsync(provider, currentUser, fixture, clock);
     await GoalVerification.RunAsync(provider, currentUser, fixture, clock);
+    await PurposeGoalVerification.RunAsync(provider, currentUser, fixture, clock);
     await PersonalMoneyVerification.RunAsync(provider, currentUser, fixture, clock);
     await PersonalMoneyReconciliationVerification.RunAsync(provider, currentUser, fixture, clock);
     await ItemPersonalMoneyVerification.RunAsync(provider, currentUser, fixture);

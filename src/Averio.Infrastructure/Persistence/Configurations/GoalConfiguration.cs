@@ -1,4 +1,5 @@
 using Averio.Domain.Goals;
+using Averio.Domain.Accounts;
 using Averio.Domain.Households;
 using Averio.Domain.Transfers;
 using Averio.Domain.Transactions;
