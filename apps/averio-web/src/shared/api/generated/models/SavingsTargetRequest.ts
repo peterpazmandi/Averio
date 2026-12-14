@@ -27,6 +27,7 @@ export interface SavingsTargetRequest {
      * 
      */
     version: string;
+    targetDate?: string | null;
 }
 
 /**
@@ -50,6 +51,7 @@ export function SavingsTargetRequestFromJSONTyped(json: any, ignoreDiscriminator
         
         'target': json['target'],
         'version': json['version'],
+        'targetDate': json['targetDate'],
     };
 }
 
@@ -66,6 +68,7 @@ export function SavingsTargetRequestToJSONTyped(value?: SavingsTargetRequest | n
         
         'target': value['target'],
         'version': value['version'],
+        'targetDate': value['targetDate'],
     };
 }
 

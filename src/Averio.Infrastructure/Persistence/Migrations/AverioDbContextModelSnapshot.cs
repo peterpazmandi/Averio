@@ -70,6 +70,10 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<DateOnly?>("SavingsTargetDate")
+                        .HasColumnType("date")
+                        .HasColumnName("savings_target_date");
+
                     b.Property<decimal?>("SavingsTarget")
                         .HasPrecision(19, 4)
                         .HasColumnType("numeric(19,4)")
@@ -122,6 +126,7 @@ namespace Averio.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_accounts_currency", "currency_code IN ('EUR', 'USD', 'HUF')");
 
                             t.HasCheckConstraint("ck_accounts_savings_target", "savings_target IS NULL OR (type = 'Savings' AND savings_target > 0)");
+                            t.HasCheckConstraint("ck_accounts_savings_target_date", "savings_target_date IS NULL OR savings_target IS NOT NULL");
 
                             t.HasCheckConstraint("ck_accounts_scope", "scope IN ('Household', 'Personal')");
 
@@ -2295,6 +2300,10 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(3)")
                         .HasColumnName("destination_currency");
 
+                    b.Property<Guid?>("GoalAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("goal_account_id");
+
                     b.Property<Guid>("HouseholdId")
                         .HasColumnType("uuid")
                         .HasColumnName("household_id");
@@ -2341,6 +2350,8 @@ namespace Averio.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("HouseholdId", "CreatedByHouseholdMemberId");
 
+                    b.HasIndex("HouseholdId", "GoalAccountId");
+
                     b.HasIndex("HouseholdId", "DestinationAccountId", "OccurredOn");
 
                     b.HasIndex("HouseholdId", "SourceAccountId", "OccurredOn");
@@ -2354,6 +2365,8 @@ namespace Averio.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_transfers_currencies", "source_currency IN ('EUR','USD','HUF') AND destination_currency IN ('EUR','USD','HUF')");
 
                             t.HasCheckConstraint("ck_transfers_distinct_accounts", "source_account_id <> destination_account_id");
+
+                            t.HasCheckConstraint("ck_transfers_goal_destination", "goal_account_id IS NULL OR goal_account_id = destination_account_id");
 
                             t.HasCheckConstraint("ck_transfers_same_currency", "source_currency <> destination_currency OR sent_amount = received_amount");
                         });
@@ -3368,6 +3381,12 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("HouseholdId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Averio.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "GoalAccountId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Averio.Domain.Accounts.Account", null)
                         .WithMany()

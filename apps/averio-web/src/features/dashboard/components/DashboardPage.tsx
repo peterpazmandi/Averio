@@ -11,16 +11,19 @@ import {
 } from '../../../shared/money/decimalAmount';
 import { AverioCard } from '../../../shared/components/ui/AverioCard';
 import { ConceptIcon } from '../../../shared/components/concept/ConceptIcon';
-import type { ConceptIconName } from '../../../shared/components/concept/ConceptIcon';
 import { AccountOwnershipSummary } from '../../accounts/components/AccountOwnershipSummary';
 import { dashboardQueries } from '../api/dashboardQueries';
 import { CashFlowChart } from '../../statistics/CashFlowChart';
+import { reports } from '../../statistics/reportQueries';
 
 interface DashboardPageProps { userId: string; householdId: string; }
 
 export function DashboardPage({ userId, householdId }: DashboardPageProps) {
     const { t, i18n } = useTranslation();
     const dashboardQuery = useQuery(dashboardQueries.household(userId, householdId));
+    const goalQuery = useQuery({ ...reports.goals({ userId, householdId,
+        currency: dashboardQuery.data?.reportingCurrency ?? 'EUR', personal: false }, new Date().toISOString().slice(0, 10)),
+        enabled: dashboardQuery.isSuccess });
 
     if (dashboardQuery.isPending) {
         return <p role="status">{t('common.status.loading')}</p>;
@@ -61,27 +64,6 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
         '01',
     ].join('-');
     const currentMonth = dashboard.cashFlow.filter(period => period.periodStart === monthKey);
-
-    function emptyCard(
-        name: 'goals',
-        icon: ConceptIconName,
-    ) {
-        return (
-            <AverioCard className="av-span-4" aria-label={t('concept.' + name + 'Title')}>
-                <div className="av-card-head">
-                    <div>
-                        <h3>{t('concept.' + name + 'Title')}</h3>
-                        <p>{t('concept.' + name + 'Help')}</p>
-                    </div>
-                    <span className="av-badge">{t('concept.soon')}</span>
-                </div>
-                <div className="av-empty">
-                    <ConceptIcon name={icon} />
-                    <p>{t('concept.' + name + 'Empty')}</p>
-                </div>
-            </AverioCard>
-        );
-    }
 
     return (
         <div>
@@ -211,7 +193,18 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                 </AverioCard>
 
                 <CategorySpendingCard key={`${userId}:${householdId}`} userId={userId} householdId={householdId} reportingCurrency={dashboard.reportingCurrency} />
-                {emptyCard('goals', 'goals')}
+                <AverioCard className="av-span-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2"><h3 className="font-bold">{t('concept.goalsTitle')}</h3>
+                        <Link to={'/app/goals' as never} className="font-semibold text-primary-700 underline dark:text-primary-300">{t('goals.title')}</Link></div>
+                    {goalQuery.isPending && <p role="status">{t('common.status.loading')}</p>}
+                    {goalQuery.isError && <p role="alert">{t('goals.loadError')}</p>}
+                    {goalQuery.data?.filter(goal => goal.target).slice(0, 3).map(goal =>
+                        <div key={goal.accountId} className="grid gap-1 border-b border-slate-200 pb-2 text-sm dark:border-slate-700">
+                            <span className="font-semibold">{goal.name}</span>
+                            <span>{t('goals.saved')}: {money(goal.balance ?? '0', dashboard.reportingCurrency)} · {t('goals.remaining')}: {money(goal.remaining ?? '0', dashboard.reportingCurrency)}</span>
+                        </div>)}
+                    {goalQuery.isSuccess && !goalQuery.data.some(goal => goal.target) && <p className="text-sm text-slate-600 dark:text-slate-300">{t('concept.goalsEmpty')}</p>}
+                </AverioCard>
 
                 <AverioCard className="av-span-8">
                     <div className="av-card-head">

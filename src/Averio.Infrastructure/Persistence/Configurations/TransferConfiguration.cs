@@ -17,6 +17,7 @@ public sealed class TransferConfiguration : IEntityTypeConfiguration<Transfer>
             table.HasCheckConstraint("ck_transfers_amounts", "sent_amount > 0 AND received_amount > 0");
             table.HasCheckConstraint("ck_transfers_currencies", "source_currency IN ('EUR','USD','HUF') AND destination_currency IN ('EUR','USD','HUF')");
             table.HasCheckConstraint("ck_transfers_same_currency", "source_currency <> destination_currency OR sent_amount = received_amount");
+            table.HasCheckConstraint("ck_transfers_goal_destination", "goal_account_id IS NULL OR goal_account_id = destination_account_id");
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasColumnName("id");
@@ -35,6 +36,11 @@ public sealed class TransferConfiguration : IEntityTypeConfiguration<Transfer>
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsConcurrencyToken();
         builder.Property(x => x.VoidedAt).HasColumnName("voided_at");
+        builder.Property(x => x.GoalAccountId).HasColumnName("goal_account_id");
+        builder.HasOne<Account>().WithMany()
+            .HasForeignKey(x => new { x.HouseholdId, x.GoalAccountId })
+            .HasPrincipalKey(x => new { x.HouseholdId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.HouseholdId, x.GoalAccountId });
         builder.HasOne<Account>().WithMany()
             .HasForeignKey(x => new { x.HouseholdId, x.SourceAccountId })
             .HasPrincipalKey(x => new { x.HouseholdId, x.Id }).OnDelete(DeleteBehavior.Restrict);

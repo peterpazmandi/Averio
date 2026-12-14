@@ -9,5 +9,5 @@ public sealed record CreateTransferResponse(Guid Id);
 public sealed record TransferSideResponse(Guid AccountId, string AccountName, string Currency, string Amount);
 public sealed record TransferResponse(Guid Id, TransferSideResponse? Source, TransferSideResponse? Destination,
     DateOnly OccurredOn, string? Note, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    bool IsVoided, bool CanModify);
+    bool IsVoided, bool CanModify, Guid? GoalAccountId = null);
 public sealed record TransferPageResponse(IReadOnlyList<TransferResponse> Items, bool HasMore);

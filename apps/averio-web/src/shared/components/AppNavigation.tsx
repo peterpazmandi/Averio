@@ -1,20 +1,9 @@
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { ConceptIcon } from './concept/ConceptIcon';
-import type { ConceptIconName } from './concept/ConceptIcon';
 
 export function AppNavigation({ onNavigate }: { onNavigate?: () => void }) {
     const { t } = useTranslation();
-
-    function unavailable(name: ConceptIconName) {
-        return (
-            <div key={name} className="av-nav-item" aria-disabled="true">
-                <ConceptIcon name={name} />
-                <span>{t('concept.nav.' + name)}</span>
-                <span className="av-nav-badge">{t('concept.soon')}</span>
-            </div>
-        );
-    }
 
     return (
         <nav className="av-nav" aria-label={t('app.navigation.label')}>
@@ -60,7 +49,10 @@ export function AppNavigation({ onNavigate }: { onNavigate?: () => void }) {
                 activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
                 <ConceptIcon name="goals" />{t('activities.title')}
             </Link>
-            {unavailable('goals')}
+            <Link to={'/app/goals' as never} className="av-nav-item"
+                activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
+                <ConceptIcon name="goals" />{t('concept.nav.goals')}
+            </Link>
             <Link to="/app/statistics" className="av-nav-item"
                 activeProps={{ className: 'active', 'aria-current': 'page' }}
                 onClick={onNavigate}>

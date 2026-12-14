@@ -49,7 +49,9 @@ internal sealed class StatisticsReportReader(AverioDbContext db, IAccountBalance
         var transfers = db.Transfers.AsNoTracking().Where(t => t.HouseholdId == scope.HouseholdId && t.VoidedAt == null
             && t.OccurredOn >= from && t.OccurredOn <= to);
         expenses.AddRange(await transfers.Where(t => selected.Any(a => a.Id == t.SourceAccountId)
-            && !included.Any(a => a.Id == t.DestinationAccountId)).GroupBy(t => t.OccurredOn)
+            && !included.Any(a => a.Id == t.DestinationAccountId)
+            && (t.GoalAccountId == null || !db.Accounts.Any(a => a.Id == t.GoalAccountId && a.SavingsTarget != null)))
+            .GroupBy(t => t.OccurredOn)
             .Select(g => new StatisticsAmount(g.Key, null, null, "", "", 0m, g.Sum(t => t.SentAmount), 0m)).ToListAsync(ct));
         expenses.AddRange(await transfers.Where(t => selected.Any(a => a.Id == t.DestinationAccountId)
             && !included.Any(a => a.Id == t.SourceAccountId)).GroupBy(t => t.OccurredOn)
@@ -60,9 +62,15 @@ internal sealed class StatisticsReportReader(AverioDbContext db, IAccountBalance
         return expenses;
     }
 
-    public async Task<List<StatisticsGoal>> GoalsAsync(StatisticsContext scope, HouseholdMember member, DateOnly from, DateOnly to, CancellationToken ct)
+    public async Task<List<StatisticsGoal>> GoalsAsync(StatisticsContext scope, HouseholdMember member, DateOnly from, DateOnly to, CancellationToken ct,
+        bool allVisible = false)
     {
-        var accounts = Accounts(scope);
+        var accounts = allVisible
+            ? db.Accounts.AsNoTracking().Where(a => a.HouseholdId == scope.HouseholdId &&
+                (scope.Personal
+                    ? a.Visibility == AccountVisibility.Private && a.Owners.Any(o => o.HouseholdMemberId == scope.MemberId)
+                    : a.Visibility == AccountVisibility.Household))
+            : Accounts(scope);
         var savings = await accounts.Where(a => a.Currency == scope.Currency && a.Type == AccountType.Savings)
             .Include(a => a.Owners).OrderBy(a => a.Name).ThenBy(a => a.Id).ToListAsync(ct);
         var ids = savings.Where(a => a.SavingsTarget != null).Select(a => a.Id).ToArray();
@@ -71,9 +79,24 @@ internal sealed class StatisticsReportReader(AverioDbContext db, IAccountBalance
             && ids.Contains(t.DestinationAccountId) && t.OccurredOn >= from && t.OccurredOn <= to
             && !accounts.Any(a => a.Id == t.SourceAccountId && a.SavingsTarget != null))
             .GroupBy(t => t.DestinationAccountId).Select(g => new { g.Key, Amount = g.Sum(t => t.ReceivedAmount) }).ToDictionaryAsync(x => x.Key, x => x.Amount, ct);
-        return savings.Select(a => new StatisticsGoal(a.Id, a.Name, a.SavingsTarget is decimal target ? Money(target) : null,
-            a.BalanceAnchorDate <= to && values.TryGetValue(a.Id, out var value) ? Money(value) : null,
-            Money(contributions.GetValueOrDefault(a.Id)), a.UpdatedAt, a.Status == AccountStatus.Active && AccountAccess.CanModify(a, member))).ToList();
+        var linked = await db.Transfers.AsNoTracking().Where(t => t.HouseholdId == scope.HouseholdId
+            && t.VoidedAt == null && t.OccurredOn <= to && t.GoalAccountId != null && ids.Contains(t.GoalAccountId.Value))
+            .GroupBy(t => t.GoalAccountId!.Value)
+            .Select(g => new { g.Key, Amount = g.Sum(t => t.ReceivedAmount) })
+            .ToDictionaryAsync(x => x.Key, x => x.Amount, ct);
+        return savings.Select(a =>
+        {
+            var balance = a.BalanceAnchorDate <= to && values.TryGetValue(a.Id, out var value) ? value : (decimal?)null;
+            var remaining = a.SavingsTarget is { } target && balance is { } saved ? Math.Max(0m, target - Math.Max(0m, saved)) : (decimal?)null;
+            var monthly = remaining is { } amount && a.SavingsTargetDate is not null
+                ? MonthlyRequired(amount, a.SavingsTargetDate, to) : (decimal?)null;
+            return new StatisticsGoal(a.Id, a.Name, a.SavingsTarget is { } goal ? Money(goal) : null,
+                balance is { } current ? Money(current) : null,
+                Money(contributions.GetValueOrDefault(a.Id)), a.UpdatedAt,
+                a.Status == AccountStatus.Active && AccountAccess.CanModify(a, member), a.SavingsTargetDate,
+                remaining is { } left ? Money(left) : null, monthly is { } pace ? Money(pace) : null,
+                Money(linked.GetValueOrDefault(a.Id)));
+        }).ToList();
     }
 
     public async Task<List<StatisticsRecovery>> RecoveriesAsync(StatisticsContext scope, DateOnly from, DateOnly to, CancellationToken ct)

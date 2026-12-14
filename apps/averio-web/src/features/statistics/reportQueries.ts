@@ -9,6 +9,10 @@ export const reportKeys = {
 };
 const root = (s: ReportScope) => [...reportKeys.household(s.userId, s.householdId), s.currency, s.personal] as const;
 export const reports = {
+    goals: (s: ReportScope, to: string) => queryOptions({
+        queryKey: [...root(s), 'goals', to],
+        queryFn: ({ signal }) => reportsApi.apiV1HouseholdsHouseholdIdStatisticsGoalsGet({ ...s, to }, { signal }),
+    }),
     timelineKey: (s: ReportScope, anchor: string, today: string) => [...root(s), 'timeline', anchor, today] as const,
     overview: (s: ReportScope, to: string) =>
         queryOptions({

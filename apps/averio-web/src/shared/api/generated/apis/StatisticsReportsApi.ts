@@ -13,6 +13,7 @@
  */
 
 import * as runtime from '../runtime';
+import { type StatisticsGoal, StatisticsGoalFromJSON } from '../models/StatisticsGoal';
 import {
     type ForecastAccount,
     ForecastAccountFromJSON,
@@ -189,6 +190,39 @@ export interface ApiV1HouseholdsHouseholdIdStatisticsReviewReminderPutRequest {
  * 
  */
 export class StatisticsReportsApi extends runtime.BaseAPI {
+    async apiV1HouseholdsHouseholdIdStatisticsGoalsGet(
+        requestParameters: { householdId: string; to: string; currency: string; personal: boolean },
+        initOverrides?: RequestInit | runtime.InitOverrideFunction,
+    ): Promise<Array<StatisticsGoal>> {
+        const response = await this.request({
+            path: `/api/v1/households/${encodeURIComponent(requestParameters.householdId)}/statistics/goals`,
+            method: 'GET', headers: {},
+            query: { to: requestParameters.to, currency: requestParameters.currency, personal: requestParameters.personal },
+        }, initOverrides);
+        return new runtime.JSONApiResponse(response, (value) => value.map(StatisticsGoalFromJSON)).value();
+    }
+
+    async apiV1HouseholdsHouseholdIdStatisticsGoalsContributionsPut(
+        requestParameters: { householdId: string; accountId: string; transferId: string; version: string },
+    ): Promise<void> {
+        const { householdId, accountId, transferId, version } = requestParameters;
+        const response = await this.request({
+            path: `/api/v1/households/${encodeURIComponent(householdId)}/statistics/goals/${encodeURIComponent(accountId)}/contributions/${encodeURIComponent(transferId)}`,
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, query: {}, body: { version },
+        });
+        await new runtime.VoidApiResponse(response).value();
+    }
+
+    async apiV1HouseholdsHouseholdIdStatisticsGoalsContributionsDelete(
+        requestParameters: { householdId: string; accountId: string; transferId: string; version: string },
+    ): Promise<void> {
+        const { householdId, accountId, transferId, version } = requestParameters;
+        const response = await this.request({
+            path: `/api/v1/households/${encodeURIComponent(householdId)}/statistics/goals/${encodeURIComponent(accountId)}/contributions/${encodeURIComponent(transferId)}`,
+            method: 'DELETE', headers: {}, query: { version },
+        });
+        await new runtime.VoidApiResponse(response).value();
+    }
 
     /**
      * Creates request options for apiV1HouseholdsHouseholdIdStatisticsCategoriesCategoryIdEntriesGet without sending the request

@@ -26,6 +26,7 @@ import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAppAccountsRouteImport } from './routes/_authenticated.app.accounts'
 import { Route as AuthenticatedAppActivitiesRouteImport } from './routes/_authenticated.app.activities'
 import { Route as AuthenticatedAppCategoriesRouteImport } from './routes/_authenticated.app.categories'
+import { Route as AuthenticatedAppGoalsRouteImport } from './routes/_authenticated.app.goals'
 import { Route as AuthenticatedAppHouseholdRouteImport } from './routes/_authenticated.app.household'
 import { Route as AuthenticatedAppImportHistoryRouteImport } from './routes/_authenticated.app.import-history'
 import { Route as AuthenticatedAppImportsRouteImport } from './routes/_authenticated.app.imports'
@@ -127,6 +128,11 @@ const AuthenticatedAppCategoriesRoute =
     path: '/categories',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
+const AuthenticatedAppGoalsRoute = AuthenticatedAppGoalsRouteImport.update({
+  id: '/goals',
+  path: '/goals',
+  getParentRoute: () => AuthenticatedAppRoute,
+} as any)
 const AuthenticatedAppHouseholdRoute =
   AuthenticatedAppHouseholdRouteImport.update({
     id: '/household',
@@ -225,6 +231,7 @@ export interface FileRoutesByFullPath {
   '/app/accounts': typeof AuthenticatedAppAccountsRouteWithChildren
   '/app/activities': typeof AuthenticatedAppActivitiesRoute
   '/app/categories': typeof AuthenticatedAppCategoriesRoute
+  '/app/goals': typeof AuthenticatedAppGoalsRoute
   '/app/household': typeof AuthenticatedAppHouseholdRoute
   '/app/import-history': typeof AuthenticatedAppImportHistoryRoute
   '/app/imports': typeof AuthenticatedAppImportsRoute
@@ -254,6 +261,7 @@ export interface FileRoutesByTo {
   '/verify-email': typeof GuestVerifyEmailRoute
   '/app/activities': typeof AuthenticatedAppActivitiesRoute
   '/app/categories': typeof AuthenticatedAppCategoriesRoute
+  '/app/goals': typeof AuthenticatedAppGoalsRoute
   '/app/household': typeof AuthenticatedAppHouseholdRoute
   '/app/import-history': typeof AuthenticatedAppImportHistoryRoute
   '/app/imports': typeof AuthenticatedAppImportsRoute
@@ -288,6 +296,7 @@ export interface FileRoutesById {
   '/_authenticated/app/accounts': typeof AuthenticatedAppAccountsRouteWithChildren
   '/_authenticated/app/activities': typeof AuthenticatedAppActivitiesRoute
   '/_authenticated/app/categories': typeof AuthenticatedAppCategoriesRoute
+  '/_authenticated/app/goals': typeof AuthenticatedAppGoalsRoute
   '/_authenticated/app/household': typeof AuthenticatedAppHouseholdRoute
   '/_authenticated/app/import-history': typeof AuthenticatedAppImportHistoryRoute
   '/_authenticated/app/imports': typeof AuthenticatedAppImportsRoute
@@ -321,6 +330,7 @@ export interface FileRouteTypes {
     | '/app/accounts'
     | '/app/activities'
     | '/app/categories'
+    | '/app/goals'
     | '/app/household'
     | '/app/import-history'
     | '/app/imports'
@@ -350,6 +360,7 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/app/activities'
     | '/app/categories'
+    | '/app/goals'
     | '/app/household'
     | '/app/import-history'
     | '/app/imports'
@@ -383,6 +394,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/accounts'
     | '/_authenticated/app/activities'
     | '/_authenticated/app/categories'
+    | '/_authenticated/app/goals'
     | '/_authenticated/app/household'
     | '/_authenticated/app/import-history'
     | '/_authenticated/app/imports'
@@ -528,6 +540,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppCategoriesRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/goals': {
+      id: '/_authenticated/app/goals'
+      path: '/goals'
+      fullPath: '/app/goals'
+      preLoaderRoute: typeof AuthenticatedAppGoalsRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/household': {
       id: '/_authenticated/app/household'
       path: '/household'
@@ -652,6 +671,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppAccountsRoute: typeof AuthenticatedAppAccountsRouteWithChildren
   AuthenticatedAppActivitiesRoute: typeof AuthenticatedAppActivitiesRoute
   AuthenticatedAppCategoriesRoute: typeof AuthenticatedAppCategoriesRoute
+  AuthenticatedAppGoalsRoute: typeof AuthenticatedAppGoalsRoute
   AuthenticatedAppHouseholdRoute: typeof AuthenticatedAppHouseholdRoute
   AuthenticatedAppImportHistoryRoute: typeof AuthenticatedAppImportHistoryRoute
   AuthenticatedAppImportsRoute: typeof AuthenticatedAppImportsRoute
@@ -670,6 +690,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppAccountsRoute: AuthenticatedAppAccountsRouteWithChildren,
   AuthenticatedAppActivitiesRoute: AuthenticatedAppActivitiesRoute,
   AuthenticatedAppCategoriesRoute: AuthenticatedAppCategoriesRoute,
+  AuthenticatedAppGoalsRoute: AuthenticatedAppGoalsRoute,
   AuthenticatedAppHouseholdRoute: AuthenticatedAppHouseholdRoute,
   AuthenticatedAppImportHistoryRoute: AuthenticatedAppImportHistoryRoute,
   AuthenticatedAppImportsRoute: AuthenticatedAppImportsRoute,

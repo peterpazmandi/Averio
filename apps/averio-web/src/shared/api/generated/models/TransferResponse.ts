@@ -63,6 +63,7 @@ export interface TransferResponse {
      * 
      */
     canModify: boolean;
+    goalAccountId?: string | null;
 }
 
 /**
@@ -100,6 +101,7 @@ export function TransferResponseFromJSONTyped(json: any, ignoreDiscriminator: bo
         'updatedAt': json['updatedAt'],
         'isVoided': json['isVoided'],
         'canModify': json['canModify'],
+        'goalAccountId': json['goalAccountId'],
     };
 }
 
@@ -123,6 +125,7 @@ export function TransferResponseToJSONTyped(value?: TransferResponse | null, ign
         'updatedAt': value['updatedAt'],
         'isVoided': value['isVoided'],
         'canModify': value['canModify'],
+        'goalAccountId': value['goalAccountId'],
     };
 }
 

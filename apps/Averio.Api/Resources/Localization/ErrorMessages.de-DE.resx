@@ -370,6 +370,8 @@
   <data name="Validation_ReimbursementPayment" xml:space="preserve"><value>Wähle einen geeigneten erfassten Geldeingang auf dem Zielkonto. Bestätige den Eingang und prüfe den Restbetrag; lade geänderte Daten neu.</value></data>
   <data name="Error_TransactionLinked" xml:space="preserve"><value>Diese Buchung hat geschützte Verknüpfungen. Entferne sie vor dem Bearbeiten, Stornieren oder Erfassen einer Rückzahlung.</value></data>
   <data name="Error_PaymentDetailsLocked" xml:space="preserve"><value>Konto, Art, Datum, Sichtbarkeit, Positionsbeträge und -struktur, persönliche Geldzuordnung und Stornierung sind durch verknüpfte Zahlungen geschützt. Löse diese Zuordnungen, bevor du diese Angaben änderst.</value></data>
+  <data name="Error_GoalDateInvalid" xml:space="preserve"><value>Ein Zieldatum erfordert einen Zielbetrag.</value></data>
+  <data name="Error_GoalTransferInvalid" xml:space="preserve"><value>Wähle ein aktives Ziel und einen Übertrag auf dessen Sparkonto.</value></data>
 </root>
 
 
