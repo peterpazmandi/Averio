@@ -132,7 +132,7 @@ function GoalCard({ goal, allGoals, today, userId, householdId }: Props & { goal
         && eligible.some(account => account.id === row.destination?.accountId)
         && (!row.goalAccountId || goal.linkedTransferIds.includes(row.id))) ?? [];
     const expenses = useInfiniteQuery({
-        queryKey: [...transactionQueryKeys.all(userId, householdId), 'goal-purchases', goal.id], enabled: showPurchases,
+        queryKey: [...transactionQueryKeys.all(userId, householdId), 'goal-purchases', goal.id], enabled: showPurchases || showSettlements,
         initialPageParam: null as Cursor,
         queryFn: ({ pageParam, signal }) => getTransactions(householdId, { kind: 'Expense', pageSize: 100, ...(pageParam ?? {}) }, signal),
         getNextPageParam: (last): Cursor | undefined => {
@@ -217,8 +217,11 @@ function GoalCard({ goal, allGoals, today, userId, householdId }: Props & { goal
                 <div className="flex gap-2">{p.isActive && !p.settled && <AverioButton onClick={() => setShowSettlements(!showSettlements)}>{t('goals.coverPurchase')}</AverioButton>}
                     <AverioButton disabled={unpurchase.isPending} onClick={() => unpurchase.mutate(p.transactionId)}>{t('goals.unlinkPurchase')}</AverioButton></div>
                 {showSettlements && p.isActive && !p.settled && <div className="basis-full space-y-2"><p>{t('goals.settlementHelp')}</p>{transfers.data?.pages.flatMap(page => page.items).filter(row => row.canModify && !row.isVoided
-                    && row.source?.accountId === p.fundingAccountId).map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2"><span>{row.occurredOn} · {row.source?.accountName} → {row.destination?.accountName} · {money(String(row.source?.amount ?? 0))}</span>
+                    && row.source?.accountId === p.fundingAccountId
+                    && row.destination?.accountId === expenses.data?.pages.flatMap(page => page.items).find(expense => expense.id === p.transactionId)?.accountId).map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2"><span>{row.occurredOn} · {row.source?.accountName} → {row.destination?.accountName} · {money(String(row.source?.amount ?? 0))}</span>
                     <AverioButton disabled={settlement.isPending} onClick={() => settlement.mutate({ purchaseId: p.transactionId, transferId: row.id, version: row.updatedAt })}>{t('goals.matchTransfer')}</AverioButton></div>)}
+                    {expenses.hasNextPage && <AverioButton disabled={expenses.isFetchingNextPage} onClick={() => void expenses.fetchNextPage()}>{t('goals.more')}</AverioButton>}
+                    {transfers.hasNextPage && <AverioButton disabled={transfers.isFetchingNextPage} onClick={() => void transfers.fetchNextPage()}>{t('goals.more')}</AverioButton>}
                     {settlement.isError && <p role="alert" className="text-red-600">{t('goals.settlementError')}</p>}</div>}
             </div>)}</div>}
         {showPurchases && <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700"><p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.purchaseHelp')}</p>

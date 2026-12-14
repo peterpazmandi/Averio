@@ -98,6 +98,25 @@ internal static class GoalPlanningVerification
             if (view.Saved != "30")
                 throw new Exception("Releasing an automatic allocation must not recreate it in the same month.");
             var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+            var waitingId = await goals.CreateAutoRuleAsync(fixture.HouseholdId, repairsId, savingsId, 100m, 1, ct);
+            user.UserId = null;
+            await goals.ProcessAutoRuleAsync(waitingId, ct);
+            user.UserId = fixture.OwnerUserId;
+            view = (await goals.ListAsync(fixture.HouseholdId, today, ct)).Single(x => x.Id == repairsId);
+            if (view.Saved != "30" || view.AutoRules.Single(x => x.Id == waitingId).LastSkippedAt is null)
+                throw new Exception("An automatic rule must wait rather than overallocate an account.");
+            var income = Transaction.Create(fixture.HouseholdId, savingsId, fixture.OwnerMemberId,
+                TransactionKind.Income, TransactionVisibility.Household, CurrencyCode.Eur,
+                "Extra savings", null, today, [new TransactionItemDraft("Income", TestIds.Salary, "Salary", "💶", 100m)],
+                [], clock.GetUtcNow());
+            db.Transactions.Add(income);
+            await db.SaveChangesAsync(ct);
+            user.UserId = null;
+            await goals.ProcessAutoRuleAsync(waitingId, ct);
+            user.UserId = fixture.OwnerUserId;
+            view = (await goals.ListAsync(fixture.HouseholdId, today, ct)).Single(x => x.Id == repairsId);
+            if (view.Saved != "100" || view.AutoRules.Single(x => x.Id == waitingId).LastSkippedAt is not null)
+                throw new Exception("The rule must retry after money becomes available, capped at the target.");
             if (await db.Transactions.SingleAsync(x => x.Id == purchaseId, ct) is not { Kind: TransactionKind.Expense })
                 throw new Exception("Goal purchases must remain ordinary expenses.");
         }

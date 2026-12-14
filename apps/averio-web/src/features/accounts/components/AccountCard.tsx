@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../shared/api/ApiError';
-import { formatDecimalAmount } from '../../../shared/money/decimalAmount';
+import { formatDecimalAmount, toScaledDecimal } from '../../../shared/money/decimalAmount';
 import {
     ConceptIcon,
     type ConceptIconName,
@@ -120,9 +120,10 @@ export function AccountCard({
                 {goalAvailability && <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">
                     <span>{t('goals.accountReserved')}<b className="block tabular-nums">{formatDecimalAmount(goalAvailability.reserved, account.currency, language)}</b></span>
                     <span>{t('goals.accountFree')}<b className="block tabular-nums">{formatDecimalAmount(goalAvailability.available, account.currency, language)}</b></span>
-                    {Number(goalAvailability.committed) > 0 && <span className="col-span-2 text-amber-800 dark:text-amber-200">{t('goals.pendingCover', {
+                    {toScaledDecimal(goalAvailability.committed) > 0n && <span className="col-span-2 text-amber-800 dark:text-amber-200">{t('goals.pendingCover', {
                         amount: formatDecimalAmount(goalAvailability.committed, account.currency, language),
                     })}</span>}
+                    {toScaledDecimal(goalAvailability.reserved) > toScaledDecimal(goalAvailability.balance) && <span className="col-span-2 text-amber-800 dark:text-amber-200">{t('goals.underfunded')}</span>}
                 </div>}
             </div>
 

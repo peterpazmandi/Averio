@@ -113,7 +113,7 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
             join settlement in db.Transfers.AsNoTracking() on purchase.SettlementTransferId equals (Guid?)settlement.Id into settlements
             from settlement in settlements.DefaultIfEmpty()
             where purchase.HouseholdId == householdId && transaction.HouseholdId == householdId
-                && transaction.Status == TransactionStatus.Posted && transaction.AccountId == purchase.AccountId
+                && transaction.Status == TransactionStatus.Posted
                 && (goal.OwnerHouseholdMemberId != null || transaction.Visibility == TransactionVisibility.Household)
             select new { purchase.GoalId, purchase.AccountId, purchase.TransactionId,
                 transaction.Description, transaction.OccurredOn,
