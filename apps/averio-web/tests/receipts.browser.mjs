@@ -27,12 +27,22 @@ let browser;
 try {
     for (let i = 0; i < 80; i++) { try { if ((await fetch(url)).ok) break; } catch {} await pause(100); }
     browser = await chromium.launch({ ...(process.argv[2] ? { executablePath: process.argv[2] } : { channel: 'chrome' }), headless: true });
-    for (const language of ['en', 'de', 'hu']) for (const dark of [false, true]) for (const width of [375, 1440]) {
+    for (const language of ['en', 'de', 'hu']) for (const dark of [false, true]) for (const width of [375, 1100]) {
         console.log(`Receipt browser scenario: ${language}/${dark ? 'dark' : 'light'}/${width}`);
         const copy = copyModule.exports['receipts' + language.toUpperCase()];
         const moneyCopy = moneyCopyModule.exports['personalMoney' + language.toUpperCase()];
         const hasWallet = language === 'en' && width === 375 && !dark;
         const page = await browser.newPage({ viewport: { width, height: 900 } });
+        const mobile = width <= 600;
+        const manualCategory = mobile && dark && language === 'en';
+        const sheet = page.getByRole('dialog', { name: copy.ux.editItem, exact: true });
+        const cards = page.locator('[data-receipt-item]');
+        const openItem = (index = 0) => cards.nth(index).getByRole('button', { name: copy.ux.edit, exact: true }).click();
+        const done = () => sheet.getByRole('button', { name: copy.ux.done, exact: true }).click();
+        async function dismissSheet() {
+            await page.keyboard.press('Escape');
+            await sheet.waitFor({ state: 'hidden' });
+        }
         page.setDefaultTimeout(15000);
         const errors = [], uploads = [], posts = [], manualPosts = [];
         let showFailed = false, manualDiscount = false;
@@ -47,8 +57,8 @@ try {
         const ready = () => ({ id: 'scan', status: recorded ? 'Posted' : 'Ready', version: 'version', attempts: 1,
             createdAt: '2026-10-28T08:00:00Z', expiresAt: '2026-11-04T08:00:00Z', failureCode: null,
             postedTransactionId: recorded ? 'transaction' : null, imageAvailable: !photoDeleted, possibleDuplicate: true, matchingReceiptId: 'original',
-            draft: recorded ? null : { merchant: 'Shop <script>', date: null, currency: 'EUR', total: '9.00',
-                lines: [{ description: 'FOOD APPLES', suggestedDescription: 'Food Apples', suggestedCategoryId: 'food', categorySuggestionSource: dark ? 'HouseholdRule' : 'Model', amount: manualDiscount ? '8.00' : '10.00', kind: 'Item' },
+            draft: recorded ? null : { merchant: manualCategory && !manualDiscount ? null : 'Shop <script>', date: null, currency: 'EUR', total: '9.00',
+                lines: [{ description: 'FOOD APPLES', suggestedDescription: manualCategory && !manualDiscount ? 'Apples' : 'Food Apples', suggestedCategoryId: manualCategory && !manualDiscount ? null : 'food', categorySuggestionSource: dark ? 'HouseholdRule' : 'Model', amount: manualDiscount ? '8.00' : '10.00', kind: 'Item' },
                     ...(manualDiscount ? [{ description: 'Second item', amount: '2.00', kind: 'Item' }] : []),
                     { description: manualDiscount ? 'Coupon' : 'Food Apples Discount', amount: '-1.00', kind: 'Discount' },
                     { description: 'Card', amount: '9.00', kind: 'Payment' }], warnings: ['review_required', 'date_missing'] } });
@@ -109,9 +119,16 @@ try {
         await page.goto(url);
         await page.getByRole('button', { name: copy.retry, exact: true }).click();
         await page.getByRole('button', { name: copy.review, exact: true }).click();
+        const reviewDialog = page.getByRole('dialog', { name: copy.review, exact: true });
+        const shortcuts = reviewDialog.getByRole('navigation', { name: copy.review });
+        for (const [label, heading] of [[copy.ux.jumpItems, copy.itemsStep], [copy.ux.jumpTotal, copy.confirmStep], [copy.ux.jumpDetails, copy.detailsStep]]) {
+            await shortcuts.getByRole('button', { name: label, exact: true }).click();
+            assert.equal(await reviewDialog.getByRole('heading', { name: heading, exact: true }).evaluate(element => element === document.activeElement), true);
+        }
+        assert.equal(await reviewDialog.getByRole('complementary', { name: copy.imageAlt }).isVisible(), !mobile, 'Laptop-sized desktop review has a side-by-side photo.');
         assert.equal(await page.locator('input[id$="-amount"]').isVisible(), false, 'Valid receipt items start compact.');
         assert.doesNotMatch(await page.getByRole('dialog', { name: copy.review, exact: true }).innerText(), /\breceipts\.[a-zA-Z]/, 'Receipt review must not expose untranslated keys.');
-        await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
+        if (!mobile) await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
         await page.getByText(copy.ux.correctTotal, { exact: true }).click();
         if (language === 'en' && width === 375 && !dark) {
             await page.getByRole('button', { name: copy.retry, exact: true }).click();
@@ -123,14 +140,16 @@ try {
         await page.getByRole('dialog', { name: copy.unsavedTitle, exact: true }).waitFor();
         await page.getByRole('button', { name: copy.keepEditing, exact: true }).click();
         assert.equal(await page.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '8');
+        if (mobile) await openItem();
         await page.locator('input[id$="-amount"]').fill('0');
         assert.equal(await page.locator('input[id$="-amount"]').getAttribute('aria-invalid'), 'true');
         await page.getByText(copy.invalidItemAmount, { exact: true }).waitFor();
+        if (mobile) await dismissSheet();
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: copy.discardEdits, exact: true }).click();
         await page.getByRole('button', { name: copy.review, exact: true }).click();
         assert.equal(await page.locator('input[id$="-amount"]').isVisible(), false, 'Valid receipt items start compact.');
-        await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
+        if (!mobile) await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
         await page.getByText(copy.ux.correctTotal, { exact: true }).click();
         assert.equal(await page.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '9.00');
         // Photo inspection is reachable from the fixed editor footer.
@@ -174,17 +193,30 @@ try {
         assert.equal(await labelsToggle.getAttribute('aria-expanded'), 'false');
         await labelsToggle.click();
         await page.getByText(copy.labelsChooseAccount, { exact: true }).waitFor();
-        assert.equal(await page.locator('input[id$="-amount"]').inputValue(), '9', 'Unique matching discount prefills the net item amount.');
-        await page.getByText(copy.discountsSuggested, { exact: true }).waitFor();
-        await page.getByText(copy.originalLine.replace('{{description}}', 'FOOD APPLES'), { exact: true }).waitFor();
         assert.equal(await account.locator('option[value="huf"]').count(), 0, 'No implicit currency conversion.');
         await page.getByRole('checkbox', { name: copy.reviewConsent }).check();
         assert.equal(await confirm.isDisabled(), true, 'A mismatched item total cannot be confirmed.');
-        await page.getByText(dark ? copy.householdRuleSuggestion : copy.modelCategorySuggestion, { exact: true }).waitFor();
-        await assertItemAlignment();
-        await page.getByRole('button', { name: copy.suggestion.replace('{{category}}', 'Food'), exact: true }).click();
-        await page.getByText(copy.ux.rememberOptions, { exact: true }).click();
+        if (mobile) await openItem();
+        assert.equal(await page.locator('input[id$="-amount"]').inputValue(), '9', 'Unique matching discount prefills the net item amount.');
+        await page.getByText(copy.discountsSuggested, { exact: true }).waitFor();
+        await page.getByText(copy.originalLine.replace('{{description}}', 'FOOD APPLES'), { exact: true }).waitFor();
         const remember = page.getByRole('checkbox', { name: new RegExp(copy.rememberCategory) });
+        if (manualCategory) {
+            assert.equal(await remember.isDisabled(), true);
+            await sheet.getByRole('button', { name: 'Category', exact: true }).click();
+            const picker = page.getByRole('dialog', { name: 'Category', exact: true });
+            await picker.getByRole('button', { name: /^Food/ }).click();
+            assert.equal(await remember.isVisible(), true, 'An unknown merchant does not hide the remember control.');
+            assert.equal(await remember.isDisabled(), true);
+            await dismissSheet();
+            await page.getByLabel('Merchant / Store', { exact: true }).fill('Reviewed shop');
+            await openItem();
+            assert.equal(await remember.isEnabled(), true);
+        } else {
+            await page.getByText(dark ? copy.householdRuleSuggestion : copy.modelCategorySuggestion, { exact: true }).waitFor();
+            await assertItemAlignment();
+            await page.getByRole('button', { name: copy.suggestion.replace('{{category}}', 'Food'), exact: true }).click();
+        }
         assert.equal(await remember.isChecked(), false, 'Household rule sharing is opt-in.');
         const rememberHelp = page.getByRole('button', { name: new RegExp(copy.rememberCategory) });
         await rememberHelp.click();
@@ -194,10 +226,10 @@ try {
         await page.keyboard.press('Escape');
         if (dark) await remember.check();
         await assertItemAlignment();
-        await page.getByLabel(copy.reviewedTotal, { exact: true }).fill('0009,00');
-        await page.getByRole('checkbox', { name: copy.reviewConsent }).check();
         await page.locator('input[id$="-amount"]').fill('0009,00');
         assert.deepEqual(errors, [], 'Editing comma-decimal amounts must not crash the compact summary.');
+        if (mobile) await done();
+        await page.getByLabel(copy.reviewedTotal, { exact: true }).fill('0009,00');
         await dateEntry.fill(dateText('28'));
         await dateEntry.blur();
         assert.equal(await dateEntry.inputValue(), dateText('28'));
@@ -205,6 +237,7 @@ try {
         await account.selectOption('eur');
         await page.getByText(copy.labelsChooseAccount, { exact: true }).waitFor({ state: 'hidden' });
         if (hasWallet) {
+            await openItem();
             const itemButton = page.getByRole('button', { name: moneyCopy.itemCharge + ' · Food Apples', exact: true });
             const item = page.locator('[data-receipt-item]').first();
             const description = async () => itemButton.evaluate(button => document.getElementById(button.getAttribute('aria-describedby')).textContent);
@@ -216,22 +249,35 @@ try {
             await page.keyboard.press('Escape');
             assert.equal(await description(), moneyCopy.itemChargeAmount + ': €0.50');
             assert.equal(await item.getByText(moneyCopy.itemChargeAmount + ': €0.50', { exact: true }).isVisible(), true);
-            await item.getByRole('button', { name: copy.ux.done, exact: true }).click();
+            await done();
             assert.equal(await item.getByText(moneyCopy.itemChargeAmount + ': €0.50', { exact: true }).isVisible(), true,
                 'The allocation remains visible when receipt item details are collapsed.');
-            await item.getByRole('button', { name: copy.ux.edit, exact: true }).click();
         }
         await page.getByRole('heading', { name: copy.confirmStep, exact: true }).scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(artifacts, `confirm-${language}-${dark}-${width}.png`), fullPage: true });
         await page.getByText(copy.observations, { exact: true }).click();
         await page.getByRole('checkbox', { name: copy.reviewConsent }).check();
         assert.ok((await page.locator('details').filter({ has: page.getByText(copy.observations, { exact: true }) }).textContent()).includes('Discount'));
-        await page.getByText(copy.viewPhoto, { exact: true }).click();
-        await page.getByAltText(copy.imageAlt).filter({ visible: true }).last().waitFor();
-        await page.getByText(copy.viewPhoto, { exact: true }).click();
+        if (mobile) {
+            await page.getByText(copy.viewPhoto, { exact: true }).click();
+            await page.getByAltText(copy.imageAlt).filter({ visible: true }).last().waitFor();
+            await page.getByText(copy.viewPhoto, { exact: true }).click();
+        } else {
+            assert.equal(await page.getByText(copy.viewPhoto, { exact: true }).isVisible(), false, 'Desktop review uses its dedicated photo pane.');
+        }
         await page.screenshot({ path: path.join(artifacts, `review-${language}-${dark}-${width}.png`), fullPage: true });
+        if (mobile) {
+            await openItem();
+            await sheet.getByRole('button', { name: copy.expandPhoto, exact: true }).click();
+            const itemPhoto = page.getByRole('dialog', { name: copy.expandPhoto, exact: true });
+            await itemPhoto.getByAltText(copy.imageAlt).waitFor();
+            await page.keyboard.press('Escape');
+            await itemPhoto.waitFor({ state: 'hidden' });
+            assert.equal(await sheet.isVisible(), true, 'Closing the photo returns to the same item sheet.');
+        }
         await page.locator('input[id$="-description"]').scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(artifacts, `items-${language}-${dark}-${width}.png`), fullPage: true });
+        if (mobile) await done();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
         const consent = page.getByRole('checkbox', { name: copy.reviewConsent });
         if (!hasWallet) {
@@ -250,7 +296,9 @@ try {
         await consent.check();
         await confirm.click();
         await page.getByRole('alert').filter({ hasText: 'Please retry' }).waitFor();
+        if (mobile) await openItem();
         assert.equal(await page.locator('input[id$="-amount"]').inputValue(), '0009,00', 'Posting failure retains the reviewed form.');
+        if (mobile) await done();
         await confirm.click();
         await page.getByRole('button', { name: copy.overview.history, exact: true }).click();
         await page.getByText(copy.overview.details, { exact: true }).click();
@@ -355,11 +403,13 @@ try {
         await reassignDiscounts.click();
         await reassignDiscounts.click();
         assert.equal(await page.getByRole('button', { name: copy.confirm, exact: true }).isDisabled(), true);
-        await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
+        if (!mobile) await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
+        if (mobile) await openItem();
         assert.equal(await page.locator('input[id$="-amount"]').nth(0).inputValue(), '8', 'Previous discount restored on its old item.');
-        assert.equal(await page.locator('input[id$="-amount"]').nth(1).inputValue(), '1', 'Repeated updating applies the discount only once to the new item.');
-        await page.getByText(copy.ux.rememberOptions, { exact: true }).first().click();
         assert.equal(await page.getByRole('checkbox', { name: new RegExp(copy.rememberCategory) }).first().isChecked(), false);
+        if (mobile) { await done(); await openItem(1); }
+        assert.equal(await page.locator('input[id$="-amount"]').nth(mobile ? 0 : 1).inputValue(), '1', 'Repeated updating applies the discount only once to the new item.');
+        if (mobile) await done();
         assert.equal(posts.length, 2, 'Review actions do not record another expense.');
         await page.screenshot({ path: path.join(artifacts, `simplified-${language}-${dark}-${width}.png`), fullPage: true });
         assert.deepEqual(errors, []);
