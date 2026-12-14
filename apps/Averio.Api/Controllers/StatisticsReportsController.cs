@@ -6,7 +6,17 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Averio.Api.Controllers;
 
-public sealed record SavingsTargetRequest(string? Target, string Version, DateOnly? TargetDate = null);
+public sealed record SavingsTargetRequest(string? Target, string Version)
+{
+    private DateOnly? _targetDate;
+    public DateOnly? TargetDate
+    {
+        get => _targetDate;
+        init { _targetDate = value; TargetDateSpecified = true; }
+    }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TargetDateSpecified { get; private set; }
+}
 public sealed record GoalContributionRequest(string Version);
 
 [Authorize, ApiController, Route("api/v1/households/{householdId:guid}/statistics")]
@@ -46,7 +56,8 @@ public sealed class StatisticsReportsController(StatisticsReports reports) : Con
         if (!DateTimeOffset.TryParse(request.Version, System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.RoundtripKind, out var version)) return BadRequest();
         await reports.SetGoalAsync(householdId, accountId,
-            request.Target is null ? null : DecimalAmountMapper.ParseTransactionAmount(request.Target), version, ct, request.TargetDate);
+            request.Target is null ? null : DecimalAmountMapper.ParseTransactionAmount(request.Target), version, ct,
+            request.TargetDate, request.TargetDateSpecified);
         return NoContent();
     }
 

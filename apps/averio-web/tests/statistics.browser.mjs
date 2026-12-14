@@ -281,7 +281,8 @@ try {
         assert.notEqual(barColors[0], barColors[1], 'Income and expenses use different bar colors');
         assert.equal(await page.getByRole('button', { name: 'Manage goal links' }).count(), 0);
         assert.equal(await page.getByRole('button', { name: 'Goal scenarios' }).count(), 0);
-        assert.ok(await page.getByText('Coming soon', { exact: true }).count() >= 2);
+        assert.ok(await page.getByText('Coming soon', { exact: true }).count() >= 1);
+        assert.ok(await page.getByRole('link', { name: 'Goals', exact: true }).count() >= 1);
         const categories = page.getByRole('heading', { name: 'Spending by category' }).locator('..')
             .getByRole('button', { name: /Groceries|A much longer category name/ });
         assert.equal(await page.getByRole('button', { name: 'Load more', exact: true }).count(), 0,

@@ -163,7 +163,7 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
     }
 
     public async Task SetGoalAsync(Guid id, Guid accountId, decimal? target, DateTimeOffset version, CancellationToken ct,
-        DateOnly? targetDate = null)
+        DateOnly? targetDate = null, bool targetDateSpecified = false)
     {
         await using var tx = await unit.BeginTransactionAsync(ct);
         var household = await HouseholdAsync(id, ct);
@@ -173,9 +173,10 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         if (account.Status != AccountStatus.Active || account.Type != AccountType.Savings || account.UpdatedAt != version)
             throw new ConflictException("account_changed", "Error_AccountChanged");
         if (target is <= 0m) throw new BusinessRuleException("invalid_savings_target", "Validation_TransactionAmountInvalid");
-        if (targetDate is { } date && date == default || target is null && targetDate is not null)
+        var dateToSave = target is null ? null : targetDateSpecified ? targetDate : targetDate ?? account.SavingsTargetDate;
+        if (dateToSave is { } date && date == default || target is null && targetDate is not null)
             throw new BusinessRuleException("invalid_goal_date", "Error_GoalDateInvalid");
-        account.SetSavingsTarget(target, clock.GetUtcNow(), targetDate);
+        account.SetSavingsTarget(target, clock.GetUtcNow(), dateToSave);
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }

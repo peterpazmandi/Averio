@@ -27,6 +27,9 @@ export interface SavingsTargetRequest {
      * 
      */
     version: string;
+    /**
+     * 
+     */
     targetDate?: string | null;
 }
 
@@ -51,7 +54,7 @@ export function SavingsTargetRequestFromJSONTyped(json: any, ignoreDiscriminator
         
         'target': json['target'],
         'version': json['version'],
-        'targetDate': json['targetDate'],
+        'targetDate': json['targetDate'] === undefined ? undefined : json['targetDate'] === null ? null : json['targetDate'],
     };
 }
 

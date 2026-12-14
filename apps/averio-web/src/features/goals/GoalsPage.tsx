@@ -41,8 +41,8 @@ function GoalCard({ goal, currency, personal, today, userId, householdId }: Prop
     const link = useMutation({
         mutationFn: ({ id, version, linked }: { id: string; version: string; linked: boolean }) =>
             linked
-                ? reportsApi.apiV1HouseholdsHouseholdIdStatisticsGoalsContributionsDelete({ householdId, accountId: goal.accountId, transferId: id, version })
-                : reportsApi.apiV1HouseholdsHouseholdIdStatisticsGoalsContributionsPut({ householdId, accountId: goal.accountId, transferId: id, version }),
+                ? reportsApi.apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDelete({ householdId, accountId: goal.accountId, transferId: id, version })
+                : reportsApi.apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPut({ householdId, accountId: goal.accountId, transferId: id, goalContributionRequest: { version } }),
         onSuccess: refresh,
     });
     const transfers = useInfiniteQuery({

@@ -145,9 +145,12 @@ first forecast day; their original due dates remain visible.
 Premium report actions appear beside their related Statistics content; free
 households see the premium information dialog instead. Premium dialogs identify
 the report scope and currency, and the forecast explicitly starts from today.
-Goal management and goal scenarios remain marked as coming soon;
-existing savings-target data is retained. ADR-064 describes goal management as
-implemented, but the current UI intentionally keeps it unavailable.
+Goals are available for household-visible and personal private savings accounts.
+Existing savings targets remain valid without a date; optional dates show the
+remaining amount and monthly pace. Existing transfers can be linked as goal
+contributions without changing their ledger entries. Transfers edited or voided
+update linked totals from the original transfer. Goal scenarios remain a separate
+Premium statistics tool.
 
 The dashboard category card shows month-to-date household-reportable expenses using daily aggregates through today (UTC), separate currencies, exact totals, and the largest four direct categories plus Other. Unlike the gross cash-flow report, these category aggregates reflect net item expenses after refunds and exclude boundary transfers; their totals therefore need not match Statistics cash-flow expenses. See [Dashboard category spending](dashboard-category-spending.md).
 

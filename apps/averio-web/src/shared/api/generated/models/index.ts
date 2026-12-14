@@ -61,6 +61,7 @@ export * from './EnableAuthenticatorRequest';
 export * from './ForecastAccount';
 export * from './ForecastEntry';
 export * from './FormerMember';
+export * from './GoalContributionRequest';
 export * from './GrantPersonalMoneyRequest';
 export * from './HistoryAccount';
 export * from './HistoryCashFlow';
