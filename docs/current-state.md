@@ -145,12 +145,20 @@ first forecast day; their original due dates remain visible.
 Premium report actions appear beside their related Statistics content; free
 households see the premium information dialog instead. Premium dialogs identify
 the report scope and currency, and the forecast explicitly starts from today.
-Goals are available for household-visible and personal private savings accounts.
-Existing savings targets remain valid without a date; optional dates show the
-remaining amount and monthly pace. Existing transfers can be linked as goal
-contributions without changing their ledger entries. Transfers edited or voided
-update linked totals from the original transfer. Goal scenarios remain a separate
-Premium statistics tool.
+Purpose goals have their own name, target, currency, optional deadline, and
+household or personal owner. They do not require a savings account. A member can
+earmark an amount from an eligible account without changing its ledger balance,
+or link an existing transfer into the goal. The same account money cannot be
+newly allocated to multiple goals beyond its current unallocated balance.
+Linked transfers remain intact; their current received amount funds the goal,
+and voided transfers cease to fund it. A completed goal may link a posted
+expense paid from its allocated account as a separate purchase. Funded progress
+remains visible while the purchase frees the corresponding account reservation;
+the expense stays in ordinary expense totals. Shared goal allocations use
+household-visible accounts, and private goals are visible only to their owner.
+Existing savings-account targets remain supported in Statistics, including
+undated targets, but they are separate from purpose goals. Goal scenarios remain
+a separate Premium statistics tool.
 
 The dashboard category card shows month-to-date household-reportable expenses using daily aggregates through today (UTC), separate currencies, exact totals, and the largest four direct categories plus Other. Unlike the gross cash-flow report, these category aggregates reflect net item expenses after refunds and exclude boundary transfers; their totals therefore need not match Statistics cash-flow expenses. See [Dashboard category spending](dashboard-category-spending.md).
 

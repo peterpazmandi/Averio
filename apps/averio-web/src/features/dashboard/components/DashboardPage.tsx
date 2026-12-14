@@ -14,16 +14,15 @@ import { ConceptIcon } from '../../../shared/components/concept/ConceptIcon';
 import { AccountOwnershipSummary } from '../../accounts/components/AccountOwnershipSummary';
 import { dashboardQueries } from '../api/dashboardQueries';
 import { CashFlowChart } from '../../statistics/CashFlowChart';
-import { reports } from '../../statistics/reportQueries';
+import { goalApi } from '../../goals/goalQueries';
+import { format } from 'date-fns';
 
 interface DashboardPageProps { userId: string; householdId: string; }
 
 export function DashboardPage({ userId, householdId }: DashboardPageProps) {
     const { t, i18n } = useTranslation();
     const dashboardQuery = useQuery(dashboardQueries.household(userId, householdId));
-    const goalQuery = useQuery({ ...reports.goals({ userId, householdId,
-        currency: dashboardQuery.data?.reportingCurrency ?? 'EUR', personal: false }, new Date().toISOString().slice(0, 10)),
-        enabled: dashboardQuery.isSuccess });
+    const goalQuery = useQuery(goalApi.list(userId, householdId, format(new Date(), 'yyyy-MM-dd')));
 
     if (dashboardQuery.isPending) {
         return <p role="status">{t('common.status.loading')}</p>;
@@ -198,12 +197,12 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                         <Link to="/app/goals" className="font-semibold text-primary-700 underline dark:text-primary-300">{t('goals.title')}</Link></div>
                     {goalQuery.isPending && <p role="status">{t('common.status.loading')}</p>}
                     {goalQuery.isError && <p role="alert">{t('goals.loadError')}</p>}
-                    {goalQuery.data?.filter(goal => goal.target).slice(0, 3).map(goal =>
-                        <div key={goal.accountId} className="grid gap-1 border-b border-slate-200 pb-2 text-sm dark:border-slate-700">
+                    {goalQuery.data?.filter(goal => !goal.ownerHouseholdMemberId).slice(0, 3).map(goal =>
+                        <div key={goal.id} className="grid gap-1 border-b border-slate-200 pb-2 text-sm dark:border-slate-700">
                             <span className="font-semibold">{goal.name}</span>
-                            <span>{t('goals.saved')}: {money(goal.balance ?? '0', dashboard.reportingCurrency)} · {t('goals.remaining')}: {money(goal.remaining ?? '0', dashboard.reportingCurrency)}</span>
+                            <span>{t('goals.saved')}: {money(goal.saved, goal.currency)} · {t('goals.remaining')}: {money(goal.remaining, goal.currency)}</span>
                         </div>)}
-                    {goalQuery.isSuccess && !goalQuery.data.some(goal => goal.target) && <p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.dashboardEmpty')}</p>}
+                    {goalQuery.isSuccess && !goalQuery.data.some(goal => !goal.ownerHouseholdMemberId) && <p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.dashboardEmpty')}</p>}
                 </AverioCard>
 
                 <AverioCard className="av-span-8">

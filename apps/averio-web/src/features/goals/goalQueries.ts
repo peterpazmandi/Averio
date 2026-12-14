@@ -1,0 +1,50 @@
+import { queryOptions } from '@tanstack/react-query';
+import { apiFetch } from '../../shared/api/apiFetch';
+
+export type Goal = {
+    id: string; name: string; description?: string | null; currency: string;
+    targetAmount: string; targetDate?: string | null; ownerHouseholdMemberId?: string | null;
+    saved: string; remaining: string; monthlyRequired?: string | null;
+    version: string; linkedTransferIds: string[];
+    allocations: { id: string; accountId: string; accountName: string; amount: string }[];
+    spent: string; available: string; purchases: { transactionId: string; amount: string }[];
+};
+export type GoalInput = {
+    name: string; description: string | null; currency: string; targetAmount: string;
+    targetDate: string | null; personal: boolean; version?: string;
+};
+
+const root = (householdId: string) => `/api/v1/households/${householdId}/goals`;
+export const goalKey = (userId: string, householdId: string, today: string) =>
+    ['goals', userId, householdId, today] as const;
+export const goalApi = {
+    list: (userId: string, householdId: string, today: string) => queryOptions({
+        queryKey: goalKey(userId, householdId, today),
+        queryFn: ({ signal }) => apiFetch<Goal[]>(`${root(householdId)}?today=${today}`, { signal }),
+    }),
+    create: (householdId: string, input: GoalInput) => apiFetch<string>(root(householdId), {
+        method: 'POST', body: JSON.stringify(input),
+    }),
+    update: (householdId: string, goalId: string, input: GoalInput) => apiFetch<void>(`${root(householdId)}/${goalId}`, {
+        method: 'PUT', body: JSON.stringify(input),
+    }),
+    remove: (householdId: string, goal: Goal) => apiFetch<void>(
+        `${root(householdId)}/${goal.id}?version=${encodeURIComponent(goal.version)}`, { method: 'DELETE' }),
+    link: (householdId: string, goalId: string, transferId: string, version: string) => apiFetch<void>(
+        `${root(householdId)}/${goalId}/contributions/${transferId}`, {
+            method: 'PUT', body: JSON.stringify({ version }),
+        }),
+    unlink: (householdId: string, goalId: string, transferId: string, version: string) => apiFetch<void>(
+        `${root(householdId)}/${goalId}/contributions/${transferId}?version=${encodeURIComponent(version)}`,
+        { method: 'DELETE' }),
+    allocate: (householdId: string, goalId: string, accountId: string, amount: string) => apiFetch<string>(
+        `${root(householdId)}/${goalId}/allocations`, { method: 'POST', body: JSON.stringify({ accountId, amount }) }),
+    unallocate: (householdId: string, goalId: string, allocationId: string) => apiFetch<void>(
+        `${root(householdId)}/${goalId}/allocations/${allocationId}`, { method: 'DELETE' }),
+    purchase: (householdId: string, goalId: string, transactionId: string, amount: string, version: string) => apiFetch<void>(
+        `${root(householdId)}/${goalId}/purchases/${transactionId}`, {
+            method: 'PUT', body: JSON.stringify({ amount, version }),
+        }),
+    unpurchase: (householdId: string, goalId: string, transactionId: string) => apiFetch<void>(
+        `${root(householdId)}/${goalId}/purchases/${transactionId}`, { method: 'DELETE' }),
+};

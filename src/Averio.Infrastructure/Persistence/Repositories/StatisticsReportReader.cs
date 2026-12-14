@@ -50,6 +50,7 @@ internal sealed class StatisticsReportReader(AverioDbContext db, IAccountBalance
             && t.OccurredOn >= from && t.OccurredOn <= to);
         expenses.AddRange(await transfers.Where(t => selected.Any(a => a.Id == t.SourceAccountId)
             && !included.Any(a => a.Id == t.DestinationAccountId)
+            && !db.GoalContributions.Any(c => c.TransferId == t.Id)
             && (t.GoalAccountId == null || !db.Accounts.Any(a => a.Id == t.GoalAccountId && a.SavingsTarget != null)))
             .GroupBy(t => t.OccurredOn)
             .Select(g => new StatisticsAmount(g.Key, null, null, "", "", 0m, g.Sum(t => t.SentAmount), 0m)).ToListAsync(ct));
