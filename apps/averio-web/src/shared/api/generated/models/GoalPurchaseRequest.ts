@@ -27,6 +27,10 @@ export interface GoalPurchaseRequest {
      * 
      */
     version: string;
+    /**
+     * 
+     */
+    fundingAccountId?: string | null;
 }
 
 /**
@@ -50,6 +54,7 @@ export function GoalPurchaseRequestFromJSONTyped(json: any, ignoreDiscriminator:
         
         'amount': json['amount'],
         'version': json['version'],
+        'fundingAccountId': json['fundingAccountId'] === undefined ? undefined : json['fundingAccountId'] === null ? null : json['fundingAccountId'],
     };
 }
 
@@ -66,6 +71,7 @@ export function GoalPurchaseRequestToJSONTyped(value?: GoalPurchaseRequest | nul
         
         'amount': value['amount'],
         'version': value['version'],
+        'fundingAccountId': value['fundingAccountId'],
     };
 }
 

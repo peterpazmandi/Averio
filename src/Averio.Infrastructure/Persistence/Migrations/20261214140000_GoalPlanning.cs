@@ -55,6 +55,7 @@ public partial class GoalPlanning : Migration
             day_of_month = table.Column<int>(type: "integer", nullable: false),
             active = table.Column<bool>(type: "boolean", nullable: false),
             last_skipped_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+            last_applied_period = table.Column<DateOnly>(type: "date", nullable: true),
             created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
         }, constraints: table =>
         {

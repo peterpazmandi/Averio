@@ -49,6 +49,7 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
         var month = new DateOnly(today.Year, today.Month, 1);
         var monthEnd = new DateTimeOffset(month.AddMonths(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         return await db.GoalAutoAllocationRules.Where(x => x.Active && x.DayOfMonth <= today.Day
+            && x.LastAppliedPeriod != month
             && x.CreatedAt < monthEnd
             && !db.GoalAllocations.Any(a => a.AutoRuleId == x.Id && a.AutoPeriod == month))
             .OrderBy(x => x.Id).ToListAsync(ct);

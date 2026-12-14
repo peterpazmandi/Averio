@@ -148,8 +148,12 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
                 throw new ConflictException("goal_contribution_changed", "Error_TransferChanged");
             var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
             var current = await balances.GetCurrentBalancesAsync(householdId, member.Id,
-                [transfer.DestinationAccountId], today, ct);
+                [transfer.SourceAccountId, transfer.DestinationAccountId], today, ct);
             var reserved = await goals.ReservedInAccountAsync(householdId, transfer.DestinationAccountId, today, ct);
+            var sourceReserved = await goals.ReservedInAccountAsync(householdId, transfer.SourceAccountId, today, ct);
+            if (sourceReserved > 0m && (!current.TryGetValue(transfer.SourceAccountId, out var sourceBalance)
+                || sourceReserved > sourceBalance))
+                throw new ConflictException("goal_source_reservation_underfunded", "Error_GoalAllocationExceedsBalance");
             if (!current.TryGetValue(transfer.DestinationAccountId, out var balance)
                 || transfer.ReceivedAmount > Math.Max(0m, balance - reserved))
                 throw new ConflictException("goal_allocation_exceeds_balance", "Error_GoalAllocationExceedsBalance");
@@ -436,7 +440,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
             clock.GetUtcNow(), rule.Id, period));
         goals.Add(GoalActivity.Create(rule.HouseholdId, rule.GoalId, "automatic_allocation", amount,
             clock.GetUtcNow(), accountId: rule.AccountId));
-        rule.MarkApplied();
+        rule.MarkApplied(period);
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }

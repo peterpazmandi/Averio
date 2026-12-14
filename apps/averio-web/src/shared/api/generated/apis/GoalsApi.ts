@@ -24,10 +24,20 @@ import {
     GoalAllocationRequestToJSON,
 } from '../models/GoalAllocationRequest';
 import {
+    type GoalAutoRuleRequest,
+    GoalAutoRuleRequestFromJSON,
+    GoalAutoRuleRequestToJSON,
+} from '../models/GoalAutoRuleRequest';
+import {
     type GoalLinkRequest,
     GoalLinkRequestFromJSON,
     GoalLinkRequestToJSON,
 } from '../models/GoalLinkRequest';
+import {
+    type GoalMoveRequest,
+    GoalMoveRequestFromJSON,
+    GoalMoveRequestToJSON,
+} from '../models/GoalMoveRequest';
 import {
     type GoalPurchaseRequest,
     GoalPurchaseRequestFromJSON,
@@ -38,6 +48,11 @@ import {
     GoalRequestFromJSON,
     GoalRequestToJSON,
 } from '../models/GoalRequest';
+import {
+    type GoalSettlementRequest,
+    GoalSettlementRequestFromJSON,
+    GoalSettlementRequestToJSON,
+} from '../models/GoalSettlementRequest';
 import {
     type GoalView,
     GoalViewFromJSON,
@@ -90,6 +105,36 @@ export interface ApiV1HouseholdsHouseholdIdGoalsGoalIdAllocationsPostRequest {
      * 
      */
     goalAllocationRequest: GoalAllocationRequest;
+}
+
+export interface ApiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPostRequest {
+    /**
+     * 
+     */
+    householdId: string;
+    /**
+     * 
+     */
+    goalId: string;
+    /**
+     * 
+     */
+    goalAutoRuleRequest: GoalAutoRuleRequest;
+}
+
+export interface ApiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDeleteRequest {
+    /**
+     * 
+     */
+    householdId: string;
+    /**
+     * 
+     */
+    goalId: string;
+    /**
+     * 
+     */
+    ruleId: string;
 }
 
 export interface ApiV1HouseholdsHouseholdIdGoalsGoalIdContributionsTransferIdDeleteRequest {
@@ -145,6 +190,21 @@ export interface ApiV1HouseholdsHouseholdIdGoalsGoalIdDeleteRequest {
     version: string;
 }
 
+export interface ApiV1HouseholdsHouseholdIdGoalsGoalIdMovesPostRequest {
+    /**
+     * 
+     */
+    householdId: string;
+    /**
+     * 
+     */
+    goalId: string;
+    /**
+     * 
+     */
+    goalMoveRequest: GoalMoveRequest;
+}
+
 export interface ApiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdDeleteRequest {
     /**
      * 
@@ -177,6 +237,25 @@ export interface ApiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdPutR
      * 
      */
     goalPurchaseRequest: GoalPurchaseRequest;
+}
+
+export interface ApiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPutRequest {
+    /**
+     * 
+     */
+    householdId: string;
+    /**
+     * 
+     */
+    goalId: string;
+    /**
+     * 
+     */
+    transactionId: string;
+    /**
+     * 
+     */
+    goalSettlementRequest: GoalSettlementRequest;
 }
 
 export interface ApiV1HouseholdsHouseholdIdGoalsGoalIdPutRequest {
@@ -431,6 +510,129 @@ export class GoalsApi extends runtime.BaseAPI {
     }
 
     /**
+     * Creates request options for apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPost without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPostRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPost().'
+            );
+        }
+
+        if (requestParameters['goalId'] == null) {
+            throw new runtime.RequiredError(
+                'goalId',
+                'Required parameter "goalId" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPost().'
+            );
+        }
+
+        if (requestParameters['goalAutoRuleRequest'] == null) {
+            throw new runtime.RequiredError(
+                'goalAutoRuleRequest',
+                'Required parameter "goalAutoRuleRequest" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/api/v1/households/{householdId}/goals/{goalId}/auto-rules`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+        urlPath = urlPath.replace('{goalId}', encodeURIComponent(String(requestParameters['goalId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: GoalAutoRuleRequestToJSON(requestParameters['goalAutoRuleRequest']),
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPostRaw(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<string>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        if (this.isJsonMime(response.headers.get('content-type'))) {
+            return new runtime.JSONApiResponse<string>(response);
+        } else {
+            return new runtime.TextApiResponse(response) as any;
+        }
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPost(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<string> {
+        const response = await this.apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDelete without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDeleteRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDeleteRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDelete().'
+            );
+        }
+
+        if (requestParameters['goalId'] == null) {
+            throw new runtime.RequiredError(
+                'goalId',
+                'Required parameter "goalId" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDelete().'
+            );
+        }
+
+        if (requestParameters['ruleId'] == null) {
+            throw new runtime.RequiredError(
+                'ruleId',
+                'Required parameter "ruleId" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDelete().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/api/v1/households/{householdId}/goals/{goalId}/auto-rules/{ruleId}`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+        urlPath = urlPath.replace('{goalId}', encodeURIComponent(String(requestParameters['goalId'])));
+        urlPath = urlPath.replace('{ruleId}', encodeURIComponent(String(requestParameters['ruleId'])));
+
+        return {
+            path: urlPath,
+            method: 'DELETE',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDeleteRaw(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDeleteRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDelete(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.apiV1HouseholdsHouseholdIdGoalsGoalIdAutoRulesRuleIdDeleteRaw(requestParameters, initOverrides);
+    }
+
+    /**
      * Creates request options for apiV1HouseholdsHouseholdIdGoalsGoalIdContributionsTransferIdDelete without sending the request
      */
     async apiV1HouseholdsHouseholdIdGoalsGoalIdContributionsTransferIdDeleteRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdContributionsTransferIdDeleteRequest): Promise<runtime.RequestOpts> {
@@ -629,6 +831,66 @@ export class GoalsApi extends runtime.BaseAPI {
     }
 
     /**
+     * Creates request options for apiV1HouseholdsHouseholdIdGoalsGoalIdMovesPost without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdGoalsGoalIdMovesPostRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdMovesPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdMovesPost().'
+            );
+        }
+
+        if (requestParameters['goalId'] == null) {
+            throw new runtime.RequiredError(
+                'goalId',
+                'Required parameter "goalId" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdMovesPost().'
+            );
+        }
+
+        if (requestParameters['goalMoveRequest'] == null) {
+            throw new runtime.RequiredError(
+                'goalMoveRequest',
+                'Required parameter "goalMoveRequest" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdMovesPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/api/v1/households/{householdId}/goals/{goalId}/moves`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+        urlPath = urlPath.replace('{goalId}', encodeURIComponent(String(requestParameters['goalId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: GoalMoveRequestToJSON(requestParameters['goalMoveRequest']),
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdGoalsGoalIdMovesPostRaw(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdMovesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdGoalsGoalIdMovesPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdGoalsGoalIdMovesPost(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdMovesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.apiV1HouseholdsHouseholdIdGoalsGoalIdMovesPostRaw(requestParameters, initOverrides);
+    }
+
+    /**
      * Creates request options for apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdDelete without sending the request
      */
     async apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdDeleteRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdDeleteRequest): Promise<runtime.RequestOpts> {
@@ -752,6 +1014,74 @@ export class GoalsApi extends runtime.BaseAPI {
      */
     async apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdPut(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdPutRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPut without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPutRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPutRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPut().'
+            );
+        }
+
+        if (requestParameters['goalId'] == null) {
+            throw new runtime.RequiredError(
+                'goalId',
+                'Required parameter "goalId" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPut().'
+            );
+        }
+
+        if (requestParameters['transactionId'] == null) {
+            throw new runtime.RequiredError(
+                'transactionId',
+                'Required parameter "transactionId" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPut().'
+            );
+        }
+
+        if (requestParameters['goalSettlementRequest'] == null) {
+            throw new runtime.RequiredError(
+                'goalSettlementRequest',
+                'Required parameter "goalSettlementRequest" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPut().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/api/v1/households/{householdId}/goals/{goalId}/purchases/{transactionId}/settlement`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+        urlPath = urlPath.replace('{goalId}', encodeURIComponent(String(requestParameters['goalId'])));
+        urlPath = urlPath.replace('{transactionId}', encodeURIComponent(String(requestParameters['transactionId'])));
+
+        return {
+            path: urlPath,
+            method: 'PUT',
+            headers: headerParameters,
+            query: queryParameters,
+            body: GoalSettlementRequestToJSON(requestParameters['goalSettlementRequest']),
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPutRaw(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPutRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPut(requestParameters: ApiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.apiV1HouseholdsHouseholdIdGoalsGoalIdPurchasesTransactionIdSettlementPutRaw(requestParameters, initOverrides);
     }
 
     /**

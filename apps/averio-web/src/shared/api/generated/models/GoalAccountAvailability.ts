@@ -35,6 +35,10 @@ export interface GoalAccountAvailability {
      * 
      */
     available: string;
+    /**
+     * 
+     */
+    committed: string;
 }
 
 /**
@@ -45,6 +49,7 @@ export function instanceOfGoalAccountAvailability(value: object): value is GoalA
     if (!('balance' in value) || value['balance'] === undefined) return false;
     if (!('reserved' in value) || value['reserved'] === undefined) return false;
     if (!('available' in value) || value['available'] === undefined) return false;
+    if (!('committed' in value) || value['committed'] === undefined) return false;
     return true;
 }
 
@@ -62,6 +67,7 @@ export function GoalAccountAvailabilityFromJSONTyped(json: any, ignoreDiscrimina
         'balance': json['balance'],
         'reserved': json['reserved'],
         'available': json['available'],
+        'committed': json['committed'],
     };
 }
 
@@ -80,6 +86,7 @@ export function GoalAccountAvailabilityToJSONTyped(value?: GoalAccountAvailabili
         'balance': value['balance'],
         'reserved': value['reserved'],
         'available': value['available'],
+        'committed': value['committed'],
     };
 }
 

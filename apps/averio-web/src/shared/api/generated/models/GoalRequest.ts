@@ -47,6 +47,10 @@ export interface GoalRequest {
      * 
      */
     version: string | null;
+    /**
+     * 
+     */
+    plannedMonthlyAmount?: string | null;
 }
 
 /**
@@ -80,6 +84,7 @@ export function GoalRequestFromJSONTyped(json: any, ignoreDiscriminator: boolean
         'targetDate': json['targetDate'],
         'personal': json['personal'],
         'version': json['version'],
+        'plannedMonthlyAmount': json['plannedMonthlyAmount'] === undefined ? undefined : json['plannedMonthlyAmount'] === null ? null : json['plannedMonthlyAmount'],
     };
 }
 
@@ -101,6 +106,7 @@ export function GoalRequestToJSONTyped(value?: GoalRequest | null, ignoreDiscrim
         'targetDate': value['targetDate'],
         'personal': value['personal'],
         'version': value['version'],
+        'plannedMonthlyAmount': value['plannedMonthlyAmount'],
     };
 }
 

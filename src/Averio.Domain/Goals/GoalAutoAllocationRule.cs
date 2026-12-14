@@ -12,6 +12,7 @@ public sealed class GoalAutoAllocationRule
     public int DayOfMonth { get; private set; }
     public bool Active { get; private set; }
     public DateTimeOffset? LastSkippedAt { get; private set; }
+    public DateOnly? LastAppliedPeriod { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
     public static GoalAutoAllocationRule Create(Guid householdId, Guid goalId, Guid accountId,
@@ -28,5 +29,5 @@ public sealed class GoalAutoAllocationRule
 
     public void Pause() => Active = false;
     public void MarkSkipped(DateTimeOffset now) => LastSkippedAt = now;
-    public void MarkApplied() => LastSkippedAt = null;
+    public void MarkApplied(DateOnly period) { LastAppliedPeriod = period; LastSkippedAt = null; }
 }

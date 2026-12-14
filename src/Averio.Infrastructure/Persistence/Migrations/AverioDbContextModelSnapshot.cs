@@ -624,6 +624,10 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("household_id");
 
+                    b.Property<DateOnly?>("LastAppliedPeriod")
+                        .HasColumnType("date")
+                        .HasColumnName("last_applied_period");
+
                     b.Property<DateTimeOffset?>("LastSkippedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_skipped_at");

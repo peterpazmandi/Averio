@@ -27,6 +27,20 @@ import {
     GoalAllocationViewToJSON,
     GoalAllocationViewToJSONTyped,
 } from './GoalAllocationView';
+import type { GoalAutoRuleView } from './GoalAutoRuleView';
+import {
+    GoalAutoRuleViewFromJSON,
+    GoalAutoRuleViewFromJSONTyped,
+    GoalAutoRuleViewToJSON,
+    GoalAutoRuleViewToJSONTyped,
+} from './GoalAutoRuleView';
+import type { GoalActivityView } from './GoalActivityView';
+import {
+    GoalActivityViewFromJSON,
+    GoalActivityViewFromJSONTyped,
+    GoalActivityViewToJSON,
+    GoalActivityViewToJSONTyped,
+} from './GoalActivityView';
 
 /**
  * 
@@ -102,6 +116,26 @@ export interface GoalView {
      * 
      */
     underfunded: boolean;
+    /**
+     * 
+     */
+    plannedMonthlyAmount: string | null;
+    /**
+     * 
+     */
+    estimatedCompletion: string | null;
+    /**
+     * 
+     */
+    onTrack: boolean | null;
+    /**
+     * 
+     */
+    activity: Array<GoalActivityView>;
+    /**
+     * 
+     */
+    autoRules: Array<GoalAutoRuleView>;
 }
 
 /**
@@ -125,6 +159,11 @@ export function instanceOfGoalView(value: object): value is GoalView {
     if (!('available' in value) || value['available'] === undefined) return false;
     if (!('purchases' in value) || value['purchases'] === undefined) return false;
     if (!('underfunded' in value) || value['underfunded'] === undefined) return false;
+    if (!('plannedMonthlyAmount' in value) || value['plannedMonthlyAmount'] === undefined) return false;
+    if (!('estimatedCompletion' in value) || value['estimatedCompletion'] === undefined) return false;
+    if (!('onTrack' in value) || value['onTrack'] === undefined) return false;
+    if (!('activity' in value) || value['activity'] === undefined) return false;
+    if (!('autoRules' in value) || value['autoRules'] === undefined) return false;
     return true;
 }
 
@@ -155,6 +194,11 @@ export function GoalViewFromJSONTyped(json: any, ignoreDiscriminator: boolean): 
         'available': json['available'],
         'purchases': ((json['purchases'] as Array<any>).map(GoalPurchaseViewFromJSON)),
         'underfunded': json['underfunded'],
+        'plannedMonthlyAmount': json['plannedMonthlyAmount'],
+        'estimatedCompletion': json['estimatedCompletion'],
+        'onTrack': json['onTrack'],
+        'activity': ((json['activity'] as Array<any>).map(GoalActivityViewFromJSON)),
+        'autoRules': ((json['autoRules'] as Array<any>).map(GoalAutoRuleViewFromJSON)),
     };
 }
 
@@ -186,6 +230,11 @@ export function GoalViewToJSONTyped(value?: GoalView | null, ignoreDiscriminator
         'available': value['available'],
         'purchases': ((value['purchases'] as Array<any>).map(GoalPurchaseViewToJSON)),
         'underfunded': value['underfunded'],
+        'plannedMonthlyAmount': value['plannedMonthlyAmount'],
+        'estimatedCompletion': value['estimatedCompletion'],
+        'onTrack': value['onTrack'],
+        'activity': ((value['activity'] as Array<any>).map(GoalActivityViewToJSON)),
+        'autoRules': ((value['autoRules'] as Array<any>).map(GoalAutoRuleViewToJSON)),
     };
 }
 

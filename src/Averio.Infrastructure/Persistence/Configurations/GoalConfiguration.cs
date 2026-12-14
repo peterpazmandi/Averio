@@ -118,6 +118,7 @@ public sealed class GoalAutoAllocationRuleConfiguration : IEntityTypeConfigurati
         builder.Property(x => x.DayOfMonth).HasColumnName("day_of_month");
         builder.Property(x => x.Active).HasColumnName("active");
         builder.Property(x => x.LastSkippedAt).HasColumnName("last_skipped_at");
+        builder.Property(x => x.LastAppliedPeriod).HasColumnName("last_applied_period");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder.HasOne<Goal>().WithMany().HasForeignKey(x => new { x.HouseholdId, x.GoalId })
             .HasPrincipalKey(x => new { x.HouseholdId, x.Id }).OnDelete(DeleteBehavior.Cascade);

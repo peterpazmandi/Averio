@@ -39,6 +39,14 @@ export interface GoalPurchaseView {
      * 
      */
     isActive: boolean;
+    /**
+     * 
+     */
+    fundingAccountId: string;
+    /**
+     * 
+     */
+    settled: boolean;
 }
 
 /**
@@ -50,6 +58,8 @@ export function instanceOfGoalPurchaseView(value: object): value is GoalPurchase
     if (!('occurredOn' in value) || value['occurredOn'] === undefined) return false;
     if (!('amount' in value) || value['amount'] === undefined) return false;
     if (!('isActive' in value) || value['isActive'] === undefined) return false;
+    if (!('fundingAccountId' in value) || value['fundingAccountId'] === undefined) return false;
+    if (!('settled' in value) || value['settled'] === undefined) return false;
     return true;
 }
 
@@ -68,6 +78,8 @@ export function GoalPurchaseViewFromJSONTyped(json: any, ignoreDiscriminator: bo
         'occurredOn': json['occurredOn'],
         'amount': json['amount'],
         'isActive': json['isActive'],
+        'fundingAccountId': json['fundingAccountId'],
+        'settled': json['settled'],
     };
 }
 
@@ -87,6 +99,8 @@ export function GoalPurchaseViewToJSONTyped(value?: GoalPurchaseView | null, ign
         'occurredOn': value['occurredOn'],
         'amount': value['amount'],
         'isActive': value['isActive'],
+        'fundingAccountId': value['fundingAccountId'],
+        'settled': value['settled'],
     };
 }
 

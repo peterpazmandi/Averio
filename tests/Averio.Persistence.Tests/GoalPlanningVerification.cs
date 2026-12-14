@@ -58,7 +58,7 @@ internal static class GoalPlanningVerification
                 .Single(x => x.AccountId == savingsId);
             if (availability.Reserved != "150" || availability.Committed != "50"
                 || availability.Available != "50")
-                throw new Exception("A pending cross-account purchase must not release its funding twice.");
+                throw new Exception($"A pending cross-account purchase must not release its funding twice: balance={availability.Balance}, reserved={availability.Reserved}, committed={availability.Committed}, available={availability.Available}.");
         }
         Guid settlementId;
         await using (var scope = provider.CreateAsyncScope())
@@ -89,6 +89,14 @@ internal static class GoalPlanningVerification
             view = (await goals.ListAsync(fixture.HouseholdId, today, ct)).Single(x => x.Id == repairsId);
             if (view.Saved != "55" || view.Activity.Count(x => x.Type == "automatic_allocation") != 1)
                 throw new Exception("A monthly automatic allocation must run at most once.");
+            var automatic = view.Allocations.Single(x => x.Amount == "25");
+            await goals.RemoveAllocationAsync(fixture.HouseholdId, repairsId, automatic.Id, ct);
+            user.UserId = null;
+            await goals.ProcessAutoRuleAsync(ruleId, ct);
+            user.UserId = fixture.OwnerUserId;
+            view = (await goals.ListAsync(fixture.HouseholdId, today, ct)).Single(x => x.Id == repairsId);
+            if (view.Saved != "30")
+                throw new Exception("Releasing an automatic allocation must not recreate it in the same month.");
             var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
             if (await db.Transactions.SingleAsync(x => x.Id == purchaseId, ct) is not { Kind: TransactionKind.Expense })
                 throw new Exception("Goal purchases must remain ordinary expenses.");
