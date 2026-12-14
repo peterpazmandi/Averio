@@ -4,6 +4,7 @@ using Averio.Application.Common.Abstractions;
 using Averio.Application.Statistics.Reports;
 using Averio.Domain.Accounts;
 using Averio.Domain.Goals;
+using Averio.Domain.Households;
 using Averio.Domain.Transactions;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,6 +16,8 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
     public void Add(GoalContribution contribution) => db.GoalContributions.Add(contribution);
     public void Add(GoalAllocation allocation) => db.GoalAllocations.Add(allocation);
     public void Add(GoalPurchase purchase) => db.GoalPurchases.Add(purchase);
+    public void Add(GoalActivity activity) => db.GoalActivities.Add(activity);
+    public void Add(GoalAutoAllocationRule rule) => db.GoalAutoAllocationRules.Add(rule);
     public void Remove(GoalContribution contribution) => db.GoalContributions.Remove(contribution);
     public void Remove(GoalAllocation allocation) => db.GoalAllocations.Remove(allocation);
     public void Remove(GoalPurchase purchase) => db.GoalPurchases.Remove(purchase);
@@ -32,6 +35,31 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
 
     public Task<GoalPurchase?> GetPurchaseAsync(Guid transactionId, CancellationToken ct)
         => db.GoalPurchases.SingleOrDefaultAsync(x => x.TransactionId == transactionId, ct);
+
+    public Task<GoalAutoAllocationRule?> GetAutoRuleAsync(Guid householdId, Guid goalId, Guid ruleId, CancellationToken ct)
+        => db.GoalAutoAllocationRules.SingleOrDefaultAsync(x => x.HouseholdId == householdId
+            && x.GoalId == goalId && x.Id == ruleId, ct);
+
+    public Task<HouseholdMember?> GetActiveMemberAsync(Guid householdId, Guid memberId, CancellationToken ct)
+        => db.HouseholdMembers.SingleOrDefaultAsync(x => x.HouseholdId == householdId
+            && x.Id == memberId && x.LeftAtUtc == null, ct);
+
+    public async Task<List<GoalAutoAllocationRule>> DueAutoRulesAsync(DateOnly today, CancellationToken ct)
+    {
+        var month = new DateOnly(today.Year, today.Month, 1);
+        var monthEnd = new DateTimeOffset(month.AddMonths(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        return await db.GoalAutoAllocationRules.Where(x => x.Active && x.DayOfMonth <= today.Day
+            && x.CreatedAt < monthEnd
+            && !db.GoalAllocations.Any(a => a.AutoRuleId == x.Id && a.AutoPeriod == month))
+            .OrderBy(x => x.Id).ToListAsync(ct);
+    }
+
+    public Task<bool> AutoAllocationExistsAsync(Guid ruleId, DateOnly period, CancellationToken ct)
+        => db.GoalAllocations.AnyAsync(x => x.AutoRuleId == ruleId && x.AutoPeriod == period, ct);
+
+    public Task<decimal> SettlementUsedAsync(Guid householdId, Guid transferId, CancellationToken ct)
+        => db.GoalPurchases.Where(x => x.HouseholdId == householdId && x.SettlementTransferId == transferId)
+            .SumAsync(x => x.Amount, ct);
 
     public async Task<Account?> LockAccountAsync(Guid householdId, Guid accountId, CancellationToken ct)
     {
@@ -55,7 +83,7 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
                 && transfer.VoidedAt == null && transfer.OccurredOn <= today
             select (decimal?)transfer.ReceivedAmount).SumAsync(ct) ?? 0m;
         var spent = (await ActivePurchasesAsync(householdId, ct))
-            .Where(x => x.AccountId == accountId).Sum(x => x.Amount);
+            .Where(x => x.AccountId == accountId && x.Settled).Sum(x => x.Amount);
         return Math.Max(0m, manual + linked - spent);
     }
 
@@ -74,21 +102,28 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
     }
 
     private sealed record EffectivePurchase(Guid GoalId, Guid AccountId, Guid TransactionId,
-        string Description, DateOnly OccurredOn, decimal Amount);
+        string Description, DateOnly OccurredOn, decimal Amount, bool Settled);
     private async Task<List<EffectivePurchase>> ActivePurchasesAsync(Guid householdId, CancellationToken ct)
     {
         var rows = await (from purchase in db.GoalPurchases.AsNoTracking()
             join transaction in db.Transactions.AsNoTracking() on purchase.TransactionId equals transaction.Id
             join goal in db.Goals.AsNoTracking() on purchase.GoalId equals goal.Id
+            join settlement in db.Transfers.AsNoTracking() on purchase.SettlementTransferId equals (Guid?)settlement.Id into settlements
+            from settlement in settlements.DefaultIfEmpty()
             where purchase.HouseholdId == householdId && transaction.HouseholdId == householdId
                 && transaction.Status == TransactionStatus.Posted && transaction.AccountId == purchase.AccountId
                 && (goal.OwnerHouseholdMemberId != null || transaction.Visibility == TransactionVisibility.Household)
             select new { purchase.GoalId, purchase.AccountId, purchase.TransactionId,
                 transaction.Description, transaction.OccurredOn,
-                Allocated = purchase.Amount, Actual = transaction.Amount }).ToListAsync(ct);
+                Allocated = purchase.Amount, Actual = transaction.Amount,
+                ExpenseAccountId = transaction.AccountId,
+                Settled = settlement != null && settlement.VoidedAt == null
+                    && settlement.SourceAccountId == purchase.AccountId
+                    && settlement.DestinationAccountId == transaction.AccountId
+                    && settlement.SentAmount >= purchase.Amount }).ToListAsync(ct);
         return rows.Select(x => new EffectivePurchase(x.GoalId, x.AccountId, x.TransactionId,
             x.Description, x.OccurredOn,
-            Math.Min(x.Allocated, x.Actual))).ToList();
+            Math.Min(x.Allocated, x.Actual), x.AccountId == x.ExpenseAccountId || x.Settled)).ToList();
     }
 
     public async Task LockTransferAsync(Guid householdId, Guid transferId, CancellationToken ct)
@@ -161,12 +196,31 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
                     && (a.Visibility == AccountVisibility.Household
                         || a.Owners.Any(o => o.HouseholdMemberId == memberId)))
             select new { link.GoalId, link.TransferId }).ToListAsync(ct);
+        var visibleTransferIds = visibleLinks.Select(x => x.TransferId).ToHashSet();
+        var activity = await db.GoalActivities.AsNoTracking().Where(x => x.HouseholdId == householdId
+            && ids.Contains(x.GoalId)).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Take(300).ToListAsync(ct);
+        var activityAccounts = await db.Accounts.AsNoTracking().Where(a => a.HouseholdId == householdId
+            && (a.Visibility == AccountVisibility.Household
+                || a.Owners.Any(o => o.HouseholdMemberId == memberId)))
+            .Select(a => new { a.Id, a.Name }).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        var rules = await db.GoalAutoAllocationRules.AsNoTracking().Where(x => x.HouseholdId == householdId
+            && ids.Contains(x.GoalId) && x.OwnerMemberId == memberId).ToListAsync(ct);
         return goals.Select(g =>
         {
             var saved = amounts.GetValueOrDefault(g.Id) + allocations.Where(x => x.GoalId == g.Id).Sum(x => x.Amount);
             var spent = purchases.Where(x => x.GoalId == g.Id).Sum(x => x.Amount);
             var remaining = Math.Max(0m, g.TargetAmount - saved);
             var monthly = StatisticsReports.MonthlyRequired(remaining, g.TargetDate, today);
+            DateOnly? estimated = null;
+            if (remaining <= 0m) estimated = today;
+            else if (g.PlannedMonthlyAmount is { } planned && planned > 0m)
+            {
+                var months = decimal.Ceiling(remaining / planned);
+                if (months <= 1200m) estimated = today.AddMonths((int)months - 1);
+            }
+            bool? onTrack = remaining <= 0m ? true : g.TargetDate is null || g.PlannedMonthlyAmount is null
+                ? null : estimated is { } finish && finish <= g.TargetDate;
             return new GoalView(g.Id, g.Name, g.Description, g.Currency.Value,
                 Money(g.TargetAmount), g.TargetDate, g.OwnerHouseholdMemberId,
                 Money(saved), Money(remaining), monthly is { } amount ? Money(amount) : null,
@@ -178,10 +232,21 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
                 {
                     var active = purchases.SingleOrDefault(p => p.TransactionId == x.TransactionId && p.GoalId == g.Id);
                     return new GoalPurchaseView(x.TransactionId, x.Description, x.OccurredOn,
-                        Money(active?.Amount ?? 0m), active is not null);
+                        Money(active?.Amount ?? 0m), active is not null,
+                        active?.AccountId ?? Guid.Empty, active?.Settled ?? false);
                 }).ToArray(),
                 allocations.Any(x => x.GoalId == g.Id && underfunded.Contains(x.AccountId))
-                    || linkedAccounts.Any(x => x.GoalId == g.Id && underfunded.Contains(x.AccountId)));
+                    || linkedAccounts.Any(x => x.GoalId == g.Id && underfunded.Contains(x.AccountId)),
+                g.PlannedMonthlyAmount is { } plan ? Money(plan) : null, estimated, onTrack,
+                activity.Where(x => x.GoalId == g.Id && (x.TransferId is null
+                    || visibleTransferIds.Contains(x.TransferId.Value) || x.ActorMemberId == memberId))
+                    .Take(30).Select(x => new GoalActivityView(x.Id, x.Type, Money(x.Amount), x.CreatedAt,
+                        x.AccountId is { } accountId && activityAccounts.TryGetValue(accountId, out var name)
+                            ? name : null,
+                        x.RelatedGoalId is { } other ? goals.FirstOrDefault(goal => goal.Id == other)?.Name : null))
+                    .ToArray(),
+                rules.Where(x => x.GoalId == g.Id).Select(x => new GoalAutoRuleView(x.Id, x.AccountId,
+                    Money(x.Amount), x.DayOfMonth, x.Active, x.LastSkippedAt)).ToArray());
         }).ToList();
     }
 
@@ -200,7 +265,9 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
         {
             if (!current.TryGetValue(id, out var balance)) continue;
             var reserved = await ReservedInAccountAsync(householdId, id, today, ct);
-            output.Add(new(id, Money(balance), Money(reserved), Money(Math.Max(0m, balance - reserved))));
+            var committed = (await ActivePurchasesAsync(householdId, ct))
+                .Where(x => x.AccountId == id && !x.Settled).Sum(x => x.Amount);
+            output.Add(new(id, Money(balance), Money(reserved), Money(Math.Max(0m, balance - reserved)), Money(committed)));
         }
         return output;
     }

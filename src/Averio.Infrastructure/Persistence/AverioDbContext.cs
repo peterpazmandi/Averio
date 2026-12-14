@@ -32,6 +32,8 @@ public sealed class AverioDbContext(
     public DbSet<GoalContribution> GoalContributions => Set<GoalContribution>();
     public DbSet<GoalAllocation> GoalAllocations => Set<GoalAllocation>();
     public DbSet<GoalPurchase> GoalPurchases => Set<GoalPurchase>();
+    public DbSet<GoalActivity> GoalActivities => Set<GoalActivity>();
+    public DbSet<GoalAutoAllocationRule> GoalAutoAllocationRules => Set<GoalAutoAllocationRule>();
     public DbSet<PersonalMoneyWallet> PersonalMoneyWallets => Set<PersonalMoneyWallet>();
     public DbSet<PersonalMoneyEntry> PersonalMoneyEntries => Set<PersonalMoneyEntry>();
     public DbSet<RecurringAllowanceRule> RecurringAllowanceRules => Set<RecurringAllowanceRule>();

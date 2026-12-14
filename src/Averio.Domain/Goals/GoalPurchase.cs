@@ -9,6 +9,9 @@ public sealed class GoalPurchase
     public Guid TransactionId { get; private set; }
     public Guid AccountId { get; private set; }
     public decimal Amount { get; private set; }
+    public Guid? SettlementTransferId { get; private set; }
+
+    public void SetSettlement(Guid? transferId) => SettlementTransferId = transferId;
 
     public static GoalPurchase Create(Guid householdId, Guid goalId, Guid transactionId, Guid accountId, decimal amount)
     {

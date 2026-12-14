@@ -26,6 +26,14 @@ export const goalsEN = {
     dashboardEmpty: 'No household goals yet. Create one for something you are saving toward.',
     legacyTitle: 'Existing account targets', legacyHelp: 'Savings account targets remain available here and in Statistics. Create a purpose goal above to set aside money independently of an account.',
     removeTarget: 'Remove account target',
+    accountReserved: 'Reserved for goals', accountFree: 'Unallocated', pendingCover: '{{amount}} committed to purchases awaiting payment',
+    plannedMonthly: 'Planned monthly allocation (optional)', plannedHelp: 'A plan for comparison; money is set aside only when you allocate it.',
+    plannedPace: 'Plan: {{amount}} per month', estimated: 'Estimated completion: {{date}}', onTrack: 'On track', behind: 'Behind plan',
+    move: 'Move allocation', fromAllocation: 'From allocation', chooseAllocation: 'Choose allocation', toGoal: 'To goal', chooseGoal: 'Choose goal', moveError: 'Could not move this allocation. Check the amount and account visibility.',
+    autoTitle: 'Automatic monthly allocation', autoHelp: 'On the chosen day, set aside up to this amount if the account has enough unallocated money. An unfunded attempt is retried nightly; the rule stops when the target is reached.',
+    monthDay: 'Day of month (1–28)', createRule: 'Create rule', everyMonth: 'Day {{day}} each month', ruleSkipped: 'Waiting for unallocated money', rulePaused: 'Paused', pauseRule: 'Pause',
+    fundingAccount: 'Account holding the reserved money', pendingSettlement: 'Awaiting payment transfer', coverPurchase: 'Match payment transfer', settlementHelp: 'Match a transfer from the reserved account to the account that paid. Until then, this money stays committed and cannot fund another goal.', matchTransfer: 'Match', settlementError: 'This transfer does not cover the purchase. Check its accounts and amount.',
+    activity: 'Activity', activityTypes: { allocated: 'Set aside', released: 'Released', moved_out: 'Moved to another goal', moved_in: 'Received from another goal', transfer_linked: 'Transfer linked', transfer_unlinked: 'Transfer unlinked', purchase_linked: 'Purchase linked', purchase_unlinked: 'Purchase unlinked', settled: 'Payment matched', settlement_unlinked: 'Payment match removed', automatic_allocation: 'Set aside automatically' },
 };
 
 export const goalsDE = {
@@ -56,6 +64,14 @@ export const goalsDE = {
     dashboardEmpty: 'Noch keine gemeinsamen Ziele. Erstelle ein Ziel für deinen nächsten Wunsch.',
     legacyTitle: 'Bestehende Kontoziele', legacyHelp: 'Zielbeträge für Sparkonten bleiben hier und in der Statistik verfügbar. Erstelle oben ein eigenständiges Ziel, um Geld für einen Zweck zurückzulegen.',
     removeTarget: 'Kontoziel entfernen',
+    accountReserved: 'Für Ziele reserviert', accountFree: 'Noch frei', pendingCover: '{{amount}} für Käufe vorgemerkt, Zahlung ausstehend',
+    plannedMonthly: 'Geplanter Monatsbetrag (optional)', plannedHelp: 'Ein Vergleichswert; Geld wird erst durch eine Zuordnung reserviert.',
+    plannedPace: 'Plan: {{amount}} pro Monat', estimated: 'Voraussichtlich fertig: {{date}}', onTrack: 'Im Plan', behind: 'Hinter dem Plan',
+    move: 'Zuordnung verschieben', fromAllocation: 'Von Zuordnung', chooseAllocation: 'Zuordnung auswählen', toGoal: 'Zu Ziel', chooseGoal: 'Ziel auswählen', moveError: 'Zuordnung konnte nicht verschoben werden. Prüfe Betrag und Kontosichtbarkeit.',
+    autoTitle: 'Monatlich automatisch zurücklegen', autoHelp: 'Am gewählten Tag wird Geld zurückgelegt, wenn genug frei ist. Fehlende Deckung wird nachts erneut geprüft; bei erreichtem Ziel stoppt die Regel.',
+    monthDay: 'Tag im Monat (1–28)', createRule: 'Regel erstellen', everyMonth: 'Jeden Monat am {{day}}.', ruleSkipped: 'Wartet auf freies Geld', rulePaused: 'Pausiert', pauseRule: 'Pausieren',
+    fundingAccount: 'Konto mit reserviertem Geld', pendingSettlement: 'Zahlungsübertrag ausstehend', coverPurchase: 'Zahlungsübertrag zuordnen', settlementHelp: 'Ordne einen Übertrag vom reservierten Konto zum Zahlungskonto zu. Bis dahin bleibt das Geld gebunden.', matchTransfer: 'Zuordnen', settlementError: 'Dieser Übertrag deckt den Kauf nicht. Prüfe Konten und Betrag.',
+    activity: 'Aktivitäten', activityTypes: { allocated: 'Zurückgelegt', released: 'Freigegeben', moved_out: 'Zu anderem Ziel verschoben', moved_in: 'Von anderem Ziel erhalten', transfer_linked: 'Übertrag verknüpft', transfer_unlinked: 'Übertrag gelöst', purchase_linked: 'Kauf zugeordnet', purchase_unlinked: 'Kauf gelöst', settled: 'Zahlung abgeglichen', settlement_unlinked: 'Zahlungsabgleich entfernt', automatic_allocation: 'Automatisch zurückgelegt' },
 };
 
 export const goalsHU = {
@@ -86,4 +102,12 @@ export const goalsHU = {
     dashboardEmpty: 'Még nincs közös cél. Hozz létre egyet, amire együtt gyűjtötök.',
     legacyTitle: 'Meglévő számlacélok', legacyHelp: 'A megtakarítási számlák célösszegei itt és a statisztikában továbbra is elérhetők. Fent létrehozhatsz egy külön célt, amihez a számláktól függetlenül tehetsz félre pénzt.',
     removeTarget: 'Számlacél eltávolítása',
+    accountReserved: 'Célokra félretéve', accountFree: 'Szabadon felhasználható', pendingCover: '{{amount}} vásárláshoz lekötve, fizetésre vár',
+    plannedMonthly: 'Tervezett havi félretétel (nem kötelező)', plannedHelp: 'Összehasonlításhoz; pénzt csak a tényleges hozzárendelés köt le.',
+    plannedPace: 'Terv: havonta {{amount}}', estimated: 'Várható teljesítés: {{date}}', onTrack: 'Terv szerint', behind: 'Elmaradásban',
+    move: 'Félretett pénz áthelyezése', fromAllocation: 'Erről a hozzárendelésről', chooseAllocation: 'Válassz hozzárendelést', toGoal: 'Erre a célra', chooseGoal: 'Válassz célt', moveError: 'Nem sikerült áthelyezni. Ellenőrizd az összeget és a számla láthatóságát.',
+    autoTitle: 'Automatikus havi félretétel', autoHelp: 'A kiválasztott napon félreteszünk, ha van elég szabad pénz. Hiány esetén éjjel újra próbáljuk; a cél elérésekor a szabály leáll.',
+    monthDay: 'Hónap napja (1–28)', createRule: 'Szabály létrehozása', everyMonth: 'Minden hónap {{day}}. napján', ruleSkipped: 'Szabad pénzre vár', rulePaused: 'Szüneteltetve', pauseRule: 'Szüneteltetés',
+    fundingAccount: 'A félretett pénzt tartalmazó számla', pendingSettlement: 'Átvezetésre vár', coverPurchase: 'Fizetési átvezetés párosítása', settlementHelp: 'Párosíts egy átvezetést a félretett számláról a fizető számlára. Addig a pénz lekötve marad.', matchTransfer: 'Párosítás', settlementError: 'Ez az átvezetés nem fedezi a vásárlást. Ellenőrizd a számlákat és az összeget.',
+    activity: 'Előzmények', activityTypes: { allocated: 'Félretéve', released: 'Felszabadítva', moved_out: 'Másik célra áthelyezve', moved_in: 'Másik céltól áthelyezve', transfer_linked: 'Átvezetés kapcsolva', transfer_unlinked: 'Átvezetés leválasztva', purchase_linked: 'Vásárlás kapcsolva', purchase_unlinked: 'Vásárlás leválasztva', settled: 'Fizetés párosítva', settlement_unlinked: 'Fizetési párosítás törölve', automatic_allocation: 'Automatikusan félretéve' },
 };

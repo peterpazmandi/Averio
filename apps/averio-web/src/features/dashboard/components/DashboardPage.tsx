@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import {
     formatDecimalAmount,
     subtractDecimalAmounts,
+    sumDecimalAmounts,
 } from '../../../shared/money/decimalAmount';
 import { AverioCard } from '../../../shared/components/ui/AverioCard';
 import { ConceptIcon } from '../../../shared/components/concept/ConceptIcon';
@@ -23,6 +24,7 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
     const { t, i18n } = useTranslation();
     const dashboardQuery = useQuery(dashboardQueries.household(userId, householdId));
     const goalQuery = useQuery(goalApi.list(userId, householdId, format(new Date(), 'yyyy-MM-dd')));
+    const goalAccounts = useQuery(goalApi.accounts(userId, householdId));
 
     if (dashboardQuery.isPending) {
         return <p role="status">{t('common.status.loading')}</p>;
@@ -197,6 +199,14 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                         <Link to="/app/goals" className="font-semibold text-primary-700 underline dark:text-primary-300">{t('goals.title')}</Link></div>
                     {goalQuery.isPending && <p role="status">{t('common.status.loading')}</p>}
                     {goalQuery.isError && <p role="alert">{t('goals.loadError')}</p>}
+                    {goalAccounts.isSuccess && ['EUR', 'USD', 'HUF'].map(currency => {
+                        const rows = goalAccounts.data.filter(row => reportedAccounts.some(account => account.id === row.accountId && account.currency === currency));
+                        if (!rows.length) return null;
+                        return <div key={currency} className="grid grid-cols-2 gap-2 rounded-xl bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">
+                            <span>{t('goals.accountReserved')}: <b>{money(sumDecimalAmounts(rows.map(row => row.reserved)), currency)}</b></span>
+                            <span>{t('goals.accountFree')}: <b>{money(sumDecimalAmounts(rows.map(row => row.available)), currency)}</b></span>
+                        </div>;
+                    })}
                     {goalQuery.data?.filter(goal => !goal.ownerHouseholdMemberId).slice(0, 3).map(goal =>
                         <div key={goal.id} className="grid gap-1 border-b border-slate-200 pb-2 text-sm dark:border-slate-700">
                             <span className="font-semibold">{goal.name}</span>

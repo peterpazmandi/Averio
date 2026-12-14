@@ -8,10 +8,13 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 namespace Averio.Api.Controllers;
 
 public sealed record GoalRequest(string Name, string? Description, string Currency, string TargetAmount,
-    DateOnly? TargetDate, bool Personal, string? Version);
+    DateOnly? TargetDate, bool Personal, string? Version, string? PlannedMonthlyAmount = null);
 public sealed record GoalLinkRequest(string Version);
 public sealed record GoalAllocationRequest(Guid AccountId, string Amount);
-public sealed record GoalPurchaseRequest(string Amount, string Version);
+public sealed record GoalPurchaseRequest(string Amount, string Version, Guid? FundingAccountId = null);
+public sealed record GoalMoveRequest(Guid TargetGoalId, Guid AllocationId, string Amount);
+public sealed record GoalAutoRuleRequest(Guid AccountId, string Amount, int DayOfMonth);
+public sealed record GoalSettlementRequest(Guid? TransferId, string? Version);
 
 [Authorize, ApiController, Route("api/v1/households/{householdId:guid}/goals")]
 public sealed class GoalsController(GoalsHandler goals) : ControllerBase
@@ -29,7 +32,8 @@ public sealed class GoalsController(GoalsHandler goals) : ControllerBase
     {
         if (!Valid(request)) return BadRequest();
         return await goals.CreateAsync(householdId, request.Personal, request.Name, request.Description,
-            request.Currency, DecimalAmountMapper.ParseTransactionAmount(request.TargetAmount), request.TargetDate, ct);
+            request.Currency, DecimalAmountMapper.ParseTransactionAmount(request.TargetAmount), request.TargetDate, ct,
+            request.PlannedMonthlyAmount is { } planned ? DecimalAmountMapper.ParseTransactionAmount(planned) : null);
     }
 
     [HttpPut("{goalId:guid}")]
@@ -37,7 +41,8 @@ public sealed class GoalsController(GoalsHandler goals) : ControllerBase
     {
         if (!Valid(request) || !TryVersion(request.Version, out var version)) return BadRequest();
         await goals.UpdateAsync(householdId, goalId, request.Name, request.Description,
-            DecimalAmountMapper.ParseTransactionAmount(request.TargetAmount), request.TargetDate, version, ct);
+            DecimalAmountMapper.ParseTransactionAmount(request.TargetAmount), request.TargetDate, version, ct,
+            request.PlannedMonthlyAmount is { } planned ? DecimalAmountMapper.ParseTransactionAmount(planned) : null);
         return NoContent();
     }
 
@@ -69,13 +74,44 @@ public sealed class GoalsController(GoalsHandler goals) : ControllerBase
         return NoContent();
     }
 
+    [HttpPost("{goalId:guid}/moves")]
+    public async Task<IActionResult> Move(Guid householdId, Guid goalId, GoalMoveRequest request, CancellationToken ct)
+    {
+        await goals.MoveAsync(householdId, goalId, request.TargetGoalId, request.AllocationId,
+            DecimalAmountMapper.ParseTransactionAmount(request.Amount), ct);
+        return NoContent();
+    }
+
+    [HttpPost("{goalId:guid}/auto-rules")]
+    public Task<Guid> CreateAutoRule(Guid householdId, Guid goalId, GoalAutoRuleRequest request, CancellationToken ct)
+        => goals.CreateAutoRuleAsync(householdId, goalId, request.AccountId,
+            DecimalAmountMapper.ParseTransactionAmount(request.Amount), request.DayOfMonth, ct);
+
+    [HttpDelete("{goalId:guid}/auto-rules/{ruleId:guid}")]
+    public async Task<IActionResult> PauseAutoRule(Guid householdId, Guid goalId, Guid ruleId, CancellationToken ct)
+    {
+        await goals.PauseAutoRuleAsync(householdId, goalId, ruleId, ct);
+        return NoContent();
+    }
+
     [HttpPut("{goalId:guid}/purchases/{transactionId:guid}")]
     public async Task<IActionResult> LinkPurchase(Guid householdId, Guid goalId, Guid transactionId,
         GoalPurchaseRequest request, CancellationToken ct)
     {
         if (!TryVersion(request.Version, out var version)) return BadRequest();
         await goals.LinkPurchaseAsync(householdId, goalId, transactionId,
-            DecimalAmountMapper.ParseTransactionAmount(request.Amount), version, ct);
+            DecimalAmountMapper.ParseTransactionAmount(request.Amount), version, ct, request.FundingAccountId);
+        return NoContent();
+    }
+
+    [HttpPut("{goalId:guid}/purchases/{transactionId:guid}/settlement")]
+    public async Task<IActionResult> SetSettlement(Guid householdId, Guid goalId, Guid transactionId,
+        GoalSettlementRequest request, CancellationToken ct)
+    {
+        if (request.TransferId is not null && !TryVersion(request.Version, out _)) return BadRequest();
+        DateTimeOffset? version = request.TransferId is not null && TryVersion(request.Version, out var parsed)
+            ? parsed : null;
+        await goals.SetPurchaseSettlementAsync(householdId, goalId, transactionId, request.TransferId, version, ct);
         return NoContent();
     }
 

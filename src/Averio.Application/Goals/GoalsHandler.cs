@@ -15,10 +15,18 @@ public sealed record GoalView(Guid Id, string Name, string? Description, string 
     DateOnly? TargetDate, Guid? OwnerHouseholdMemberId, string Saved, string Remaining,
     string? MonthlyRequired, DateTimeOffset Version, IReadOnlyList<Guid> LinkedTransferIds,
     IReadOnlyList<GoalAllocationView> Allocations, string Spent, string Available,
-    IReadOnlyList<GoalPurchaseView> Purchases, bool Underfunded);
+    IReadOnlyList<GoalPurchaseView> Purchases, bool Underfunded,
+    string? PlannedMonthlyAmount, DateOnly? EstimatedCompletion, bool? OnTrack,
+    IReadOnlyList<GoalActivityView> Activity, IReadOnlyList<GoalAutoRuleView> AutoRules);
 public sealed record GoalAllocationView(Guid Id, Guid AccountId, string AccountName, string Amount, bool CanModify);
-public sealed record GoalPurchaseView(Guid TransactionId, string Description, DateOnly OccurredOn, string Amount, bool IsActive);
-public sealed record GoalAccountAvailability(Guid AccountId, string Balance, string Reserved, string Available);
+public sealed record GoalPurchaseView(Guid TransactionId, string Description, DateOnly OccurredOn,
+    string Amount, bool IsActive, Guid FundingAccountId, bool Settled);
+public sealed record GoalAccountAvailability(Guid AccountId, string Balance, string Reserved,
+    string Available, string Committed);
+public sealed record GoalActivityView(Guid Id, string Type, string Amount, DateTimeOffset CreatedAt,
+    string? AccountName, string? RelatedGoalName);
+public sealed record GoalAutoRuleView(Guid Id, Guid AccountId, string Amount, int DayOfMonth,
+    bool Active, DateTimeOffset? LastSkippedAt);
 
 public interface IGoalRepository
 {
@@ -31,11 +39,18 @@ public interface IGoalRepository
     Task<decimal> ReservedInAccountAsync(Guid householdId, Guid accountId, DateOnly today, CancellationToken ct);
     Task<GoalAllocation?> GetAllocationAsync(Guid householdId, Guid goalId, Guid allocationId, CancellationToken ct);
     Task<GoalPurchase?> GetPurchaseAsync(Guid transactionId, CancellationToken ct);
+    Task<GoalAutoAllocationRule?> GetAutoRuleAsync(Guid householdId, Guid goalId, Guid ruleId, CancellationToken ct);
+    Task<List<GoalAutoAllocationRule>> DueAutoRulesAsync(DateOnly today, CancellationToken ct);
+    Task<bool> AutoAllocationExistsAsync(Guid ruleId, DateOnly period, CancellationToken ct);
+    Task<decimal> SettlementUsedAsync(Guid householdId, Guid transferId, CancellationToken ct);
+    Task<HouseholdMember?> GetActiveMemberAsync(Guid householdId, Guid memberId, CancellationToken ct);
     Task<decimal> ReservedForGoalAccountAsync(Guid householdId, Guid goalId, Guid accountId, DateOnly today, CancellationToken ct);
     void Add(Goal goal);
     void Add(GoalContribution contribution);
     void Add(GoalAllocation allocation);
     void Add(GoalPurchase purchase);
+    void Add(GoalActivity activity);
+    void Add(GoalAutoAllocationRule rule);
     void Remove(GoalContribution contribution);
     void Remove(GoalAllocation allocation);
     void Remove(GoalPurchase purchase);
@@ -69,27 +84,27 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
     }
 
     public async Task<Guid> CreateAsync(Guid householdId, bool personal, string name, string? description,
-        string currency, decimal target, DateOnly? date, CancellationToken ct)
+        string currency, decimal target, DateOnly? date, CancellationToken ct, decimal? plannedMonthly = null)
     {
         var (_, member) = await MembershipAsync(householdId, ct);
         if (!CurrencyCode.IsSupported(currency)) throw new BusinessRuleException("unsupported_currency", "Validation_CurrencyInvalid");
-        ValidateDetails(name, description, target, date);
+        ValidateDetails(name, description, target, date, plannedMonthly);
         var goal = Goal.Create(householdId, personal ? member.Id : null, name, description,
-            CurrencyCode.From(currency), target, date, clock.GetUtcNow());
+            CurrencyCode.From(currency), target, date, clock.GetUtcNow(), plannedMonthly);
         goals.Add(goal);
         await unit.SaveChangesAsync(ct);
         return goal.Id;
     }
 
     public async Task UpdateAsync(Guid householdId, Guid goalId, string name, string? description,
-        decimal target, DateOnly? date, DateTimeOffset version, CancellationToken ct)
+        decimal target, DateOnly? date, DateTimeOffset version, CancellationToken ct, decimal? plannedMonthly = null)
     {
         var (_, member) = await MembershipAsync(householdId, ct);
         var goal = await goals.GetVisibleAsync(householdId, member.Id, goalId, ct)
             ?? throw new NotFoundException("goal", goalId);
         if (goal.UpdatedAt != version) throw new ConflictException("goal_changed", "Error_GoalChanged");
-        ValidateDetails(name, description, target, date);
-        goal.Update(name, description, target, date, clock.GetUtcNow());
+        ValidateDetails(name, description, target, date, plannedMonthly);
+        goal.Update(name, description, target, date, clock.GetUtcNow(), plannedMonthly);
         await unit.SaveChangesAsync(ct);
     }
 
@@ -123,6 +138,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
             var destination = accounts.SingleOrDefault(x => x.Id == transfer.DestinationAccountId);
             if (transfer.VoidedAt is not null || transfer.OccurredOn > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)
                 || transfer.GoalAccountId is not null || existing is not null
+                || await goals.SettlementUsedAsync(householdId, transferId, ct) > 0m
                 || destination is null || destination.Status != AccountStatus.Active
                 || transfer.DestinationCurrency != goal.Currency
                 || goal.OwnerHouseholdMemberId is null && destination.Visibility != AccountVisibility.Household
@@ -138,6 +154,8 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
                 || transfer.ReceivedAmount > Math.Max(0m, balance - reserved))
                 throw new ConflictException("goal_allocation_exceeds_balance", "Error_GoalAllocationExceedsBalance");
             goals.Add(GoalContribution.Create(householdId, goalId, transferId));
+            goals.Add(GoalActivity.Create(householdId, goalId, "transfer_linked", transfer.ReceivedAmount,
+                clock.GetUtcNow(), member.Id, transferId: transferId));
         }
         else
         {
@@ -149,6 +167,8 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
                     < transfer.ReceivedAmount)
                 throw new ConflictException("goal_allocation_used", "Error_GoalAllocationUsed");
             goals.Remove(existing);
+            goals.Add(GoalActivity.Create(householdId, goalId, "transfer_unlinked", -transfer.ReceivedAmount,
+                clock.GetUtcNow(), member.Id, transferId: transferId));
         }
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -178,6 +198,8 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
             throw new ConflictException("goal_allocation_exceeds_balance", "Error_GoalAllocationExceedsBalance");
         var allocation = GoalAllocation.Create(householdId, goalId, accountId, amount, clock.GetUtcNow());
         goals.Add(allocation);
+        goals.Add(GoalActivity.Create(householdId, goalId, "allocated", amount,
+            clock.GetUtcNow(), member.Id, accountId));
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return allocation.Id;
@@ -197,12 +219,14 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         if (await goals.ReservedForGoalAccountAsync(householdId, goalId, allocation.AccountId, today, ct) < allocation.Amount)
             throw new ConflictException("goal_allocation_used", "Error_GoalAllocationUsed");
         goals.Remove(allocation);
+        goals.Add(GoalActivity.Create(householdId, goalId, "released", -allocation.Amount,
+            clock.GetUtcNow(), member.Id, allocation.AccountId));
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }
 
     public async Task LinkPurchaseAsync(Guid householdId, Guid goalId, Guid transactionId,
-        decimal amount, DateTimeOffset version, CancellationToken ct)
+        decimal amount, DateTimeOffset version, CancellationToken ct, Guid? fundingAccountId = null)
     {
         if (!ValidAmount(amount)) throw new BusinessRuleException("goal_amount_invalid", "Validation_TransactionAmountInvalid");
         await using var tx = await unit.BeginTransactionAsync(ct);
@@ -211,14 +235,18 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
             ?? throw new NotFoundException("goal", goalId);
         var expense = await transactions.GetVisibleByIdAsync(householdId, member.Id, transactionId, ct)
             ?? throw new NotFoundException("transaction", transactionId);
-        var account = await goals.LockAccountAsync(householdId, expense.AccountId, ct)
-            ?? throw new NotFoundException("account", expense.AccountId);
+        var sourceId = fundingAccountId ?? expense.AccountId;
+        var account = await goals.LockAccountAsync(householdId, sourceId, ct)
+            ?? throw new NotFoundException("account", sourceId);
         if (!AccountAccess.CanModify(account, member)) throw new ForbiddenException();
         if (expense.UpdatedAt != version || await goals.GetPurchaseAsync(transactionId, ct) is not null)
             throw new ConflictException("goal_purchase_changed", "Error_TransactionLinked");
         if (expense.Kind != TransactionKind.Expense || expense.Status != TransactionStatus.Posted
             || expense.OccurredOn > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)
-            || expense.Currency != goal.Currency || expense.AccountId != account.Id
+            || expense.Currency != goal.Currency || account.Currency != goal.Currency
+            || account.Status != AccountStatus.Active
+            || goal.OwnerHouseholdMemberId is null && account.Visibility != AccountVisibility.Household
+            || goal.OwnerHouseholdMemberId is not null && account.Visibility != AccountVisibility.Private
             || goal.OwnerHouseholdMemberId is null && expense.Visibility != TransactionVisibility.Household
             || goal.OwnerHouseholdMemberId is not null &&
                 !account.Owners.Any(x => x.HouseholdMemberId == member.Id)
@@ -231,6 +259,8 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
             || amount > await goals.ReservedForGoalAccountAsync(householdId, goalId, account.Id, today, ct))
             throw new ConflictException("goal_purchase_unfunded", "Error_GoalPurchaseUnfunded");
         goals.Add(GoalPurchase.Create(householdId, goalId, transactionId, account.Id, amount));
+        goals.Add(GoalActivity.Create(householdId, goalId, "purchase_linked", -amount,
+            clock.GetUtcNow(), member.Id, account.Id, transactionId: transactionId));
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }
@@ -249,6 +279,164 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         var account = await goals.LockAccountAsync(householdId, purchase.AccountId, ct);
         if (account is null || !AccountAccess.CanModify(account, member)) throw new ForbiddenException();
         goals.Remove(purchase);
+        goals.Add(GoalActivity.Create(householdId, goalId, "purchase_unlinked", purchase.Amount,
+            clock.GetUtcNow(), member.Id, purchase.AccountId, transactionId: transactionId));
+        await unit.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task MoveAsync(Guid householdId, Guid sourceGoalId, Guid targetGoalId,
+        Guid allocationId, decimal amount, CancellationToken ct)
+    {
+        if (sourceGoalId == targetGoalId || !ValidAmount(amount))
+            throw new BusinessRuleException("goal_move_invalid", "Validation_TransactionAmountInvalid");
+        await using var tx = await unit.BeginTransactionAsync(ct);
+        var (_, member) = await MembershipAsync(householdId, ct);
+        var source = await goals.GetVisibleAsync(householdId, member.Id, sourceGoalId, ct)
+            ?? throw new NotFoundException("goal", sourceGoalId);
+        var target = await goals.GetVisibleAsync(householdId, member.Id, targetGoalId, ct)
+            ?? throw new NotFoundException("goal", targetGoalId);
+        var allocation = await goals.GetAllocationAsync(householdId, sourceGoalId, allocationId, ct)
+            ?? throw new NotFoundException("goal_allocation", allocationId);
+        var account = await goals.LockAccountAsync(householdId, allocation.AccountId, ct)
+            ?? throw new NotFoundException("account", allocation.AccountId);
+        if (!AccountAccess.CanModify(account, member)) throw new ForbiddenException();
+        if (source.Currency != target.Currency || target.Currency != account.Currency
+            || amount > allocation.Amount
+            || target.OwnerHouseholdMemberId is null && account.Visibility != AccountVisibility.Household
+            || target.OwnerHouseholdMemberId is not null &&
+                (target.OwnerHouseholdMemberId != member.Id || account.Visibility != AccountVisibility.Private))
+            throw new ConflictException("goal_move_invalid", "Error_GoalAccountInvalid");
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        if (await goals.ReservedForGoalAccountAsync(householdId, sourceGoalId, account.Id, today, ct) < amount)
+            throw new ConflictException("goal_allocation_used", "Error_GoalAllocationUsed");
+        if (amount == allocation.Amount) goals.Remove(allocation);
+        else allocation.Reduce(amount);
+        goals.Add(GoalAllocation.Create(householdId, targetGoalId, account.Id, amount, clock.GetUtcNow()));
+        goals.Add(GoalActivity.Create(householdId, sourceGoalId, "moved_out", -amount,
+            clock.GetUtcNow(), member.Id, account.Id, targetGoalId));
+        goals.Add(GoalActivity.Create(householdId, targetGoalId, "moved_in", amount,
+            clock.GetUtcNow(), member.Id, account.Id, sourceGoalId));
+        await unit.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task<Guid> CreateAutoRuleAsync(Guid householdId, Guid goalId, Guid accountId,
+        decimal amount, int day, CancellationToken ct)
+    {
+        if (!ValidAmount(amount) || day is < 1 or > 28)
+            throw new BusinessRuleException("goal_auto_rule_invalid", "Validation_TransactionAmountInvalid");
+        await using var tx = await unit.BeginTransactionAsync(ct);
+        var (_, member) = await MembershipAsync(householdId, ct);
+        var goal = await goals.GetVisibleAsync(householdId, member.Id, goalId, ct)
+            ?? throw new NotFoundException("goal", goalId);
+        var account = await goals.LockAccountAsync(householdId, accountId, ct)
+            ?? throw new NotFoundException("account", accountId);
+        if (!AccountAccess.CanModify(account, member)) throw new ForbiddenException();
+        if (account.Status != AccountStatus.Active || account.Currency != goal.Currency
+            || goal.OwnerHouseholdMemberId is null && account.Visibility != AccountVisibility.Household
+            || goal.OwnerHouseholdMemberId is not null && account.Visibility != AccountVisibility.Private)
+            throw new ConflictException("goal_account_invalid", "Error_GoalAccountInvalid");
+        var rule = GoalAutoAllocationRule.Create(householdId, goalId, accountId, member.Id,
+            amount, day, clock.GetUtcNow());
+        goals.Add(rule);
+        await unit.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return rule.Id;
+    }
+
+    public async Task PauseAutoRuleAsync(Guid householdId, Guid goalId, Guid ruleId, CancellationToken ct)
+    {
+        var (_, member) = await MembershipAsync(householdId, ct);
+        _ = await goals.GetVisibleAsync(householdId, member.Id, goalId, ct)
+            ?? throw new NotFoundException("goal", goalId);
+        var rule = await goals.GetAutoRuleAsync(householdId, goalId, ruleId, ct)
+            ?? throw new NotFoundException("goal_auto_rule", ruleId);
+        if (rule.OwnerMemberId != member.Id) throw new ForbiddenException();
+        rule.Pause();
+        await unit.SaveChangesAsync(ct);
+    }
+
+    public async Task SetPurchaseSettlementAsync(Guid householdId, Guid goalId, Guid transactionId,
+        Guid? transferId, DateTimeOffset? version, CancellationToken ct)
+    {
+        await using var tx = await unit.BeginTransactionAsync(ct);
+        var (_, member) = await MembershipAsync(householdId, ct);
+        _ = await goals.GetVisibleAsync(householdId, member.Id, goalId, ct)
+            ?? throw new NotFoundException("goal", goalId);
+        var purchase = await goals.GetPurchaseAsync(transactionId, ct);
+        if (purchase?.HouseholdId != householdId || purchase.GoalId != goalId)
+            throw new NotFoundException("goal_purchase", transactionId);
+        var expense = await transactions.GetVisibleByIdAsync(householdId, member.Id, transactionId, ct)
+            ?? throw new NotFoundException("transaction", transactionId);
+        var funding = await goals.LockAccountAsync(householdId, purchase.AccountId, ct)
+            ?? throw new NotFoundException("account", purchase.AccountId);
+        if (!AccountAccess.CanModify(funding, member)) throw new ForbiddenException();
+        if (purchase.AccountId == expense.AccountId)
+            throw new ConflictException("goal_settlement_unneeded", "Error_GoalAccountInvalid");
+        if (transferId is { } id)
+        {
+            await goals.LockTransferAsync(householdId, id, ct);
+            var transfer = await transfers.GetForUpdateAsync(householdId, member.Id, id, ct)
+                ?? throw new NotFoundException("transfer", id);
+            if (version is null || transfer.UpdatedAt != version || transfer.VoidedAt is not null
+                || transfer.OccurredOn > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)
+                || transfer.SourceAccountId != purchase.AccountId
+                || transfer.DestinationAccountId != expense.AccountId
+                || transfer.SourceCurrency != funding.Currency || transfer.DestinationCurrency != expense.Currency
+                || await goals.GetContributionAsync(id, ct) is not null
+                || purchase.Amount > transfer.SentAmount - await goals.SettlementUsedAsync(householdId, id, ct))
+                throw new ConflictException("goal_settlement_invalid", "Error_GoalAccountInvalid");
+        }
+        purchase.SetSettlement(transferId);
+        goals.Add(GoalActivity.Create(householdId, goalId,
+            transferId is null ? "settlement_unlinked" : "settled", purchase.Amount,
+            clock.GetUtcNow(), member.Id, purchase.AccountId, transferId: transferId,
+            transactionId: transactionId));
+        await unit.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task ProcessAutoRuleAsync(Guid ruleId, CancellationToken ct)
+    {
+        await using var tx = await unit.BeginTransactionAsync(ct);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var period = new DateOnly(today.Year, today.Month, 1);
+        var rule = (await goals.DueAutoRulesAsync(today, ct)).SingleOrDefault(x => x.Id == ruleId);
+        if (rule is null) return;
+        var account = await goals.LockAccountAsync(rule.HouseholdId, rule.AccountId, ct);
+        var member = await goals.GetActiveMemberAsync(rule.HouseholdId, rule.OwnerMemberId, ct);
+        var goal = await goals.GetVisibleAsync(rule.HouseholdId, rule.OwnerMemberId, rule.GoalId, ct);
+        if (account is null || member is null || goal is null || account.Status != AccountStatus.Active
+            || !AccountAccess.CanModify(account, member) || account.Currency != goal.Currency
+            || goal.OwnerHouseholdMemberId is null && account.Visibility != AccountVisibility.Household
+            || goal.OwnerHouseholdMemberId is not null && account.Visibility != AccountVisibility.Private)
+        {
+            rule.Pause();
+            await unit.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return;
+        }
+        if (await goals.AutoAllocationExistsAsync(rule.Id, period, ct)) return;
+        var view = (await goals.ListAsync(rule.HouseholdId, member.Id, today, ct)).Single(x => x.Id == rule.GoalId);
+        var remaining = decimal.Parse(view.Remaining, CultureInfo.InvariantCulture);
+        if (remaining <= 0m) { rule.Pause(); await unit.SaveChangesAsync(ct); await tx.CommitAsync(ct); return; }
+        var amount = Math.Min(rule.Amount, remaining);
+        var balancesNow = await balances.GetCurrentBalancesAsync(rule.HouseholdId, member.Id,
+            [rule.AccountId], today, ct);
+        var reserved = await goals.ReservedInAccountAsync(rule.HouseholdId, rule.AccountId, today, ct);
+        if (!balancesNow.TryGetValue(rule.AccountId, out var balance) || amount > Math.Max(0m, balance - reserved))
+        {
+            rule.MarkSkipped(clock.GetUtcNow());
+            await unit.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return;
+        }
+        goals.Add(GoalAllocation.Create(rule.HouseholdId, rule.GoalId, rule.AccountId, amount,
+            clock.GetUtcNow(), rule.Id, period));
+        goals.Add(GoalActivity.Create(rule.HouseholdId, rule.GoalId, "automatic_allocation", amount,
+            clock.GetUtcNow(), accountId: rule.AccountId));
+        rule.MarkApplied();
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }
@@ -256,10 +444,12 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
     private static bool ValidAmount(decimal amount) => amount > 0m && amount <= 999999999999999.9999m
         && decimal.Round(amount, 4) == amount;
 
-    private static void ValidateDetails(string name, string? description, decimal target, DateOnly? date)
+    private static void ValidateDetails(string name, string? description, decimal target, DateOnly? date,
+        decimal? plannedMonthly = null)
     {
         if (!ValidAmount(target) || string.IsNullOrWhiteSpace(name) || name.Trim().Length > 100
-            || description?.Trim().Length > 500 || date is { } due && due == default)
+            || description?.Trim().Length > 500 || date is { } due && due == default
+            || plannedMonthly is { } planned && !ValidAmount(planned))
             throw new BusinessRuleException("goal_invalid", "Validation_TransactionAmountInvalid");
     }
 }

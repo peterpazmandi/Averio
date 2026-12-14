@@ -428,3 +428,24 @@ jobs:
             exit 1
           fi
 
+      - name: Export Goals planning diagnostics
+        if: always()
+        continue-on-error: true
+        env:
+          AVERIO_MIGRATION_CONNECTION_STRING: Host=localhost;Database=placeholder;Username=placeholder;Password=placeholder
+        run: |
+          dotnet tool install --tool-path /tmp/averio-ef dotnet-ef --version 10.0.11
+          /tmp/averio-ef/dotnet-ef migrations add GoalsPlanningDiagnostic \
+            --project src/Averio.Infrastructure --startup-project apps/Averio.Api \
+            --output-dir Persistence/Migrations
+
+      - name: Upload Goals planning diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: goals-planning-generated
+          path: |
+            apps/averio-web/src/shared/api/generated
+            src/Averio.Infrastructure/Persistence/Migrations/*GoalsPlanningDiagnostic*
+            src/Averio.Infrastructure/Persistence/Migrations/AverioDbContextModelSnapshot.cs
+

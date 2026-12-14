@@ -7,14 +7,21 @@ export type Goal = {
     saved: string; remaining: string; monthlyRequired?: string | null;
     version: string; linkedTransferIds: string[];
     allocations: { id: string; accountId: string; accountName: string; amount: string; canModify: boolean }[];
-    spent: string; available: string; purchases: { transactionId: string; description: string; occurredOn: string; amount: string; isActive: boolean }[];
+    spent: string; available: string; purchases: { transactionId: string; description: string; occurredOn: string;
+        amount: string; isActive: boolean; fundingAccountId: string; settled: boolean }[];
     underfunded: boolean;
+    plannedMonthlyAmount?: string | null; estimatedCompletion?: string | null; onTrack?: boolean | null;
+    activity: { id: string; type: string; amount: string; createdAt: string;
+        accountName?: string | null; relatedGoalName?: string | null }[];
+    autoRules: { id: string; accountId: string; amount: string; dayOfMonth: number;
+        active: boolean; lastSkippedAt?: string | null }[];
 };
 export type GoalInput = {
     name: string; description: string | null; currency: string; targetAmount: string;
-    targetDate: string | null; personal: boolean; version?: string;
+    targetDate: string | null; personal: boolean; version?: string; plannedMonthlyAmount: string | null;
 };
-export type GoalAccountAvailability = { accountId: string; balance: string; reserved: string; available: string };
+export type GoalAccountAvailability = { accountId: string; balance: string; reserved: string;
+    available: string; committed: string };
 
 const root = (householdId: string) => `/api/v1/households/${householdId}/goals`;
 export const goalKey = (userId: string, householdId: string, today: string) =>
@@ -47,10 +54,26 @@ export const goalApi = {
         `${root(householdId)}/${goalId}/allocations`, { method: 'POST', body: JSON.stringify({ accountId, amount }) }),
     unallocate: (householdId: string, goalId: string, allocationId: string) => apiFetch<void>(
         `${root(householdId)}/${goalId}/allocations/${allocationId}`, { method: 'DELETE' }),
-    purchase: (householdId: string, goalId: string, transactionId: string, amount: string, version: string) => apiFetch<void>(
+    purchase: (householdId: string, goalId: string, transactionId: string, amount: string,
+        version: string, fundingAccountId: string) => apiFetch<void>(
         `${root(householdId)}/${goalId}/purchases/${transactionId}`, {
-            method: 'PUT', body: JSON.stringify({ amount, version }),
+            method: 'PUT', body: JSON.stringify({ amount, version, fundingAccountId }),
         }),
     unpurchase: (householdId: string, goalId: string, transactionId: string) => apiFetch<void>(
         `${root(householdId)}/${goalId}/purchases/${transactionId}`, { method: 'DELETE' }),
+    move: (householdId: string, goalId: string, targetGoalId: string, allocationId: string, amount: string) =>
+        apiFetch<void>(`${root(householdId)}/${goalId}/moves`, {
+            method: 'POST', body: JSON.stringify({ targetGoalId, allocationId, amount }),
+        }),
+    autoRule: (householdId: string, goalId: string, accountId: string, amount: string, dayOfMonth: number) =>
+        apiFetch<string>(`${root(householdId)}/${goalId}/auto-rules`, {
+            method: 'POST', body: JSON.stringify({ accountId, amount, dayOfMonth }),
+        }),
+    pauseRule: (householdId: string, goalId: string, ruleId: string) =>
+        apiFetch<void>(`${root(householdId)}/${goalId}/auto-rules/${ruleId}`, { method: 'DELETE' }),
+    settle: (householdId: string, goalId: string, transactionId: string, transferId: string | null,
+        version: string | null) => apiFetch<void>(
+        `${root(householdId)}/${goalId}/purchases/${transactionId}/settlement`, {
+            method: 'PUT', body: JSON.stringify({ transferId, version }),
+        }),
 };
