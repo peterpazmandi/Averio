@@ -762,44 +762,87 @@ try {
             await page.getByRole('dialog').getByRole('link', { name: 'Money back', exact: true }).waitFor();
             await page.keyboard.press('Escape');
         }
-        // Goals use the same responsive shell and only show transfers whose two sides are visible.
-        let linkedGoalTransfer = false;
+        // A named purpose is independent of the accounts; allocations do not change balances.
         const goalId = '77777777-7777-4777-8777-777777777777';
-        await page.route(/\/statistics\/goals\?/, route => route.fulfill({ json:
-            new URL(route.request().url()).searchParams.get('currency') === 'EUR'
-                && new URL(route.request().url()).searchParams.get('personal') === 'false'
-                ? [{ accountId: goalId, name: 'Holiday savings', target: '100', balance: '25',
-                    contributions: '25', version: '2026-12-01T00:00:00Z', canEdit: true,
-                    targetDate: '2027-03-01', remaining: '75', monthlyRequired: '18.75',
-                    linkedContributions: linkedGoalTransfer ? '25' : '0' }] : [],
-        }));
+        const accountId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+        const transferId = '88888888-8888-4888-8888-888888888888';
+        const purchaseId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+        let purpose = null;
+        await page.route(/\/goals(\?|$)/, route => {
+            if (route.request().method() === 'POST') {
+                const input = route.request().postDataJSON();
+                purpose = { id: goalId, name: input.name, description: input.description,
+                    currency: input.currency, targetAmount: input.targetAmount, targetDate: input.targetDate,
+                    ownerHouseholdMemberId: null, saved: '0', remaining: input.targetAmount,
+                    monthlyRequired: '25', version: '2026-12-01T00:00:00Z',
+                    linkedTransferIds: [], allocations: [], spent: '0', available: '0', purchases: [] };
+                return route.fulfill({ json: goalId });
+            }
+            return route.fulfill({ json: purpose ? [purpose] : [] });
+        });
+        await page.route(/\/goals\/[^/]+\/allocations$/, route => {
+            const input = route.request().postDataJSON();
+            purpose.allocations.push({ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+                accountId: input.accountId, accountName: 'Checking', amount: input.amount });
+            purpose.saved = '75'; purpose.remaining = '25'; purpose.available = '75'; purpose.monthlyRequired = '6.25';
+            return route.fulfill({ json: purpose.allocations[0].id });
+        });
+        await page.route(/\/goals\/[^/]+\/contributions\//, route => {
+            purpose.linkedTransferIds = route.request().method() === 'PUT' ? [transferId] : [];
+            purpose.saved = purpose.linkedTransferIds.length ? '100' : '75';
+            purpose.remaining = purpose.linkedTransferIds.length ? '0' : '25';
+            purpose.available = purpose.saved;
+            purpose.monthlyRequired = purpose.linkedTransferIds.length ? '0' : '6.25';
+            return route.fulfill({ status: 204, body: '' });
+        });
+        await page.route(/\/goals\/[^/]+\/purchases\//, route => {
+            purpose.purchases = route.request().method() === 'PUT' ? [{ transactionId: purchaseId, amount: '20' }] : [];
+            purpose.spent = purpose.purchases.length ? '20' : '0';
+            purpose.available = purpose.purchases.length ? '80' : '100';
+            return route.fulfill({ status: 204, body: '' });
+        });
+        await page.route(/\/accounts\?/, route => route.fulfill({ json: [{ id: accountId, householdId,
+            name: 'Checking', type: 'Checking', scope: 'Household', visibility: 'Household',
+            status: 'Active', currency: 'EUR', owners: [], currentBalanceAmount: '500',
+            balanceAnchorAmount: '500', balanceAnchorDate: '2026-12-01', includeInHouseholdReports: true,
+            updatedAt: '2026-12-01T00:00:00Z' }] }));
         await page.route(/\/transfers\?/, route => route.fulfill({ json: { hasMore: false, items: [
-            { id: '88888888-8888-4888-8888-888888888888', occurredOn: '2026-12-01',
+            { id: transferId, occurredOn: '2026-12-01',
                 createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
                 source: { accountId: 'source', accountName: 'Checking', currency: 'EUR', amount: '25' },
-                destination: { accountId: goalId, accountName: 'Holiday savings', currency: 'EUR', amount: '25' },
-                note: null, isVoided: false, canModify: true, goalAccountId: linkedGoalTransfer ? goalId : null },
+                destination: { accountId, accountName: 'Checking', currency: 'EUR', amount: '25' },
+                note: null, isVoided: false, canModify: true, goalAccountId: null },
             { id: '99999999-9999-4999-8999-999999999999', occurredOn: '2026-12-01',
                 createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
                 source: null,
-                destination: { accountId: goalId, accountName: 'Holiday savings', currency: 'EUR', amount: '1000' },
-                note: null, isVoided: false, canModify: false, goalAccountId: goalId },
+                destination: { accountId, accountName: 'Checking', currency: 'EUR', amount: '1000' },
+                note: null, isVoided: false, canModify: false, goalAccountId: null },
         ] } }));
-        await page.route(/\/statistics\/goals\/[^/]+\/contributions\//, route => {
-            linkedGoalTransfer = route.request().method() === 'PUT';
-            return route.fulfill({ status: 204, body: '' });
-        });
+        await page.route(/\/transactions\?/, route => route.fulfill({ json: { hasMore: false, items: [
+            { id: purchaseId, accountId, currency: 'EUR', kind: 'Expense', status: 'Posted', canModify: true,
+                amount: '20', description: 'Car deposit', occurredOn: '2026-12-02',
+                createdAt: '2026-12-02T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z', items: [], labels: [] },
+        ] } }));
         await page.goto(origin + '/app/goals');
-        await page.getByRole('heading', { name: 'Holiday savings' }).waitFor();
-        await page.getByText('€75.00').waitFor();
-        await page.getByText('€18.75 per month needed').waitFor();
-        await page.getByRole('button', { name: 'Link transfer' }).waitFor();
-        assert.equal(await page.getByRole('button', { name: 'Link transfer' }).count(), 1,
-            'A private counterparty does not appear in the contribution picker');
-        await page.getByRole('button', { name: 'Link transfer' }).click();
+        await page.getByRole('button', { name: 'New goal' }).click();
+        await page.getByRole('textbox', { name: 'Goal name' }).fill('New car');
+        await page.getByRole('textbox', { name: 'Target amount' }).fill('100');
+        await page.getByRole('button', { name: 'Save goal' }).click();
+        await page.getByRole('heading', { name: 'New car' }).waitFor();
+        await page.getByRole('combobox', { name: 'Account' }).selectOption(accountId);
+        await page.getByRole('textbox', { name: 'Amount' }).fill('75');
+        await page.getByRole('button', { name: 'Set aside' }).click();
+        await page.getByText('€25.00').waitFor();
+        await page.getByRole('button', { name: 'Link a transfer' }).click();
+        await page.getByRole('button', { name: 'Set aside transfer' }).click();
         await page.getByRole('button', { name: 'Unlink' }).waitFor();
-        await page.getByRole('button', { name: 'Unlink' }).click();
-        await page.getByRole('button', { name: 'Link transfer' }).waitFor();
+        assert.equal(await page.getByRole('button', { name: 'Set aside transfer' }).count(), 0,
+            'A private counterparty does not appear in the contribution picker');
+        await page.getByRole('button', { name: 'Link purchase' }).first().click();
+        await page.getByText('Car deposit').waitFor();
+        await page.getByRole('button', { name: 'Link purchase' }).last().click();
+        await page.getByText('€80.00 still reserved').waitFor();
+        await page.getByText('€100.00', { exact: true }).first().waitFor();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
             'Goal card remains within the viewport');
         assert.deepEqual(errors, []);
