@@ -26,6 +26,14 @@ export interface GoalPurchaseView {
     /**
      * 
      */
+    description: string;
+    /**
+     * 
+     */
+    occurredOn: string;
+    /**
+     * 
+     */
     amount: string;
 }
 
@@ -34,6 +42,8 @@ export interface GoalPurchaseView {
  */
 export function instanceOfGoalPurchaseView(value: object): value is GoalPurchaseView {
     if (!('transactionId' in value) || value['transactionId'] === undefined) return false;
+    if (!('description' in value) || value['description'] === undefined) return false;
+    if (!('occurredOn' in value) || value['occurredOn'] === undefined) return false;
     if (!('amount' in value) || value['amount'] === undefined) return false;
     return true;
 }
@@ -49,6 +59,8 @@ export function GoalPurchaseViewFromJSONTyped(json: any, ignoreDiscriminator: bo
     return {
         
         'transactionId': json['transactionId'],
+        'description': json['description'],
+        'occurredOn': json['occurredOn'],
         'amount': json['amount'],
     };
 }
@@ -65,6 +77,8 @@ export function GoalPurchaseViewToJSONTyped(value?: GoalPurchaseView | null, ign
     return {
         
         'transactionId': value['transactionId'],
+        'description': value['description'],
+        'occurredOn': value['occurredOn'],
         'amount': value['amount'],
     };
 }

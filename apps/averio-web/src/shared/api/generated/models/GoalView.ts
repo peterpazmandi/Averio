@@ -98,6 +98,10 @@ export interface GoalView {
      * 
      */
     purchases: Array<GoalPurchaseView>;
+    /**
+     * 
+     */
+    underfunded: boolean;
 }
 
 /**
@@ -120,6 +124,7 @@ export function instanceOfGoalView(value: object): value is GoalView {
     if (!('spent' in value) || value['spent'] === undefined) return false;
     if (!('available' in value) || value['available'] === undefined) return false;
     if (!('purchases' in value) || value['purchases'] === undefined) return false;
+    if (!('underfunded' in value) || value['underfunded'] === undefined) return false;
     return true;
 }
 
@@ -149,6 +154,7 @@ export function GoalViewFromJSONTyped(json: any, ignoreDiscriminator: boolean): 
         'spent': json['spent'],
         'available': json['available'],
         'purchases': ((json['purchases'] as Array<any>).map(GoalPurchaseViewFromJSON)),
+        'underfunded': json['underfunded'],
     };
 }
 
@@ -179,6 +185,7 @@ export function GoalViewToJSONTyped(value?: GoalView | null, ignoreDiscriminator
         'spent': value['spent'],
         'available': value['available'],
         'purchases': ((value['purchases'] as Array<any>).map(GoalPurchaseViewToJSON)),
+        'underfunded': value['underfunded'],
     };
 }
 

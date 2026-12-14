@@ -7,7 +7,7 @@ export type Goal = {
     saved: string; remaining: string; monthlyRequired?: string | null;
     version: string; linkedTransferIds: string[];
     allocations: { id: string; accountId: string; accountName: string; amount: string; canModify: boolean }[];
-    spent: string; available: string; purchases: { transactionId: string; description: string; occurredOn: string; amount: string }[];
+    spent: string; available: string; purchases: { transactionId: string; description: string; occurredOn: string; amount: string; isActive: boolean }[];
     underfunded: boolean;
 };
 export type GoalInput = {

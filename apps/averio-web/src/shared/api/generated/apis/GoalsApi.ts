@@ -14,6 +14,11 @@
 
 import * as runtime from '../runtime';
 import {
+    type GoalAccountAvailability,
+    GoalAccountAvailabilityFromJSON,
+    GoalAccountAvailabilityToJSON,
+} from '../models/GoalAccountAvailability';
+import {
     type GoalAllocationRequest,
     GoalAllocationRequestFromJSON,
     GoalAllocationRequestToJSON,
@@ -38,6 +43,13 @@ import {
     GoalViewFromJSON,
     GoalViewToJSON,
 } from '../models/GoalView';
+
+export interface ApiV1HouseholdsHouseholdIdGoalsAccountsGetRequest {
+    /**
+     * 
+     */
+    householdId: string;
+}
 
 export interface ApiV1HouseholdsHouseholdIdGoalsGetRequest {
     /**
@@ -197,6 +209,49 @@ export interface ApiV1HouseholdsHouseholdIdGoalsPostRequest {
  * 
  */
 export class GoalsApi extends runtime.BaseAPI {
+
+    /**
+     * Creates request options for apiV1HouseholdsHouseholdIdGoalsAccountsGet without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdGoalsAccountsGetRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdGoalsAccountsGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdGoalsAccountsGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/api/v1/households/{householdId}/goals/accounts`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdGoalsAccountsGetRaw(requestParameters: ApiV1HouseholdsHouseholdIdGoalsAccountsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<GoalAccountAvailability>>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdGoalsAccountsGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(GoalAccountAvailabilityFromJSON));
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdGoalsAccountsGet(requestParameters: ApiV1HouseholdsHouseholdIdGoalsAccountsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<GoalAccountAvailability>> {
+        const response = await this.apiV1HouseholdsHouseholdIdGoalsAccountsGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
 
     /**
      * Creates request options for apiV1HouseholdsHouseholdIdGoalsGet without sending the request

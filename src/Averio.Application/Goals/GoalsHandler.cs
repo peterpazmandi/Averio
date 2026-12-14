@@ -17,7 +17,7 @@ public sealed record GoalView(Guid Id, string Name, string? Description, string 
     IReadOnlyList<GoalAllocationView> Allocations, string Spent, string Available,
     IReadOnlyList<GoalPurchaseView> Purchases, bool Underfunded);
 public sealed record GoalAllocationView(Guid Id, Guid AccountId, string AccountName, string Amount, bool CanModify);
-public sealed record GoalPurchaseView(Guid TransactionId, string Description, DateOnly OccurredOn, string Amount);
+public sealed record GoalPurchaseView(Guid TransactionId, string Description, DateOnly OccurredOn, string Amount, bool IsActive);
 public sealed record GoalAccountAvailability(Guid AccountId, string Balance, string Reserved, string Available);
 
 public interface IGoalRepository
@@ -87,7 +87,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         var (_, member) = await MembershipAsync(householdId, ct);
         var goal = await goals.GetVisibleAsync(householdId, member.Id, goalId, ct)
             ?? throw new NotFoundException("goal", goalId);
-        if (goal.UpdatedAt != version) throw new ConflictException("goal_changed", "Error_AccountChanged");
+        if (goal.UpdatedAt != version) throw new ConflictException("goal_changed", "Error_GoalChanged");
         ValidateDetails(name, description, target, date);
         goal.Update(name, description, target, date, clock.GetUtcNow());
         await unit.SaveChangesAsync(ct);
@@ -98,7 +98,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         var (_, member) = await MembershipAsync(householdId, ct);
         var goal = await goals.GetVisibleAsync(householdId, member.Id, goalId, ct)
             ?? throw new NotFoundException("goal", goalId);
-        if (goal.UpdatedAt != version) throw new ConflictException("goal_changed", "Error_AccountChanged");
+        if (goal.UpdatedAt != version) throw new ConflictException("goal_changed", "Error_GoalChanged");
         goals.Remove(goal); // Cascades only the earmarks; transfer records are preserved.
         await unit.SaveChangesAsync(ct);
     }
@@ -136,7 +136,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
             var reserved = await goals.ReservedInAccountAsync(householdId, transfer.DestinationAccountId, today, ct);
             if (!current.TryGetValue(transfer.DestinationAccountId, out var balance)
                 || transfer.ReceivedAmount > Math.Max(0m, balance - reserved))
-                throw new ConflictException("goal_allocation_exceeds_balance", "Error_AccountChanged");
+                throw new ConflictException("goal_allocation_exceeds_balance", "Error_GoalAllocationExceedsBalance");
             goals.Add(GoalContribution.Create(householdId, goalId, transferId));
         }
         else
@@ -147,7 +147,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
             if (transfer.VoidedAt is null && transfer.OccurredOn <= today &&
                 await goals.ReservedForGoalAccountAsync(householdId, goalId, transfer.DestinationAccountId, today, ct)
                     < transfer.ReceivedAmount)
-                throw new ConflictException("goal_allocation_used", "Error_TransactionLinked");
+                throw new ConflictException("goal_allocation_used", "Error_GoalAllocationUsed");
             goals.Remove(existing);
         }
         await unit.SaveChangesAsync(ct);
@@ -171,11 +171,11 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
             || goal.OwnerHouseholdMemberId is not null &&
                 (account.Visibility != AccountVisibility.Private
                     || !account.Owners.Any(x => x.HouseholdMemberId == member.Id)))
-            throw new ConflictException("goal_account_invalid", "Error_AccountChanged");
+            throw new ConflictException("goal_account_invalid", "Error_GoalAccountInvalid");
         var current = await balances.GetCurrentBalancesAsync(householdId, member.Id, [accountId], today, ct);
         var reserved = await goals.ReservedInAccountAsync(householdId, accountId, today, ct);
         if (!current.TryGetValue(accountId, out var balance) || amount > Math.Max(0m, balance - reserved))
-            throw new ConflictException("goal_allocation_exceeds_balance", "Error_AccountChanged");
+            throw new ConflictException("goal_allocation_exceeds_balance", "Error_GoalAllocationExceedsBalance");
         var allocation = GoalAllocation.Create(householdId, goalId, accountId, amount, clock.GetUtcNow());
         goals.Add(allocation);
         await unit.SaveChangesAsync(ct);
@@ -195,7 +195,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         if (account is null || !AccountAccess.CanModify(account, member)) throw new ForbiddenException();
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         if (await goals.ReservedForGoalAccountAsync(householdId, goalId, allocation.AccountId, today, ct) < allocation.Amount)
-            throw new ConflictException("goal_allocation_used", "Error_TransactionLinked");
+            throw new ConflictException("goal_allocation_used", "Error_GoalAllocationUsed");
         goals.Remove(allocation);
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -229,7 +229,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         var view = views.Single(x => x.Id == goalId);
         if (decimal.Parse(view.Remaining, CultureInfo.InvariantCulture) > 0m
             || amount > await goals.ReservedForGoalAccountAsync(householdId, goalId, account.Id, today, ct))
-            throw new ConflictException("goal_purchase_unfunded", "Error_AccountChanged");
+            throw new ConflictException("goal_purchase_unfunded", "Error_GoalPurchaseUnfunded");
         goals.Add(GoalPurchase.Create(householdId, goalId, transactionId, account.Id, amount));
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -244,6 +244,8 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         var purchase = await goals.GetPurchaseAsync(transactionId, ct);
         if (purchase?.HouseholdId != householdId || purchase.GoalId != goalId)
             throw new NotFoundException("goal_purchase", transactionId);
+        _ = await transactions.GetVisibleByIdAsync(householdId, member.Id, transactionId, ct)
+            ?? throw new NotFoundException("transaction", transactionId);
         var account = await goals.LockAccountAsync(householdId, purchase.AccountId, ct);
         if (account is null || !AccountAccess.CanModify(account, member)) throw new ForbiddenException();
         goals.Remove(purchase);

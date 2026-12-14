@@ -29,6 +29,7 @@ internal static class PurposeGoalVerification
         Guid goalId;
         Guid personalId;
         Guid secondGoalId;
+        Guid overdueId;
         await using (var scope = provider.CreateAsyncScope())
         {
             var goals = scope.ServiceProvider.GetRequiredService<GoalsHandler>();
@@ -38,10 +39,15 @@ internal static class PurposeGoalVerification
                 "EUR", 100m, today.AddMonths(3), ct);
             secondGoalId = await goals.CreateAsync(fixture.HouseholdId, false, "House repairs", null,
                 "EUR", 400m, null, ct);
+            overdueId = await goals.CreateAsync(fixture.HouseholdId, false, "Past target", null,
+                "EUR", 10m, today.AddDays(-1), ct);
             await goals.AllocateAsync(fixture.HouseholdId, goalId, accountId, 100m, ct);
             var personal = (await goals.ListAsync(fixture.HouseholdId, today, ct)).Single(x => x.Id == personalId);
             if (personal.Saved != "0" || personal.TargetDate != today.AddMonths(3)
                 || personal.MonthlyRequired is null) throw new Exception("Personal goal or deadline is incorrect.");
+            var overdue = (await goals.ListAsync(fixture.HouseholdId, today, ct)).Single(x => x.Id == overdueId);
+            if (overdue.Remaining != "10" || overdue.MonthlyRequired is not null)
+                throw new Exception("An overdue goal has no future monthly pace.");
         }
         Guid transferId;
         await using (var scope = provider.CreateAsyncScope())

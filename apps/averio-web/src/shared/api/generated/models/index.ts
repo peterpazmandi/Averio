@@ -61,6 +61,7 @@ export * from './EnableAuthenticatorRequest';
 export * from './ForecastAccount';
 export * from './ForecastEntry';
 export * from './FormerMember';
+export * from './GoalAccountAvailability';
 export * from './GoalAllocationRequest';
 export * from './GoalAllocationView';
 export * from './GoalContributionRequest';

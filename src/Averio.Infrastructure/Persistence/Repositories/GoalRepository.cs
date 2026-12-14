@@ -79,8 +79,10 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
     {
         var rows = await (from purchase in db.GoalPurchases.AsNoTracking()
             join transaction in db.Transactions.AsNoTracking() on purchase.TransactionId equals transaction.Id
+            join goal in db.Goals.AsNoTracking() on purchase.GoalId equals goal.Id
             where purchase.HouseholdId == householdId && transaction.HouseholdId == householdId
                 && transaction.Status == TransactionStatus.Posted && transaction.AccountId == purchase.AccountId
+                && (goal.OwnerHouseholdMemberId != null || transaction.Visibility == TransactionVisibility.Household)
             select new { purchase.GoalId, purchase.AccountId, purchase.TransactionId,
                 transaction.Description, transaction.OccurredOn,
                 Allocated = purchase.Amount, Actual = transaction.Amount }).ToListAsync(ct);
@@ -117,9 +119,17 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
             where allocation.HouseholdId == householdId && ids.Contains(allocation.GoalId)
             select new { allocation.GoalId, allocation.Id, allocation.AccountId,
                 AccountName = account.Name, allocation.Amount,
+                CanView = account.Visibility == AccountVisibility.Household
+                    || account.Owners.Any(owner => owner.HouseholdMemberId == memberId),
                 CanModify = account.Scope == AccountScope.Household
                     || account.Owners.Any(owner => owner.HouseholdMemberId == memberId) }).ToListAsync(ct);
         var purchases = await ActivePurchasesAsync(householdId, ct);
+        var visiblePurchases = await (from purchase in db.GoalPurchases.AsNoTracking()
+            join transaction in db.VisibleTransactions(householdId, memberId).AsNoTracking()
+                on purchase.TransactionId equals transaction.Id
+            where purchase.HouseholdId == householdId && ids.Contains(purchase.GoalId)
+            select new { purchase.GoalId, purchase.TransactionId,
+                transaction.Description, transaction.OccurredOn }).ToListAsync(ct);
         var linkedAccounts = await (from link in db.GoalContributions.AsNoTracking()
             join transfer in db.Transfers.AsNoTracking() on link.TransferId equals transfer.Id
             where link.HouseholdId == householdId && ids.Contains(link.GoalId)
@@ -127,9 +137,13 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
             select new { link.GoalId, AccountId = transfer.DestinationAccountId }).ToListAsync(ct);
         var usedAccountIds = allocations.Select(x => x.AccountId).Concat(linkedAccounts.Select(x => x.AccountId))
             .Distinct().ToArray();
-        var currentBalances = await balances.GetCurrentBalancesAsync(householdId, memberId, usedAccountIds, today, ct);
+        var visibleAccountIds = await db.Accounts.AsNoTracking().Where(a => a.HouseholdId == householdId
+            && usedAccountIds.Contains(a.Id) && (a.Visibility == AccountVisibility.Household
+                || a.Owners.Any(o => o.HouseholdMemberId == memberId)))
+            .Select(a => a.Id).ToArrayAsync(ct);
+        var currentBalances = await balances.GetCurrentBalancesAsync(householdId, memberId, visibleAccountIds, today, ct);
         var underfunded = new HashSet<Guid>();
-        foreach (var accountId in usedAccountIds)
+        foreach (var accountId in visibleAccountIds)
         {
             var reserved = await ReservedInAccountAsync(householdId, accountId, today, ct);
             if (!currentBalances.TryGetValue(accountId, out var balance) || reserved > balance)
@@ -157,11 +171,15 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
                 Money(g.TargetAmount), g.TargetDate, g.OwnerHouseholdMemberId,
                 Money(saved), Money(remaining), monthly is { } amount ? Money(amount) : null,
                 g.UpdatedAt, visibleLinks.Where(x => x.GoalId == g.Id).Select(x => x.TransferId).ToArray(),
-                allocations.Where(x => x.GoalId == g.Id)
+                allocations.Where(x => x.GoalId == g.Id && x.CanView)
                     .Select(x => new GoalAllocationView(x.Id, x.AccountId, x.AccountName, Money(x.Amount), x.CanModify)).ToArray(),
                 Money(spent), Money(Math.Max(0m, saved - spent)),
-                purchases.Where(x => x.GoalId == g.Id)
-                    .Select(x => new GoalPurchaseView(x.TransactionId, x.Description, x.OccurredOn, Money(x.Amount))).ToArray(),
+                visiblePurchases.Where(x => x.GoalId == g.Id).Select(x =>
+                {
+                    var active = purchases.SingleOrDefault(p => p.TransactionId == x.TransactionId && p.GoalId == g.Id);
+                    return new GoalPurchaseView(x.TransactionId, x.Description, x.OccurredOn,
+                        Money(active?.Amount ?? 0m), active is not null);
+                }).ToArray(),
                 allocations.Any(x => x.GoalId == g.Id && underfunded.Contains(x.AccountId))
                     || linkedAccounts.Any(x => x.GoalId == g.Id && underfunded.Contains(x.AccountId)));
         }).ToList();

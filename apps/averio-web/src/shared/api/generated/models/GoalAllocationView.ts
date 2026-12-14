@@ -35,6 +35,10 @@ export interface GoalAllocationView {
      * 
      */
     amount: string;
+    /**
+     * 
+     */
+    canModify: boolean;
 }
 
 /**
@@ -45,6 +49,7 @@ export function instanceOfGoalAllocationView(value: object): value is GoalAlloca
     if (!('accountId' in value) || value['accountId'] === undefined) return false;
     if (!('accountName' in value) || value['accountName'] === undefined) return false;
     if (!('amount' in value) || value['amount'] === undefined) return false;
+    if (!('canModify' in value) || value['canModify'] === undefined) return false;
     return true;
 }
 
@@ -62,6 +67,7 @@ export function GoalAllocationViewFromJSONTyped(json: any, ignoreDiscriminator: 
         'accountId': json['accountId'],
         'accountName': json['accountName'],
         'amount': json['amount'],
+        'canModify': json['canModify'],
     };
 }
 
@@ -80,6 +86,7 @@ export function GoalAllocationViewToJSONTyped(value?: GoalAllocationView | null,
         'accountId': value['accountId'],
         'accountName': value['accountName'],
         'amount': value['amount'],
+        'canModify': value['canModify'],
     };
 }
 

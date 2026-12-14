@@ -799,7 +799,7 @@ try {
             return route.fulfill({ status: 204, body: '' });
         });
         await page.route(/\/goals\/[^/]+\/purchases\//, route => {
-            purpose.purchases = route.request().method() === 'PUT' ? [{ transactionId: purchaseId, description: 'Car deposit', occurredOn: '2026-12-02', amount: '20' }] : [];
+            purpose.purchases = route.request().method() === 'PUT' ? [{ transactionId: purchaseId, description: 'Car deposit', occurredOn: '2026-12-02', amount: '20', isActive: true }] : [];
             purpose.spent = purpose.purchases.length ? '20' : '0';
             purpose.available = purpose.purchases.length ? '80' : '100';
             return route.fulfill({ status: 204, body: '' });
@@ -827,7 +827,8 @@ try {
                 createdAt: '2026-12-02T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z', items: [], labels: [] },
         ] } }));
         await page.goto(origin + '/app/goals');
-        console.log('GOALS DEBUG', await page.url(), (await page.locator('body').innerText()).slice(0, 900));
+        await page.waitForTimeout(1000);
+        console.log('GOALS DEBUG', await page.url(), (await page.locator('body').innerText()).slice(0, 900), errors, requests.slice(-15).map(url => url.pathname));
         await page.getByRole('button', { name: 'New goal' }).click();
         await page.getByRole('textbox', { name: 'Goal name' }).fill('New car');
         await page.getByRole('textbox', { name: 'Target amount' }).fill('100');
