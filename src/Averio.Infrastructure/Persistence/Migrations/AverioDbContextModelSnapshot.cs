@@ -17,7 +17,7 @@ namespace Averio.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -70,14 +70,14 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
-                    b.Property<DateOnly?>("SavingsTargetDate")
-                        .HasColumnType("date")
-                        .HasColumnName("savings_target_date");
-
                     b.Property<decimal?>("SavingsTarget")
                         .HasPrecision(19, 4)
                         .HasColumnType("numeric(19,4)")
                         .HasColumnName("savings_target");
+
+                    b.Property<DateOnly?>("SavingsTargetDate")
+                        .HasColumnType("date")
+                        .HasColumnName("savings_target_date");
 
                     b.Property<string>("Scope")
                         .IsRequired()
@@ -126,6 +126,7 @@ namespace Averio.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_accounts_currency", "currency_code IN ('EUR', 'USD', 'HUF')");
 
                             t.HasCheckConstraint("ck_accounts_savings_target", "savings_target IS NULL OR (type = 'Savings' AND savings_target > 0)");
+
                             t.HasCheckConstraint("ck_accounts_savings_target_date", "savings_target_date IS NULL OR savings_target IS NOT NULL");
 
                             t.HasCheckConstraint("ck_accounts_scope", "scope IN ('Household', 'Personal')");
@@ -411,6 +412,164 @@ namespace Averio.Infrastructure.Persistence.Migrations
                     b.ToTable("icons", (string)null);
                 });
 
+            modelBuilder.Entity("Averio.Domain.Goals.Goal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency_code");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("OwnerHouseholdMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_household_member_id");
+
+                    b.Property<decimal>("TargetAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("target_amount");
+
+                    b.Property<DateOnly?>("TargetDate")
+                        .HasColumnType("date")
+                        .HasColumnName("target_date");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HouseholdId", "OwnerHouseholdMemberId");
+
+                    b.ToTable("goals", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_goals_target", "target_amount > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Averio.Domain.Goals.GoalAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("GoalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("goal_id");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HouseholdId", "AccountId");
+
+                    b.HasIndex("HouseholdId", "GoalId");
+
+                    b.ToTable("goal_allocations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_goal_allocations_amount", "amount > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Averio.Domain.Goals.GoalContribution", b =>
+                {
+                    b.Property<Guid>("TransferId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transfer_id");
+
+                    b.Property<Guid>("GoalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("goal_id");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.HasKey("TransferId");
+
+                    b.HasIndex("HouseholdId", "GoalId");
+
+                    b.ToTable("goal_contributions", (string)null);
+                });
+
+            modelBuilder.Entity("Averio.Domain.Goals.GoalPurchase", b =>
+                {
+                    b.Property<Guid>("TransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transaction_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("GoalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("goal_id");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.HasKey("TransactionId");
+
+                    b.HasIndex("HouseholdId", "AccountId");
+
+                    b.HasIndex("HouseholdId", "GoalId");
+
+                    b.HasIndex("HouseholdId", "TransactionId");
+
+                    b.ToTable("goal_purchases", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_goal_purchases_amount", "amount > 0");
+                        });
+                });
+
             modelBuilder.Entity("Averio.Domain.Households.Household", b =>
                 {
                     b.Property<Guid>("Id")
@@ -599,61 +758,6 @@ namespace Averio.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_invitation_state", "\"State\" IN ('Pending','Accepted','Revoked')");
                         });
-                });
-
-            modelBuilder.Entity("Averio.Domain.Goals.Goal", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid").HasColumnName("id");
-                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
-                    b.Property<string>("Currency").IsRequired().HasMaxLength(3).HasColumnType("character varying(3)").HasColumnName("currency_code");
-                    b.Property<string>("Description").HasMaxLength(500).HasColumnType("character varying(500)").HasColumnName("description");
-                    b.Property<Guid>("HouseholdId").HasColumnType("uuid").HasColumnName("household_id");
-                    b.Property<string>("Name").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)").HasColumnName("name");
-                    b.Property<Guid?>("OwnerHouseholdMemberId").HasColumnType("uuid").HasColumnName("owner_household_member_id");
-                    b.Property<decimal>("TargetAmount").HasPrecision(19, 4).HasColumnType("numeric(19,4)").HasColumnName("target_amount");
-                    b.Property<DateOnly?>("TargetDate").HasColumnType("date").HasColumnName("target_date");
-                    b.Property<DateTimeOffset>("UpdatedAt").IsConcurrencyToken().HasColumnType("timestamp with time zone").HasColumnName("updated_at");
-                    b.HasKey("Id");
-                    b.HasAlternateKey("HouseholdId", "Id");
-                    b.HasIndex("HouseholdId", "OwnerHouseholdMemberId");
-                    b.ToTable("goals", (string)null, t => t.HasCheckConstraint("ck_goals_target", "target_amount > 0"));
-                });
-
-            modelBuilder.Entity("Averio.Domain.Goals.GoalAllocation", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid").HasColumnName("id");
-                    b.Property<Guid>("AccountId").HasColumnType("uuid").HasColumnName("account_id");
-                    b.Property<decimal>("Amount").HasPrecision(19, 4).HasColumnType("numeric(19,4)").HasColumnName("amount");
-                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
-                    b.Property<Guid>("GoalId").HasColumnType("uuid").HasColumnName("goal_id");
-                    b.Property<Guid>("HouseholdId").HasColumnType("uuid").HasColumnName("household_id");
-                    b.HasKey("Id");
-                    b.HasIndex("HouseholdId", "AccountId");
-                    b.HasIndex("HouseholdId", "GoalId");
-                    b.ToTable("goal_allocations", (string)null, t => t.HasCheckConstraint("ck_goal_allocations_amount", "amount > 0"));
-                });
-
-            modelBuilder.Entity("Averio.Domain.Goals.GoalContribution", b =>
-                {
-                    b.Property<Guid>("TransferId").HasColumnType("uuid").HasColumnName("transfer_id");
-                    b.Property<Guid>("GoalId").HasColumnType("uuid").HasColumnName("goal_id");
-                    b.Property<Guid>("HouseholdId").HasColumnType("uuid").HasColumnName("household_id");
-                    b.HasKey("TransferId");
-                    b.HasIndex("HouseholdId", "GoalId");
-                    b.ToTable("goal_contributions", (string)null);
-                });
-
-            modelBuilder.Entity("Averio.Domain.Goals.GoalPurchase", b =>
-                {
-                    b.Property<Guid>("TransactionId").HasColumnType("uuid").HasColumnName("transaction_id");
-                    b.Property<Guid>("AccountId").HasColumnType("uuid").HasColumnName("account_id");
-                    b.Property<decimal>("Amount").HasPrecision(19, 4).HasColumnType("numeric(19,4)").HasColumnName("amount");
-                    b.Property<Guid>("GoalId").HasColumnType("uuid").HasColumnName("goal_id");
-                    b.Property<Guid>("HouseholdId").HasColumnType("uuid").HasColumnName("household_id");
-                    b.HasKey("TransactionId");
-                    b.HasIndex("HouseholdId", "AccountId");
-                    b.HasIndex("HouseholdId", "GoalId");
-                    b.ToTable("goal_purchases", (string)null, t => t.HasCheckConstraint("ck_goal_purchases_amount", "amount > 0"));
                 });
 
             modelBuilder.Entity("Averio.Domain.Households.HouseholdMember", b =>
@@ -2908,6 +3012,78 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Averio.Domain.Goals.Goal", b =>
+                {
+                    b.HasOne("Averio.Domain.Households.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Averio.Domain.Households.HouseholdMember", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "OwnerHouseholdMemberId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Averio.Domain.Goals.GoalAllocation", b =>
+                {
+                    b.HasOne("Averio.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "AccountId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Averio.Domain.Goals.Goal", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "GoalId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Averio.Domain.Goals.GoalContribution", b =>
+                {
+                    b.HasOne("Averio.Domain.Transfers.Transfer", null)
+                        .WithMany()
+                        .HasForeignKey("TransferId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Averio.Domain.Goals.Goal", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "GoalId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Averio.Domain.Goals.GoalPurchase", b =>
+                {
+                    b.HasOne("Averio.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "AccountId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Averio.Domain.Goals.Goal", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "GoalId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Averio.Domain.Transactions.Transaction", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "TransactionId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Averio.Domain.Households.HouseholdHistory", b =>
                 {
                     b.HasOne("Averio.Domain.Households.Household", null)
@@ -2941,47 +3117,6 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasForeignKey("InviterUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-                });
-
-            modelBuilder.Entity("Averio.Domain.Goals.Goal", b =>
-                {
-                    b.HasOne("Averio.Domain.Households.Household", null)
-                        .WithMany().HasForeignKey("HouseholdId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("Averio.Domain.Households.HouseholdMember", null)
-                        .WithMany().HasForeignKey("HouseholdId", "OwnerHouseholdMemberId")
-                        .HasPrincipalKey("HouseholdId", "Id").OnDelete(DeleteBehavior.Restrict);
-                });
-
-            modelBuilder.Entity("Averio.Domain.Goals.GoalAllocation", b =>
-                {
-                    b.HasOne("Averio.Domain.Accounts.Account", null)
-                        .WithMany().HasForeignKey("HouseholdId", "AccountId")
-                        .HasPrincipalKey("HouseholdId", "Id").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("Averio.Domain.Goals.Goal", null)
-                        .WithMany().HasForeignKey("HouseholdId", "GoalId")
-                        .HasPrincipalKey("HouseholdId", "Id").OnDelete(DeleteBehavior.Cascade).IsRequired();
-                });
-
-            modelBuilder.Entity("Averio.Domain.Goals.GoalContribution", b =>
-                {
-                    b.HasOne("Averio.Domain.Goals.Goal", null)
-                        .WithMany().HasForeignKey("HouseholdId", "GoalId")
-                        .HasPrincipalKey("HouseholdId", "Id").OnDelete(DeleteBehavior.Cascade).IsRequired();
-                    b.HasOne("Averio.Domain.Transfers.Transfer", null)
-                        .WithMany().HasForeignKey("TransferId").OnDelete(DeleteBehavior.Cascade).IsRequired();
-                });
-
-            modelBuilder.Entity("Averio.Domain.Goals.GoalPurchase", b =>
-                {
-                    b.HasOne("Averio.Domain.Accounts.Account", null)
-                        .WithMany().HasForeignKey("HouseholdId", "AccountId")
-                        .HasPrincipalKey("HouseholdId", "Id").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("Averio.Domain.Goals.Goal", null)
-                        .WithMany().HasForeignKey("HouseholdId", "GoalId")
-                        .HasPrincipalKey("HouseholdId", "Id").OnDelete(DeleteBehavior.Cascade).IsRequired();
-                    b.HasOne("Averio.Domain.Transactions.Transaction", null)
-                        .WithMany().HasForeignKey("HouseholdId", "TransactionId")
-                        .HasPrincipalKey("HouseholdId", "Id").OnDelete(DeleteBehavior.Cascade).IsRequired();
                 });
 
             modelBuilder.Entity("Averio.Domain.Households.HouseholdMember", b =>

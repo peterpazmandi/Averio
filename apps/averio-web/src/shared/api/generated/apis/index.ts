@@ -7,6 +7,7 @@ export * from './AuthApi';
 export * from './CategoriesApi';
 export * from './DashboardApi';
 export * from './FirstAccountOnboardingApi';
+export * from './GoalsApi';
 export * from './HouseholdsApi';
 export * from './IconsApi';
 export * from './ImportsApi';

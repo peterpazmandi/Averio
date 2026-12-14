@@ -28,6 +28,7 @@ internal static class PurposeGoalVerification
         }
         Guid goalId;
         Guid personalId;
+        Guid secondGoalId;
         await using (var scope = provider.CreateAsyncScope())
         {
             var goals = scope.ServiceProvider.GetRequiredService<GoalsHandler>();
@@ -35,6 +36,8 @@ internal static class PurposeGoalVerification
                 "EUR", 150m, null, ct);
             personalId = await goals.CreateAsync(fixture.HouseholdId, true, "Private trip", null,
                 "EUR", 100m, today.AddMonths(3), ct);
+            secondGoalId = await goals.CreateAsync(fixture.HouseholdId, false, "House repairs", null,
+                "EUR", 400m, null, ct);
             await goals.AllocateAsync(fixture.HouseholdId, goalId, accountId, 100m, ct);
             var personal = (await goals.ListAsync(fixture.HouseholdId, today, ct)).Single(x => x.Id == personalId);
             if (personal.Saved != "0" || personal.TargetDate != today.AddMonths(3)
@@ -60,8 +63,15 @@ internal static class PurposeGoalVerification
             catch (ConflictException) { }
             try
             {
-                await goals.AllocateAsync(fixture.HouseholdId, goalId, accountId, 401m, ct);
+                await goals.AllocateAsync(fixture.HouseholdId, secondGoalId, accountId, 401m, ct);
                 throw new Exception("The account money was overallocated.");
+            }
+            catch (ConflictException) { }
+            await goals.AllocateAsync(fixture.HouseholdId, secondGoalId, accountId, 400m, ct);
+            try
+            {
+                await goals.AllocateAsync(fixture.HouseholdId, goalId, accountId, 1m, ct);
+                throw new Exception("An account funded the same money across two goals.");
             }
             catch (ConflictException) { }
             var view = (await goals.ListAsync(fixture.HouseholdId, today, ct)).Single(x => x.Id == goalId);

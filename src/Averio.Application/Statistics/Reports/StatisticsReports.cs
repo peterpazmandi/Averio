@@ -188,6 +188,7 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         await using var tx = await unit.BeginTransactionAsync(ct);
         var household = await HouseholdAsync(id, ct);
         var member = household.Members.Single(m => m.UserId == actor.UserId && m.LeftAtUtc == null);
+        await goals.LockTransferAsync(id, transferId, ct);
         var transfer = await transfers.GetForUpdateAsync(id, member.Id, transferId, ct)
             ?? throw new NotFoundException("transfer", transferId);
         var locked = await transfers.GetLockedAccountsAsync(id, transfer.SourceAccountId, transfer.DestinationAccountId, ct);

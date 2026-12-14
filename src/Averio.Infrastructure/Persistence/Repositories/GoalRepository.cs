@@ -73,7 +73,8 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
         return manual + linked - spent;
     }
 
-    private sealed record EffectivePurchase(Guid GoalId, Guid AccountId, Guid TransactionId, decimal Amount);
+    private sealed record EffectivePurchase(Guid GoalId, Guid AccountId, Guid TransactionId,
+        string Description, DateOnly OccurredOn, decimal Amount);
     private async Task<List<EffectivePurchase>> ActivePurchasesAsync(Guid householdId, CancellationToken ct)
     {
         var rows = await (from purchase in db.GoalPurchases.AsNoTracking()
@@ -81,8 +82,10 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
             where purchase.HouseholdId == householdId && transaction.HouseholdId == householdId
                 && transaction.Status == TransactionStatus.Posted && transaction.AccountId == purchase.AccountId
             select new { purchase.GoalId, purchase.AccountId, purchase.TransactionId,
+                transaction.Description, transaction.OccurredOn,
                 Allocated = purchase.Amount, Actual = transaction.Amount }).ToListAsync(ct);
         return rows.Select(x => new EffectivePurchase(x.GoalId, x.AccountId, x.TransactionId,
+            x.Description, x.OccurredOn,
             Math.Min(x.Allocated, x.Actual))).ToList();
     }
 
@@ -113,7 +116,9 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
             join account in db.Accounts.AsNoTracking() on allocation.AccountId equals account.Id
             where allocation.HouseholdId == householdId && ids.Contains(allocation.GoalId)
             select new { allocation.GoalId, allocation.Id, allocation.AccountId,
-                AccountName = account.Name, allocation.Amount }).ToListAsync(ct);
+                AccountName = account.Name, allocation.Amount,
+                CanModify = account.Scope == AccountScope.Household
+                    || account.Owners.Any(owner => owner.HouseholdMemberId == memberId) }).ToListAsync(ct);
         var purchases = await ActivePurchasesAsync(householdId, ct);
         var linkedAccounts = await (from link in db.GoalContributions.AsNoTracking()
             join transfer in db.Transfers.AsNoTracking() on link.TransferId equals transfer.Id
@@ -153,14 +158,32 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
                 Money(saved), Money(remaining), monthly is { } amount ? Money(amount) : null,
                 g.UpdatedAt, visibleLinks.Where(x => x.GoalId == g.Id).Select(x => x.TransferId).ToArray(),
                 allocations.Where(x => x.GoalId == g.Id)
-                    .Select(x => new GoalAllocationView(x.Id, x.AccountId, x.AccountName, Money(x.Amount))).ToArray(),
+                    .Select(x => new GoalAllocationView(x.Id, x.AccountId, x.AccountName, Money(x.Amount), x.CanModify)).ToArray(),
                 Money(spent), Money(Math.Max(0m, saved - spent)),
                 purchases.Where(x => x.GoalId == g.Id)
-                    .Select(x => new GoalPurchaseView(x.TransactionId, Money(x.Amount))).ToArray(),
+                    .Select(x => new GoalPurchaseView(x.TransactionId, x.Description, x.OccurredOn, Money(x.Amount))).ToArray(),
                 allocations.Any(x => x.GoalId == g.Id && underfunded.Contains(x.AccountId))
                     || linkedAccounts.Any(x => x.GoalId == g.Id && underfunded.Contains(x.AccountId)));
         }).ToList();
     }
 
     private static string Money(decimal amount) => amount.ToString("0.####", CultureInfo.InvariantCulture);
+
+    public async Task<List<GoalAccountAvailability>> AccountAvailabilityAsync(Guid householdId, Guid memberId,
+        DateOnly today, CancellationToken ct)
+    {
+        var accounts = await db.Accounts.AsNoTracking().Where(a => a.HouseholdId == householdId
+            && a.Status == AccountStatus.Active && a.CutoverAtUtc == null
+            && (a.Scope == AccountScope.Household || a.Owners.Any(o => o.HouseholdMemberId == memberId)))
+            .Select(a => a.Id).ToArrayAsync(ct);
+        var current = await balances.GetCurrentBalancesAsync(householdId, memberId, accounts, today, ct);
+        var output = new List<GoalAccountAvailability>();
+        foreach (var id in accounts)
+        {
+            if (!current.TryGetValue(id, out var balance)) continue;
+            var reserved = await ReservedInAccountAsync(householdId, id, today, ct);
+            output.Add(new(id, Money(balance), Money(reserved), Money(Math.Max(0m, balance - reserved))));
+        }
+        return output;
+    }
 }

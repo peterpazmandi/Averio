@@ -75,6 +75,7 @@ public partial class PurposeGoals : Migration
         });
         migrationBuilder.CreateIndex("IX_goal_purchases_household_id_account_id", "goal_purchases", new[] { "household_id", "account_id" });
         migrationBuilder.CreateIndex("IX_goal_purchases_household_id_goal_id", "goal_purchases", new[] { "household_id", "goal_id" });
+        migrationBuilder.CreateIndex("IX_goal_purchases_household_id_transaction_id", "goal_purchases", new[] { "household_id", "transaction_id" });
         migrationBuilder.CreateTable("goal_contributions", columns: table => new
         {
             transfer_id = table.Column<Guid>(type: "uuid", nullable: false),

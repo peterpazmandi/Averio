@@ -16,12 +16,14 @@ public sealed record GoalView(Guid Id, string Name, string? Description, string 
     string? MonthlyRequired, DateTimeOffset Version, IReadOnlyList<Guid> LinkedTransferIds,
     IReadOnlyList<GoalAllocationView> Allocations, string Spent, string Available,
     IReadOnlyList<GoalPurchaseView> Purchases, bool Underfunded);
-public sealed record GoalAllocationView(Guid Id, Guid AccountId, string AccountName, string Amount);
-public sealed record GoalPurchaseView(Guid TransactionId, string Amount);
+public sealed record GoalAllocationView(Guid Id, Guid AccountId, string AccountName, string Amount, bool CanModify);
+public sealed record GoalPurchaseView(Guid TransactionId, string Description, DateOnly OccurredOn, string Amount);
+public sealed record GoalAccountAvailability(Guid AccountId, string Balance, string Reserved, string Available);
 
 public interface IGoalRepository
 {
     Task<List<GoalView>> ListAsync(Guid householdId, Guid memberId, DateOnly today, CancellationToken ct);
+    Task<List<GoalAccountAvailability>> AccountAvailabilityAsync(Guid householdId, Guid memberId, DateOnly today, CancellationToken ct);
     Task<Goal?> GetVisibleAsync(Guid householdId, Guid memberId, Guid goalId, CancellationToken ct);
     Task<GoalContribution?> GetContributionAsync(Guid transferId, CancellationToken ct);
     Task LockTransferAsync(Guid householdId, Guid transferId, CancellationToken ct);
@@ -59,11 +61,19 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         return await goals.ListAsync(householdId, member.Id, today, ct);
     }
 
+    public async Task<List<GoalAccountAvailability>> AccountAvailabilityAsync(Guid householdId, CancellationToken ct)
+    {
+        var (_, member) = await MembershipAsync(householdId, ct);
+        return await goals.AccountAvailabilityAsync(householdId, member.Id,
+            DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), ct);
+    }
+
     public async Task<Guid> CreateAsync(Guid householdId, bool personal, string name, string? description,
         string currency, decimal target, DateOnly? date, CancellationToken ct)
     {
         var (_, member) = await MembershipAsync(householdId, ct);
         if (!CurrencyCode.IsSupported(currency)) throw new BusinessRuleException("unsupported_currency", "Validation_CurrencyInvalid");
+        ValidateDetails(name, description, target, date);
         var goal = Goal.Create(householdId, personal ? member.Id : null, name, description,
             CurrencyCode.From(currency), target, date, clock.GetUtcNow());
         goals.Add(goal);
@@ -78,6 +88,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         var goal = await goals.GetVisibleAsync(householdId, member.Id, goalId, ct)
             ?? throw new NotFoundException("goal", goalId);
         if (goal.UpdatedAt != version) throw new ConflictException("goal_changed", "Error_AccountChanged");
+        ValidateDetails(name, description, target, date);
         goal.Update(name, description, target, date, clock.GetUtcNow());
         await unit.SaveChangesAsync(ct);
     }
@@ -146,6 +157,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
     public async Task<Guid> AllocateAsync(Guid householdId, Guid goalId, Guid accountId,
         decimal amount, CancellationToken ct)
     {
+        if (!ValidAmount(amount)) throw new BusinessRuleException("goal_amount_invalid", "Validation_TransactionAmountInvalid");
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         await using var tx = await unit.BeginTransactionAsync(ct);
         var (_, member) = await MembershipAsync(householdId, ct);
@@ -192,6 +204,7 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
     public async Task LinkPurchaseAsync(Guid householdId, Guid goalId, Guid transactionId,
         decimal amount, DateTimeOffset version, CancellationToken ct)
     {
+        if (!ValidAmount(amount)) throw new BusinessRuleException("goal_amount_invalid", "Validation_TransactionAmountInvalid");
         await using var tx = await unit.BeginTransactionAsync(ct);
         var (_, member) = await MembershipAsync(householdId, ct);
         var goal = await goals.GetVisibleAsync(householdId, member.Id, goalId, ct)
@@ -236,5 +249,15 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
         goals.Remove(purchase);
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+    }
+
+    private static bool ValidAmount(decimal amount) => amount > 0m && amount <= 999999999999999.9999m
+        && decimal.Round(amount, 4) == amount;
+
+    private static void ValidateDetails(string name, string? description, decimal target, DateOnly? date)
+    {
+        if (!ValidAmount(target) || string.IsNullOrWhiteSpace(name) || name.Trim().Length > 100
+            || description?.Trim().Length > 500 || date is { } due && due == default)
+            throw new BusinessRuleException("goal_invalid", "Validation_TransactionAmountInvalid");
     }
 }

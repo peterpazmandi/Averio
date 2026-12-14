@@ -6,14 +6,15 @@ export type Goal = {
     targetAmount: string; targetDate?: string | null; ownerHouseholdMemberId?: string | null;
     saved: string; remaining: string; monthlyRequired?: string | null;
     version: string; linkedTransferIds: string[];
-    allocations: { id: string; accountId: string; accountName: string; amount: string }[];
-    spent: string; available: string; purchases: { transactionId: string; amount: string }[];
+    allocations: { id: string; accountId: string; accountName: string; amount: string; canModify: boolean }[];
+    spent: string; available: string; purchases: { transactionId: string; description: string; occurredOn: string; amount: string }[];
     underfunded: boolean;
 };
 export type GoalInput = {
     name: string; description: string | null; currency: string; targetAmount: string;
     targetDate: string | null; personal: boolean; version?: string;
 };
+export type GoalAccountAvailability = { accountId: string; balance: string; reserved: string; available: string };
 
 const root = (householdId: string) => `/api/v1/households/${householdId}/goals`;
 export const goalKey = (userId: string, householdId: string, today: string) =>
@@ -22,6 +23,10 @@ export const goalApi = {
     list: (userId: string, householdId: string, today: string) => queryOptions({
         queryKey: goalKey(userId, householdId, today),
         queryFn: ({ signal }) => apiFetch<Goal[]>(`${root(householdId)}?today=${today}`, { signal }),
+    }),
+    accounts: (userId: string, householdId: string) => queryOptions({
+        queryKey: ['goals', userId, householdId, 'account-availability'],
+        queryFn: ({ signal }) => apiFetch<GoalAccountAvailability[]>(`${root(householdId)}/accounts`, { signal }),
     }),
     create: (householdId: string, input: GoalInput) => apiFetch<string>(root(householdId), {
         method: 'POST', body: JSON.stringify(input),

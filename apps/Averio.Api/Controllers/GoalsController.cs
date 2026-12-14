@@ -20,6 +20,10 @@ public sealed class GoalsController(GoalsHandler goals) : ControllerBase
     public Task<List<GoalView>> List(Guid householdId, [FromQuery, BindRequired] DateOnly today, CancellationToken ct)
         => goals.ListAsync(householdId, today, ct);
 
+    [HttpGet("accounts")]
+    public Task<List<GoalAccountAvailability>> Accounts(Guid householdId, CancellationToken ct)
+        => goals.AccountAvailabilityAsync(householdId, ct);
+
     [HttpPost]
     public async Task<ActionResult<Guid>> Create(Guid householdId, GoalRequest request, CancellationToken ct)
     {
