@@ -8,12 +8,13 @@ export const goalsEN = {
     setTarget: 'Set target', edit: 'Edit', save: 'Save goal', removeTarget: 'Remove target',
     noTarget: 'Set a target for this savings account to start tracking a goal.',
     contributions: 'Linked transfers', linkedTotal: '{{amount}} linked in total',
-    contributionHelp: 'Link a transfer into this savings account to record it as a contribution. The transfer and account balance stay unchanged. Voided transfers no longer count. Private counterparties are hidden from other household members.',
+    contributionHelp: 'Link a transfer into this savings account to record it as a contribution. The transfer and account balance stay unchanged. Voided transfers no longer count. The linked total includes only transfers whose source you can see.',
     linkContribution: 'Link transfer', removeContribution: 'Unlink', noTransfers: 'No eligible transfers found.',
     more: 'More transfers', loadError: 'Could not load goals or transfers.',
     linkError: 'Could not update the contribution. Refresh and try again.',
     saveError: 'Could not save this goal. Refresh and try again.', retry: 'Retry',
     emptyTitle: 'Start a savings goal', empty: 'Create a savings account, then set its target here.',
+    dashboardEmpty: 'No shared goals yet. Set a target on a savings account.',
 };
 
 export const goalsDE = {
@@ -26,12 +27,13 @@ export const goalsDE = {
     setTarget: 'Ziel festlegen', edit: 'Bearbeiten', save: 'Ziel speichern', removeTarget: 'Ziel entfernen',
     noTarget: 'Lege einen Zielbetrag für dieses Sparkonto fest.',
     contributions: 'Verknüpfte Überträge', linkedTotal: 'Insgesamt {{amount}} verknüpft',
-    contributionHelp: 'Verknüpfe einen Übertrag auf dieses Sparkonto als Beitrag. Übertrag und Kontostand bleiben unverändert. Stornierte Überträge zählen nicht mehr. Private Gegenkonten bleiben für andere Haushaltsmitglieder verborgen.',
+    contributionHelp: 'Verknüpfe einen Übertrag auf dieses Sparkonto als Beitrag. Übertrag und Kontostand bleiben unverändert. Stornierte Überträge zählen nicht mehr. Die verknüpfte Summe enthält nur Überträge, deren Quellkonto du sehen kannst.',
     linkContribution: 'Übertrag verknüpfen', removeContribution: 'Lösen', noTransfers: 'Keine geeigneten Überträge gefunden.',
     more: 'Weitere Überträge', loadError: 'Ziele oder Überträge konnten nicht geladen werden.',
     linkError: 'Der Beitrag konnte nicht geändert werden. Bitte aktualisieren und erneut versuchen.',
     saveError: 'Das Ziel konnte nicht gespeichert werden. Bitte aktualisieren und erneut versuchen.', retry: 'Erneut versuchen',
     emptyTitle: 'Sparziel erstellen', empty: 'Erstelle ein Sparkonto und lege hier einen Zielbetrag fest.',
+    dashboardEmpty: 'Noch keine gemeinsamen Ziele. Lege für ein Sparkonto einen Zielbetrag fest.',
 };
 
 export const goalsHU = {
@@ -44,10 +46,11 @@ export const goalsHU = {
     setTarget: 'Cél beállítása', edit: 'Szerkesztés', save: 'Cél mentése', removeTarget: 'Cél törlése',
     noTarget: 'Állíts be célösszeget ehhez a megtakarítási számlához.',
     contributions: 'Kapcsolt átvezetések', linkedTotal: 'Összesen {{amount}} kapcsolva',
-    contributionHelp: 'Kapcsold ehhez a megtakarítási számlához az átvezetést hozzájárulásként. Az átvezetés és az egyenleg nem változik. A sztornózott átvezetések már nem számítanak. A privát ellenoldal adatai más háztartástagok előtt rejtve maradnak.',
+    contributionHelp: 'Kapcsold ehhez a megtakarítási számlához az átvezetést hozzájárulásként. Az átvezetés és az egyenleg nem változik. A sztornózott átvezetések már nem számítanak. A kapcsolt összeg csak a számodra látható forrásszámlákról érkező átvezetéseket tartalmazza.',
     linkContribution: 'Átvezetés kapcsolása', removeContribution: 'Leválasztás', noTransfers: 'Nincs megfelelő átvezetés.',
     more: 'További átvezetések', loadError: 'A célok vagy az átvezetések nem tölthetők be.',
     linkError: 'A hozzájárulás nem módosítható. Frissíts és próbáld újra.',
     saveError: 'A cél nem menthető. Frissíts és próbáld újra.', retry: 'Újrapróbálás',
     emptyTitle: 'Kezdd el a megtakarítást', empty: 'Hozz létre egy megtakarítási számlát, majd itt adj meg egy célösszeget.',
+    dashboardEmpty: 'Még nincs közös cél. Adj meg célösszeget egy megtakarítási számlán.',
 };

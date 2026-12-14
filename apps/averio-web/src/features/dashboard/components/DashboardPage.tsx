@@ -203,7 +203,7 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                             <span className="font-semibold">{goal.name}</span>
                             <span>{t('goals.saved')}: {money(goal.balance ?? '0', dashboard.reportingCurrency)} · {t('goals.remaining')}: {money(goal.remaining ?? '0', dashboard.reportingCurrency)}</span>
                         </div>)}
-                    {goalQuery.isSuccess && !goalQuery.data.some(goal => goal.target) && <p className="text-sm text-slate-600 dark:text-slate-300">{t('concept.goalsEmpty')}</p>}
+                    {goalQuery.isSuccess && !goalQuery.data.some(goal => goal.target) && <p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.dashboardEmpty')}</p>}
                 </AverioCard>
 
                 <AverioCard className="av-span-8">

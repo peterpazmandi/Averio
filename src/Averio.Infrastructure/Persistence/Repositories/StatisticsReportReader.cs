@@ -80,7 +80,10 @@ internal sealed class StatisticsReportReader(AverioDbContext db, IAccountBalance
             && !accounts.Any(a => a.Id == t.SourceAccountId && a.SavingsTarget != null))
             .GroupBy(t => t.DestinationAccountId).Select(g => new { g.Key, Amount = g.Sum(t => t.ReceivedAmount) }).ToDictionaryAsync(x => x.Key, x => x.Amount, ct);
         var linked = await db.Transfers.AsNoTracking().Where(t => t.HouseholdId == scope.HouseholdId
-            && t.VoidedAt == null && t.OccurredOn <= to && t.GoalAccountId != null && ids.Contains(t.GoalAccountId.Value))
+            && t.VoidedAt == null && t.OccurredOn <= to && t.GoalAccountId != null && ids.Contains(t.GoalAccountId.Value)
+            && db.Accounts.Any(source => source.HouseholdId == scope.HouseholdId && source.Id == t.SourceAccountId
+                && (source.Visibility == AccountVisibility.Household
+                    || source.Owners.Any(owner => owner.HouseholdMemberId == scope.MemberId))))
             .GroupBy(t => t.GoalAccountId!.Value)
             .Select(g => new { g.Key, Amount = g.Sum(t => t.ReceivedAmount) })
             .ToDictionaryAsync(x => x.Key, x => x.Amount, ct);

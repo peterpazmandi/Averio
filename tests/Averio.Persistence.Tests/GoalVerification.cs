@@ -15,17 +15,24 @@ internal static class GoalVerification
         var today = new DateOnly(2026, 9, 21);
         user.UserId = fixture.OwnerUserId;
         Guid goalId;
+        Guid privateGoalId;
         await using (var scope = provider.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
             var account = Account.Create(fixture.HouseholdId, [], "Shared goal verification", AccountType.Savings,
                 AccountScope.Household, AccountVisibility.Household, true, CurrencyCode.Eur, 0m,
                 new DateOnly(2026, 9, 1), clock.GetUtcNow());
-            db.Accounts.Add(account);
+            var privateGoal = Account.Create(fixture.HouseholdId, [fixture.OwnerMemberId], "Private goal verification", AccountType.Savings,
+                AccountScope.Personal, AccountVisibility.Private, false, CurrencyCode.Eur, 0m,
+                new DateOnly(2026, 9, 1), clock.GetUtcNow());
+            db.Accounts.AddRange(account, privateGoal);
             await db.SaveChangesAsync(ct);
             goalId = account.Id;
+            privateGoalId = privateGoal.Id;
             await scope.ServiceProvider.GetRequiredService<StatisticsReports>()
                 .SetGoalAsync(fixture.HouseholdId, goalId, 100m, account.UpdatedAt, ct);
+            await scope.ServiceProvider.GetRequiredService<StatisticsReports>()
+                .SetGoalAsync(fixture.HouseholdId, privateGoalId, 50m, privateGoal.UpdatedAt, ct);
         }
         await using (var scope = provider.CreateAsyncScope())
         {
@@ -33,6 +40,9 @@ internal static class GoalVerification
                 .GoalsAsync(fixture.HouseholdId, "EUR", false, today, ct)).Single(g => g.AccountId == goalId);
             Check(goal.Target == "100" && goal.TargetDate is null && goal.MonthlyRequired is null,
                 "Existing undated goals stay visible and have no monthly pace.");
+            Check((await scope.ServiceProvider.GetRequiredService<StatisticsReports>()
+                .GoalsAsync(fixture.HouseholdId, "EUR", true, today, ct)).Any(g => g.AccountId == privateGoalId),
+                "An owner can see their private goal.");
             await scope.ServiceProvider.GetRequiredService<StatisticsReports>()
                 .SetGoalAsync(fixture.HouseholdId, goalId, 100m, goal.Version, ct, today.AddMonths(2));
         }
@@ -96,6 +106,13 @@ internal static class GoalVerification
                 .GetAsync(fixture.HouseholdId, transferId, ct);
             Check(transfer.Source is null && transfer.Destination?.AccountId == goalId && transfer.Note is null,
                 "A member sees the shared goal side without private source details.");
+            var reports = scope.ServiceProvider.GetRequiredService<StatisticsReports>();
+            var shared = await reports.GoalsAsync(fixture.HouseholdId, "EUR", false, today, ct);
+            Check(shared.Single(g => g.AccountId == goalId).LinkedContributions == "0",
+                "A shared goal must not enumerate or total another member's private transfer details.");
+            Check(!shared.Any(g => g.AccountId == privateGoalId)
+                && !(await reports.GoalsAsync(fixture.HouseholdId, "EUR", true, today, ct)).Any(g => g.AccountId == privateGoalId),
+                "Another member cannot enumerate a private goal in either scope.");
             try
             {
                 await scope.ServiceProvider.GetRequiredService<StatisticsReports>()
@@ -114,6 +131,12 @@ internal static class GoalVerification
                 .GoalsAsync(fixture.HouseholdId, "EUR", false, today, ct)).Single(g => g.AccountId == goalId);
             Check(goal.Balance == "0" && goal.Remaining == "100" && goal.LinkedContributions == "0",
                 "A voided transfer stops contributing to the goal.");
+            await scope.ServiceProvider.GetRequiredService<StatisticsReports>()
+                .SetGoalAsync(fixture.HouseholdId, goalId, 100m, goal.Version, ct, null, true);
+            var undated = (await scope.ServiceProvider.GetRequiredService<StatisticsReports>()
+                .GoalsAsync(fixture.HouseholdId, "EUR", false, today, ct)).Single(g => g.AccountId == goalId);
+            Check(undated.TargetDate is null && undated.MonthlyRequired is null,
+                "Clearing only the deadline leaves the savings target intact.");
         }
     }
 

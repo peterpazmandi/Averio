@@ -138,8 +138,8 @@ export function GoalsPage({ userId, householdId }: Props) {
     const goals = queries.flatMap((query, index) => (query.data ?? []).filter(goal => index % 2 === 0 || !householdIds.has(goal.accountId))
         .map(goal => ({ goal, currency: currencies[Math.floor(index / 2)], personal: index % 2 === 1 })));
     return <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
-        <header className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-bold">{t('goals.title')}</h1>
-            <p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.subtitle')}</p></div>
+        <header className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="flex items-center gap-1 text-2xl font-bold">{t('goals.title')}
+            <InfoPopover label={t('goals.title')}>{t('goals.subtitle')}</InfoPopover></h1></div>
             <Link to="/app/accounts" className="rounded-xl bg-primary-600 px-4 py-2.5 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500">{t('goals.addAccount')}</Link>
         </header>
         {queries.some(query => query.isPending) ? <p role="status">{t('common.status.loading')}</p>
