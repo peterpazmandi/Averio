@@ -12,7 +12,7 @@ export type Goal = {
     underfunded: boolean;
     plannedMonthlyAmount?: string | null; estimatedCompletion?: string | null; onTrack?: boolean | null;
     activity: { id: string; type: string; amount: string; createdAt: string;
-        accountName?: string | null; relatedGoalName?: string | null }[];
+        accountName?: string | null; relatedGoalName?: string | null; actorName?: string | null }[];
     autoRules: { id: string; accountId: string; amount: string; dayOfMonth: number;
         active: boolean; lastSkippedAt?: string | null }[];
 };

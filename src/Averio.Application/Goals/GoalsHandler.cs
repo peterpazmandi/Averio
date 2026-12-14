@@ -24,7 +24,7 @@ public sealed record GoalPurchaseView(Guid TransactionId, string Description, Da
 public sealed record GoalAccountAvailability(Guid AccountId, string Balance, string Reserved,
     string Available, string Committed);
 public sealed record GoalActivityView(Guid Id, string Type, string Amount, DateTimeOffset CreatedAt,
-    string? AccountName, string? RelatedGoalName);
+    string? AccountName, string? RelatedGoalName, string? ActorName);
 public sealed record GoalAutoRuleView(Guid Id, Guid AccountId, string Amount, int DayOfMonth,
     bool Active, DateTimeOffset? LastSkippedAt);
 
@@ -352,11 +352,23 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
     public async Task PauseAutoRuleAsync(Guid householdId, Guid goalId, Guid ruleId, CancellationToken ct)
     {
         var (_, member) = await MembershipAsync(householdId, ct);
-        _ = await goals.GetVisibleAsync(householdId, member.Id, goalId, ct)
+        var goal = await goals.GetVisibleAsync(householdId, member.Id, goalId, ct)
             ?? throw new NotFoundException("goal", goalId);
         var rule = await goals.GetAutoRuleAsync(householdId, goalId, ruleId, ct)
             ?? throw new NotFoundException("goal_auto_rule", ruleId);
-        if (rule.OwnerMemberId != member.Id) throw new ForbiddenException();
+        if (goal.OwnerHouseholdMemberId is not null && rule.OwnerMemberId != member.Id)
+            throw new ForbiddenException();
+        if (goal.OwnerHouseholdMemberId is null)
+        {
+            await using var tx = await unit.BeginTransactionAsync(ct);
+            var account = await goals.LockAccountAsync(householdId, rule.AccountId, ct);
+            if (account is null || account.Visibility != AccountVisibility.Household
+                || !AccountAccess.CanModify(account, member)) throw new ForbiddenException();
+            rule.Pause();
+            await unit.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return;
+        }
         rule.Pause();
         await unit.SaveChangesAsync(ct);
     }
@@ -373,6 +385,8 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
             throw new NotFoundException("goal_purchase", transactionId);
         var expense = await transactions.GetVisibleByIdAsync(householdId, member.Id, transactionId, ct)
             ?? throw new NotFoundException("transaction", transactionId);
+        if (transferId is { } transferToLock)
+            await goals.LockTransferAsync(householdId, transferToLock, ct);
         var funding = await goals.LockAccountAsync(householdId, purchase.AccountId, ct)
             ?? throw new NotFoundException("account", purchase.AccountId);
         if (!AccountAccess.CanModify(funding, member)) throw new ForbiddenException();
@@ -380,7 +394,6 @@ public sealed class GoalsHandler(ICurrentUser actor, IHouseholdRepository househ
             throw new ConflictException("goal_settlement_unneeded", "Error_GoalAccountInvalid");
         if (transferId is { } id)
         {
-            await goals.LockTransferAsync(householdId, id, ct);
             var transfer = await transfers.GetForUpdateAsync(householdId, member.Id, id, ct)
                 ?? throw new NotFoundException("transfer", id);
             if (version is null || transfer.UpdatedAt != version || transfer.VoidedAt is not null

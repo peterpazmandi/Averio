@@ -117,6 +117,11 @@ internal static class GoalPlanningVerification
             view = (await goals.ListAsync(fixture.HouseholdId, today, ct)).Single(x => x.Id == repairsId);
             if (view.Saved != "100" || view.AutoRules.Single(x => x.Id == waitingId).LastSkippedAt is not null)
                 throw new Exception("The rule must retry after money becomes available, capped at the target.");
+            user.UserId = fixture.MemberUserId;
+            if ((await goals.ListAsync(fixture.HouseholdId, today, ct)).Single(x => x.Id == repairsId)
+                .AutoRules.All(x => x.Id != waitingId))
+                throw new Exception("Household members must see a shared goal's allocation rule.");
+            user.UserId = fixture.OwnerUserId;
             if (await db.Transactions.SingleAsync(x => x.Id == purchaseId, ct) is not { Kind: TransactionKind.Expense })
                 throw new Exception("Goal purchases must remain ordinary expenses.");
         }

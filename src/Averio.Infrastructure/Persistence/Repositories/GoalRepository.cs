@@ -221,8 +221,15 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
             && (a.Visibility == AccountVisibility.Household
                 || a.Owners.Any(o => o.HouseholdMemberId == memberId)))
             .Select(a => new { a.Id, a.Name }).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
-        var rules = await db.GoalAutoAllocationRules.AsNoTracking().Where(x => x.HouseholdId == householdId
-            && ids.Contains(x.GoalId) && x.OwnerMemberId == memberId).ToListAsync(ct);
+        var actorNames = await (from member in db.HouseholdMembers.AsNoTracking()
+            join user in db.Users.AsNoTracking() on member.UserId equals user.Id
+            where member.HouseholdId == householdId
+            select new { member.Id, user.DisplayName }).ToDictionaryAsync(x => x.Id, x => x.DisplayName, ct);
+        var rules = await (from rule in db.GoalAutoAllocationRules.AsNoTracking()
+            join goal in db.Goals.AsNoTracking() on rule.GoalId equals goal.Id
+            where rule.HouseholdId == householdId && ids.Contains(rule.GoalId)
+                && (goal.OwnerHouseholdMemberId == null || rule.OwnerMemberId == memberId)
+            select rule).ToListAsync(ct);
         return goals.Select(g =>
         {
             var saved = amounts.GetValueOrDefault(g.Id) + allocations.Where(x => x.GoalId == g.Id).Sum(x => x.Amount);
@@ -260,7 +267,9 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
                     .Take(30).Select(x => new GoalActivityView(x.Id, x.Type, Money(x.Amount), x.CreatedAt,
                         x.AccountId is { } accountId && activityAccounts.TryGetValue(accountId, out var name)
                             ? name : null,
-                        x.RelatedGoalId is { } other ? goals.FirstOrDefault(goal => goal.Id == other)?.Name : null))
+                        x.RelatedGoalId is { } other ? goals.FirstOrDefault(goal => goal.Id == other)?.Name : null,
+                        x.ActorMemberId is { } actorId && actorNames.TryGetValue(actorId, out var actorName)
+                            ? actorName : null))
                     .ToArray(),
                 rules.Where(x => x.GoalId == g.Id).Select(x => new GoalAutoRuleView(x.Id, x.AccountId,
                     Money(x.Amount), x.DayOfMonth, x.Active, x.LastSkippedAt)).ToArray());

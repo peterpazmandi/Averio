@@ -43,6 +43,10 @@ export interface GoalActivityView {
      * 
      */
     relatedGoalName: string | null;
+    /**
+     * 
+     */
+    actorName: string | null;
 }
 
 /**
@@ -55,6 +59,7 @@ export function instanceOfGoalActivityView(value: object): value is GoalActivity
     if (!('createdAt' in value) || value['createdAt'] === undefined) return false;
     if (!('accountName' in value) || value['accountName'] === undefined) return false;
     if (!('relatedGoalName' in value) || value['relatedGoalName'] === undefined) return false;
+    if (!('actorName' in value) || value['actorName'] === undefined) return false;
     return true;
 }
 
@@ -74,6 +79,7 @@ export function GoalActivityViewFromJSONTyped(json: any, ignoreDiscriminator: bo
         'createdAt': json['createdAt'],
         'accountName': json['accountName'],
         'relatedGoalName': json['relatedGoalName'],
+        'actorName': json['actorName'],
     };
 }
 
@@ -94,6 +100,7 @@ export function GoalActivityViewToJSONTyped(value?: GoalActivityView | null, ign
         'createdAt': value['createdAt'],
         'accountName': value['accountName'],
         'relatedGoalName': value['relatedGoalName'],
+        'actorName': value['actorName'],
     };
 }
 

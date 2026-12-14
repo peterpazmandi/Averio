@@ -235,7 +235,7 @@ function GoalCard({ goal, allGoals, today, userId, householdId }: Props & { goal
         </div>}
         {remove.isError || unallocate.isError || unpurchase.isError ? <p role="alert" className="text-red-600">{t('goals.saveError')}</p> : null}
         {!!goal.activity?.length && <section className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700"><h3 className="font-semibold">{t('goals.activity')}</h3>
-            <ol className="space-y-2">{goal.activity.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-2 text-sm"><span>{t(`goals.activityTypes.${item.type}`, { defaultValue: item.type })}{item.accountName ? ` · ${item.accountName}` : ''}{item.relatedGoalName ? ` · ${item.relatedGoalName}` : ''}</span>
+            <ol className="space-y-2">{goal.activity.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-2 text-sm"><span>{t(`goals.activityTypes.${item.type}`, { defaultValue: item.type })}{item.accountName ? ` · ${item.accountName}` : ''}{item.relatedGoalName ? ` · ${item.relatedGoalName}` : ''}{item.actorName ? ` · ${item.actorName}` : ''}</span>
                 <span className="tabular-nums">{money(item.amount)} · {new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(item.createdAt))}</span></li>)}</ol>
         </section>}
     </AverioCard>;
