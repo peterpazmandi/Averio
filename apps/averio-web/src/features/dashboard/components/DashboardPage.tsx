@@ -199,20 +199,22 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                         <Link to="/app/goals" className="font-semibold text-primary-700 underline dark:text-primary-300">{t('goals.title')}</Link></div>
                     {goalQuery.isPending && <p role="status">{t('common.status.loading')}</p>}
                     {goalQuery.isError && <p role="alert">{t('goals.loadError')}</p>}
-                    {goalAccounts.isSuccess && ['EUR', 'USD', 'HUF'].map(currency => {
-                        const rows = goalAccounts.data.filter(row => reportedAccounts.some(account => account.id === row.accountId && account.currency === currency));
+                    {goalAccounts.isSuccess && (['Household', 'Private'] as const).flatMap(visibility => ['EUR', 'USD', 'HUF'].map(currency => {
+                        const rows = goalAccounts.data.filter(row => dashboard.accounts.some(account => account.id === row.accountId
+                            && account.currency === currency && account.visibility === visibility));
                         if (!rows.length) return null;
-                        return <div key={currency} className="grid grid-cols-2 gap-2 rounded-xl bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">
+                        return <div key={`${visibility}:${currency}`} className="grid grid-cols-2 gap-2 rounded-xl bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">
+                            <span className="col-span-2 font-semibold">{t(visibility === 'Household' ? 'goals.household' : 'goals.private')} · {currency}</span>
                             <span>{t('goals.accountReserved')}: <b>{money(sumDecimalAmounts(rows.map(row => row.reserved)), currency)}</b></span>
                             <span>{t('goals.accountFree')}: <b>{money(sumDecimalAmounts(rows.map(row => row.available)), currency)}</b></span>
                         </div>;
-                    })}
-                    {goalQuery.data?.filter(goal => !goal.ownerHouseholdMemberId).slice(0, 3).map(goal =>
+                    }))}
+                    {goalQuery.data?.slice(0, 3).map(goal =>
                         <div key={goal.id} className="grid gap-1 border-b border-slate-200 pb-2 text-sm dark:border-slate-700">
-                            <span className="font-semibold">{goal.name}</span>
+                            <span className="font-semibold">{goal.name} · {t(goal.ownerHouseholdMemberId ? 'goals.private' : 'goals.household')}</span>
                             <span>{t('goals.saved')}: {money(goal.saved, goal.currency)} · {t('goals.remaining')}: {money(goal.remaining, goal.currency)}</span>
                         </div>)}
-                    {goalQuery.isSuccess && !goalQuery.data.some(goal => !goal.ownerHouseholdMemberId) && <p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.dashboardEmpty')}</p>}
+                    {goalQuery.isSuccess && !goalQuery.data.length && <p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.dashboardEmpty')}</p>}
                 </AverioCard>
 
                 <AverioCard className="av-span-8">

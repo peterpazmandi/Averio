@@ -227,8 +227,10 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
             select new { member.Id, user.DisplayName }).ToDictionaryAsync(x => x.Id, x => x.DisplayName, ct);
         var rules = await (from rule in db.GoalAutoAllocationRules.AsNoTracking()
             join goal in db.Goals.AsNoTracking() on rule.GoalId equals goal.Id
+            join account in db.Accounts.AsNoTracking() on rule.AccountId equals account.Id
             where rule.HouseholdId == householdId && ids.Contains(rule.GoalId)
-                && (goal.OwnerHouseholdMemberId == null || rule.OwnerMemberId == memberId)
+                && (rule.OwnerMemberId == memberId
+                    || goal.OwnerHouseholdMemberId == null && account.Visibility == AccountVisibility.Household)
             select rule).ToListAsync(ct);
         return goals.Select(g =>
         {
