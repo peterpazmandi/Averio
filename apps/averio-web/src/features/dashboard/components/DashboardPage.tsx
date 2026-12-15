@@ -94,7 +94,7 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                 <Link className="av-btn" to="/app/accounts">{t('dashboard.manageAccounts')}</Link>
             </div>
 
-            <div className="grid grid-cols-12 items-start gap-4">
+            <div data-testid="dashboard-grid" className="grid grid-cols-12 items-start gap-4">
                 <AverioCard className="col-span-12 space-y-4 xl:col-span-4" aria-label={t('concept.balanceTitle')}>
                     <h3 className="flex items-center text-sm font-semibold text-slate-600 dark:text-slate-300" aria-label={t('concept.balanceTitle')}><span className="min-w-0">{t('concept.balanceTitle')}</span> <InfoPopover label={t('concept.balanceTitle')}>{t('concept.balanceHelp')}</InfoPopover></h3>
                     {dashboard.householdBalances.length === 0 ? (
