@@ -9,12 +9,14 @@ import { accountsQueryKeys } from '../../accounts/api/accountsQueryKeys';
 import { moneyBackQueryKeys } from '../../money-back/moneyBackQueryKeys';
 import { itemRefundKeys } from '../refunds/itemRefundQueries';
 import { notificationKeys } from '../../notifications/notificationsApi';
+import { goalKeys } from '../../goals/goalQueries';
 
 export function useTransactionMutations(userId: string, householdId: string) {
     const queryClient = useQueryClient();
 
     async function invalidate() {
         await Promise.all([
+            queryClient.invalidateQueries({ queryKey: goalKeys.household(userId, householdId) }),
             queryClient.invalidateQueries({ queryKey: reimbursementKeys.household(userId, householdId) }),
             queryClient.invalidateQueries({ queryKey: moneyBackQueryKeys.household(userId, householdId) }),
             queryClient.invalidateQueries({ queryKey: notificationKeys.household(userId, householdId) }),

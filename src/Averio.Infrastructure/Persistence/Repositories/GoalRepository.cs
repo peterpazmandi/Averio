@@ -30,8 +30,26 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
     public Task<GoalContribution?> GetContributionAsync(Guid transferId, CancellationToken ct)
         => db.GoalContributions.SingleOrDefaultAsync(x => x.TransferId == transferId, ct);
 
-    public Task<GoalAllocation?> GetAllocationAsync(Guid householdId, Guid goalId, Guid allocationId, CancellationToken ct)
-        => db.GoalAllocations.SingleOrDefaultAsync(x => x.HouseholdId == householdId && x.GoalId == goalId && x.Id == allocationId, ct);
+    public Task<Guid?> GetAllocationAccountIdAsync(Guid householdId, Guid goalId, Guid allocationId, CancellationToken ct)
+        => db.GoalAllocations.Where(x => x.HouseholdId == householdId && x.GoalId == goalId && x.Id == allocationId)
+            .Select(x => (Guid?)x.AccountId).SingleOrDefaultAsync(ct);
+
+    public async Task<GoalAllocation?> GetAllocationForUpdateAsync(Guid householdId, Guid goalId, Guid allocationId, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Allocation updates require an account-locked transaction.");
+        // The account lock serializes allocation changes. Refresh any older tracked copy
+        // only after acquiring it, including when another request changed or deleted the row.
+        var tracked = db.GoalAllocations.Local.SingleOrDefault(x => x.Id == allocationId);
+        if (tracked is not null)
+        {
+            await db.Entry(tracked).ReloadAsync(ct);
+            return db.Entry(tracked).State != EntityState.Detached
+                && tracked.HouseholdId == householdId && tracked.GoalId == goalId ? tracked : null;
+        }
+        return await db.GoalAllocations.SingleOrDefaultAsync(x => x.HouseholdId == householdId
+            && x.GoalId == goalId && x.Id == allocationId, ct);
+    }
 
     public Task<GoalPurchase?> GetPurchaseAsync(Guid transactionId, CancellationToken ct)
         => db.GoalPurchases.SingleOrDefaultAsync(x => x.TransactionId == transactionId, ct);
@@ -58,9 +76,14 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
     public Task<bool> AutoAllocationExistsAsync(Guid ruleId, DateOnly period, CancellationToken ct)
         => db.GoalAllocations.AnyAsync(x => x.AutoRuleId == ruleId && x.AutoPeriod == period, ct);
 
-    public Task<decimal> SettlementUsedAsync(Guid householdId, Guid transferId, CancellationToken ct)
-        => db.GoalPurchases.Where(x => x.HouseholdId == householdId && x.SettlementTransferId == transferId)
-            .SumAsync(x => x.Amount, ct);
+    public Task<bool> HasPurchaseSettlementAsync(Guid householdId, Guid transferId, CancellationToken ct)
+        => db.GoalPurchases.AnyAsync(x => x.HouseholdId == householdId && x.SettlementTransferId == transferId, ct);
+
+    public async Task<decimal> SettlementUsedAsync(Guid householdId, Guid transferId, CancellationToken ct,
+        Guid? excludingTransactionId = null)
+        => (await ActivePurchasesAsync(householdId, ct))
+            .Where(x => x.SettlementTransferId == transferId && x.TransactionId != excludingTransactionId
+                && x.ValidSettlementRoute).Sum(x => x.Amount);
 
     public async Task<Account?> LockAccountAsync(Guid householdId, Guid accountId, CancellationToken ct)
     {
@@ -103,7 +126,8 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
     }
 
     private sealed record EffectivePurchase(Guid GoalId, Guid AccountId, Guid TransactionId,
-        string Description, DateOnly OccurredOn, decimal Amount, bool Settled);
+        string Description, DateOnly OccurredOn, decimal Amount, bool Settled,
+        Guid? SettlementTransferId, bool ValidSettlementRoute);
     private async Task<List<EffectivePurchase>> ActivePurchasesAsync(Guid householdId, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
@@ -114,6 +138,7 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
             from settlement in settlements.DefaultIfEmpty()
             where purchase.HouseholdId == householdId && transaction.HouseholdId == householdId
                 && transaction.Status == TransactionStatus.Posted
+                && transaction.Kind == TransactionKind.Expense && transaction.OccurredOn <= today
                 && (goal.OwnerHouseholdMemberId != null || transaction.Visibility == TransactionVisibility.Household)
             select new { purchase.GoalId, purchase.AccountId, purchase.TransactionId,
                 transaction.Description, transaction.OccurredOn,
@@ -125,12 +150,14 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
                     && settlement.SourceAccountId == purchase.AccountId
                     && settlement.DestinationAccountId == transaction.AccountId }).ToListAsync(ct);
         var settlementTotals = rows.Where(x => x.SettlementId is not null)
-            .GroupBy(x => x.SettlementId!.Value).ToDictionary(x => x.Key, x => x.Sum(p => p.Allocated));
+            .Where(x => x.ValidRoute)
+            .GroupBy(x => x.SettlementId!.Value).ToDictionary(x => x.Key, x => x.Sum(p => Math.Min(p.Allocated, p.Actual)));
         return rows.Select(x => new EffectivePurchase(x.GoalId, x.AccountId, x.TransactionId,
             x.Description, x.OccurredOn,
             Math.Min(x.Allocated, x.Actual), x.AccountId == x.ExpenseAccountId
                 || x.ValidRoute && x.SettlementId is { } transferId
-                    && settlementTotals[transferId] <= x.SettlementAmount)).ToList();
+                    && settlementTotals[transferId] <= x.SettlementAmount,
+            x.SettlementId, x.ValidRoute)).ToList();
     }
 
     public async Task LockTransferAsync(Guid householdId, Guid transferId, CancellationToken ct)
