@@ -47,7 +47,9 @@ export interface GoalPurchaseView {
      * 
      */
     settled: boolean;
-    /** Whether a payment transfer has been matched. */
+    /**
+     * 
+     */
     hasSettlement: boolean;
 }
 
