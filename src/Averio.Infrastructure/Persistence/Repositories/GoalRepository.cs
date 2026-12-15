@@ -171,7 +171,8 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
                 on purchase.TransactionId equals transaction.Id
             where purchase.HouseholdId == householdId && ids.Contains(purchase.GoalId)
             select new { purchase.GoalId, purchase.TransactionId,
-                transaction.Description, transaction.OccurredOn }).ToListAsync(ct);
+                transaction.Description, transaction.OccurredOn,
+                purchase.SettlementTransferId }).ToListAsync(ct);
         var linkedAccounts = await (from link in db.GoalContributions.AsNoTracking()
             join transfer in db.Transfers.AsNoTracking() on link.TransferId equals transfer.Id
             where link.HouseholdId == householdId && ids.Contains(link.GoalId)
@@ -259,7 +260,8 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
                     var active = purchases.SingleOrDefault(p => p.TransactionId == x.TransactionId && p.GoalId == g.Id);
                     return new GoalPurchaseView(x.TransactionId, x.Description, x.OccurredOn,
                         Money(active?.Amount ?? 0m), active is not null,
-                        active?.AccountId ?? Guid.Empty, active?.Settled ?? false);
+                        active?.AccountId ?? Guid.Empty, active?.Settled ?? false,
+                        x.SettlementTransferId is not null);
                 }).ToArray(),
                 allocations.Any(x => x.GoalId == g.Id && underfunded.Contains(x.AccountId))
                     || linkedAccounts.Any(x => x.GoalId == g.Id && underfunded.Contains(x.AccountId)),

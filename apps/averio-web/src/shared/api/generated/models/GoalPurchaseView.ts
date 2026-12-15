@@ -47,6 +47,8 @@ export interface GoalPurchaseView {
      * 
      */
     settled: boolean;
+    /** Whether a payment transfer has been matched. */
+    hasSettlement: boolean;
 }
 
 /**
@@ -60,6 +62,7 @@ export function instanceOfGoalPurchaseView(value: object): value is GoalPurchase
     if (!('isActive' in value) || value['isActive'] === undefined) return false;
     if (!('fundingAccountId' in value) || value['fundingAccountId'] === undefined) return false;
     if (!('settled' in value) || value['settled'] === undefined) return false;
+    if (!('hasSettlement' in value) || value['hasSettlement'] === undefined) return false;
     return true;
 }
 
@@ -80,6 +83,7 @@ export function GoalPurchaseViewFromJSONTyped(json: any, ignoreDiscriminator: bo
         'isActive': json['isActive'],
         'fundingAccountId': json['fundingAccountId'],
         'settled': json['settled'],
+        'hasSettlement': json['hasSettlement'],
     };
 }
 
@@ -101,6 +105,7 @@ export function GoalPurchaseViewToJSONTyped(value?: GoalPurchaseView | null, ign
         'isActive': value['isActive'],
         'fundingAccountId': value['fundingAccountId'],
         'settled': value['settled'],
+        'hasSettlement': value['hasSettlement'],
     };
 }
 

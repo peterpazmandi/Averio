@@ -105,7 +105,7 @@ function GoalCard({ goal, allGoals, today, userId, householdId }: Props & { goal
         await refresh(); setAutoAccount(''); setAutoAmount('');
     } });
     const pauseRule = useMutation({ mutationFn: (id: string) => goalApi.pauseRule(householdId, goal.id, id), onSuccess: refresh });
-    const settlement = useMutation({ mutationFn: ({ purchaseId, transferId, version }: { purchaseId: string; transferId: string; version: string }) =>
+    const settlement = useMutation({ mutationFn: ({ purchaseId, transferId, version }: { purchaseId: string; transferId: string | null; version: string | null }) =>
         goalApi.settle(householdId, goal.id, purchaseId, transferId, version), onSuccess: refresh });
     const changeTransfer = useMutation({
         mutationFn: ({ id, version, linked }: { id: string; version: string; linked: boolean }) => linked
@@ -214,7 +214,7 @@ function GoalCard({ goal, allGoals, today, userId, householdId }: Props & { goal
         </div>}
         {!!goal.purchases.length && <div className="space-y-2"><h3 className="font-semibold">{t('goals.purchases')}</h3>{goal.purchases.map(p => <div key={p.transactionId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"><span>{p.occurredOn} · {p.description} · {p.isActive ? money(p.amount) : t('goals.inactivePurchase')}
                 {p.isActive && !p.settled && <span className="ml-2 text-amber-700">{t('goals.pendingSettlement')}</span>}</span>
-                <div className="flex gap-2">{p.isActive && !p.settled && <AverioButton onClick={() => setShowSettlements(!showSettlements)}>{t('goals.coverPurchase')}</AverioButton>}
+                <div className="flex gap-2">{p.hasSettlement && <AverioButton disabled={settlement.isPending} onClick={() => settlement.mutate({ purchaseId: p.transactionId, transferId: null, version: null })}>{t('goals.unmatchTransfer')}</AverioButton>}{p.isActive && !p.settled && <AverioButton onClick={() => setShowSettlements(!showSettlements)}>{t('goals.coverPurchase')}</AverioButton>}
                     <AverioButton disabled={unpurchase.isPending} onClick={() => unpurchase.mutate(p.transactionId)}>{t('goals.unlinkPurchase')}</AverioButton></div>
                 {showSettlements && p.isActive && !p.settled && <div className="basis-full space-y-2"><p>{t('goals.settlementHelp')}</p>{transfers.data?.pages.flatMap(page => page.items).filter(row => row.canModify && !row.isVoided
                     && row.source?.accountId === p.fundingAccountId

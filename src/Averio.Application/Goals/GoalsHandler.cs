@@ -20,7 +20,7 @@ public sealed record GoalView(Guid Id, string Name, string? Description, string 
     IReadOnlyList<GoalActivityView> Activity, IReadOnlyList<GoalAutoRuleView> AutoRules);
 public sealed record GoalAllocationView(Guid Id, Guid AccountId, string AccountName, string Amount, bool CanModify);
 public sealed record GoalPurchaseView(Guid TransactionId, string Description, DateOnly OccurredOn,
-    string Amount, bool IsActive, Guid FundingAccountId, bool Settled);
+    string Amount, bool IsActive, Guid FundingAccountId, bool Settled, bool HasSettlement);
 public sealed record GoalAccountAvailability(Guid AccountId, string Balance, string Reserved,
     string Available, string Committed);
 public sealed record GoalActivityView(Guid Id, string Type, string Amount, DateTimeOffset CreatedAt,

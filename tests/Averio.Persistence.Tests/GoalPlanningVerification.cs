@@ -79,6 +79,16 @@ internal static class GoalPlanningVerification
                 || availability.Reserved != "100" || availability.Committed != "0"
                 || availability.Available != "50")
                 throw new Exception("Settlement must release only the funding account reservation.");
+            await goals.SetPurchaseSettlementAsync(fixture.HouseholdId, carId, purchaseId,
+                null, null, ct);
+            view = (await goals.ListAsync(fixture.HouseholdId, today, ct)).Single(x => x.Id == carId);
+            availability = (await goals.AccountAvailabilityAsync(fixture.HouseholdId, ct))
+                .Single(x => x.AccountId == savingsId);
+            if (view.Purchases.Single() is not { Settled: false, HasSettlement: false }
+                || availability.Reserved != "150" || availability.Committed != "50")
+                throw new Exception("Removing the payment match must restore the pending reservation.");
+            await goals.SetPurchaseSettlementAsync(fixture.HouseholdId, carId, purchaseId,
+                settlementId, transfer.UpdatedAt, ct);
             await goals.CreateAutoRuleAsync(fixture.HouseholdId, repairsId, savingsId, 25m, 1, ct);
             var ruleId = (await goals.ListAsync(fixture.HouseholdId, today, ct))
                 .Single(x => x.Id == repairsId).AutoRules.Single().Id;

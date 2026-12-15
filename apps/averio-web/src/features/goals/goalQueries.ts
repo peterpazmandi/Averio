@@ -8,7 +8,7 @@ export type Goal = {
     version: string; linkedTransferIds: string[];
     allocations: { id: string; accountId: string; accountName: string; amount: string; canModify: boolean }[];
     spent: string; available: string; purchases: { transactionId: string; description: string; occurredOn: string;
-        amount: string; isActive: boolean; fundingAccountId: string; settled: boolean }[];
+        amount: string; isActive: boolean; fundingAccountId: string; settled: boolean; hasSettlement: boolean }[];
     underfunded: boolean;
     plannedMonthlyAmount?: string | null; estimatedCompletion?: string | null; onTrack?: boolean | null;
     activity: { id: string; type: string; amount: string; createdAt: string;
