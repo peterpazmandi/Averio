@@ -43,6 +43,7 @@ test('creation, update and void refresh account choices after conflicts or lost 
         '../dashboard/api/dashboardQueryKeys': { dashboardQueryKeys: { household: () => ['dashboard'] } },
         '../personal-money/personalMoneyQueries': { personalMoneyKeys: { mine: () => ['personal-money'], boundary: () => ['statistics', 'user', 'household', 'boundary-flow'] } },
         '../statistics/reportQueries': { reportKeys: { household: () => ['statistics', 'user', 'household', 'reports'] } },
+        '../goals/goalQueries': { goalKeys: { household: () => ['goals', 'user', 'household'] } },
     });
     const mutations = useTransferMutations('user', 'household');
     for (const operation of ['create', 'update', 'void']) {
@@ -58,7 +59,7 @@ test('creation, update and void refresh account choices after conflicts or lost 
         for (const status of [403, 404, 409]) {
             invalidations.length = 0;
             await mutations[operation].onError(new ApiError(status));
-            assert.equal(invalidations.length, 6, `${operation}: HTTP ${status}`);
+            assert.equal(invalidations.length, 7, `${operation}: HTTP ${status}`);
             assert.ok(invalidations.some(key => key[0] === 'accounts'));
         }
     }

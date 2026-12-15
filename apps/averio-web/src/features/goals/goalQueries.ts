@@ -24,15 +24,18 @@ export type GoalAccountAvailability = { accountId: string; balance: string; rese
     available: string; committed: string };
 
 const root = (householdId: string) => `/api/v1/households/${householdId}/goals`;
+export const goalKeys = {
+    household: (userId: string, householdId: string) => ['goals', userId, householdId] as const,
+};
 export const goalKey = (userId: string, householdId: string, today: string) =>
-    ['goals', userId, householdId, today] as const;
+    [...goalKeys.household(userId, householdId), today] as const;
 export const goalApi = {
     list: (userId: string, householdId: string, today: string) => queryOptions({
         queryKey: goalKey(userId, householdId, today),
         queryFn: ({ signal }) => apiFetch<Goal[]>(`${root(householdId)}?today=${today}`, { signal }),
     }),
     accounts: (userId: string, householdId: string) => queryOptions({
-        queryKey: ['goals', userId, householdId, 'account-availability'],
+        queryKey: [...goalKeys.household(userId, householdId), 'account-availability'],
         queryFn: ({ signal }) => apiFetch<GoalAccountAvailability[]>(`${root(householdId)}/accounts`, { signal }),
     }),
     create: (householdId: string, input: GoalInput) => apiFetch<string>(root(householdId), {
