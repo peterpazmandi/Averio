@@ -7,6 +7,7 @@ import { accountsQueryKeys } from '../accounts/api/accountsQueryKeys';
 import { dashboardQueryKeys } from '../dashboard/api/dashboardQueryKeys';
 import { personalMoneyKeys } from '../personal-money/personalMoneyQueries';
 import { reportKeys } from '../statistics/reportQueries';
+import { goalKeys } from '../goals/goalQueries';
 
 export const transferApi = new TransfersApi(generatedApiConfiguration);
 export const transferKeys = {
@@ -19,6 +20,7 @@ export function useTransferMutations(userId: string, householdId: string) {
     const client = useQueryClient();
     const invalidate = () => Promise.all([
         client.invalidateQueries({ queryKey: transferKeys.all(userId, householdId) }),
+        client.invalidateQueries({ queryKey: goalKeys.household(userId, householdId) }),
         client.invalidateQueries({ queryKey: accountsQueryKeys.household(userId, householdId) }),
         client.invalidateQueries({ queryKey: dashboardQueryKeys.household(userId, householdId) }),
         client.invalidateQueries({ queryKey: personalMoneyKeys.mine(userId, householdId) }),

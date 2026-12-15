@@ -117,6 +117,7 @@ public static class DependencyInjection
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(Guid.Parse).ToHashSet();
         services.AddSingleton(new Averio.Application.Statistics.Reports.StatisticsBetaPlans(premiumIds));
         services.AddScoped<Averio.Application.Statistics.Reports.IStatisticsReportReader, StatisticsReportReader>();
+        services.AddScoped<Averio.Application.Goals.IGoalRepository, GoalRepository>();
         services.AddScoped<Averio.Application.Statistics.GetBoundaryCashFlow.IBoundaryFlowRepository, BoundaryFlowRepository>();
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<IUserSessionService, UserSessionService>();

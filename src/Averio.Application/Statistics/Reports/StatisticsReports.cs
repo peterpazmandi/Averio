@@ -5,6 +5,8 @@ using Averio.Application.Common.Exceptions;
 using Averio.Domain.Accounts;
 using Averio.Domain.Common;
 using Averio.Domain.Households;
+using Averio.Application.Transfers;
+using Averio.Application.Goals;
 
 namespace Averio.Application.Statistics.Reports;
 
@@ -15,7 +17,8 @@ public sealed record StatisticsCategory(Guid? Id, string? SystemKey, string Name
 public sealed record StatisticsTotals(DateOnly From, DateOnly To, string Income, string Expenses, string Contributions,
     IReadOnlyList<StatisticsCategory> Categories);
 public sealed record StatisticsGoal(Guid AccountId, string Name, string? Target, string? Balance, string Contributions,
-    DateTimeOffset Version, bool CanEdit);
+    DateTimeOffset Version, bool CanEdit, DateOnly? TargetDate = null, string? Remaining = null,
+    string? MonthlyRequired = null, string? LinkedContributions = null);
 public sealed record StatisticsRecovery(Guid TransactionId, string Description, string Paid, string Received, string Outstanding);
 public sealed record StatisticsWallet(string Opening, string Granted, string Used, string Closing);
 public sealed record StatisticsOverview(bool Premium, bool ReviewReminder, StatisticsTotals Current, StatisticsTotals Previous,
@@ -29,7 +32,8 @@ public sealed record StatisticsBetaPlans(IReadOnlySet<Guid> Households);
 public interface IStatisticsReportReader
 {
     Task<List<StatisticsAmount>> ReadAsync(StatisticsContext scope, DateOnly from, DateOnly to, CancellationToken ct);
-    Task<List<StatisticsGoal>> GoalsAsync(StatisticsContext scope, HouseholdMember member, DateOnly from, DateOnly to, CancellationToken ct);
+    Task<List<StatisticsGoal>> GoalsAsync(StatisticsContext scope, HouseholdMember member, DateOnly from, DateOnly to, CancellationToken ct,
+        bool allVisible = false);
     Task<List<StatisticsRecovery>> RecoveriesAsync(StatisticsContext scope, DateOnly from, DateOnly to, CancellationToken ct);
     Task<StatisticsWallet?> WalletAsync(StatisticsContext scope, DateOnly from, DateOnly to, CancellationToken ct);
     Task<List<StatisticsEntry>> EntriesAsync(StatisticsContext scope, Guid category, DateOnly from, DateOnly to, int offset, CancellationToken ct);
@@ -37,9 +41,17 @@ public interface IStatisticsReportReader
 }
 
 public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository households, IStatisticsReportReader reader,
-    StatisticsBetaPlans plans, IAccountRepository accounts, IUnitOfWork unit, TimeProvider clock)
+    StatisticsBetaPlans plans, IAccountRepository accounts, IUnitOfWork unit, TimeProvider clock,
+    ITransferRepository transfers, IGoalRepository goals)
 {
     public static string Money(decimal amount) => amount.ToString("0.####", CultureInfo.InvariantCulture);
+    public static decimal? MonthlyRequired(decimal remaining, DateOnly? targetDate, DateOnly today)
+    {
+        if (remaining <= 0m) return 0m;
+        if (targetDate is not { } due || due < today) return null;
+        var months = (due.Year - today.Year) * 12 + due.Month - today.Month + 1;
+        return decimal.Ceiling(remaining / months * 10000m) / 10000m;
+    }
     private async Task<Household> HouseholdAsync(Guid id, CancellationToken ct)
     {
         var user = actor.UserId ?? throw new AuthenticationFailedException();
@@ -144,7 +156,15 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         await tx.CommitAsync(ct);
     }
 
-    public async Task SetGoalAsync(Guid id, Guid accountId, decimal? target, DateTimeOffset version, CancellationToken ct)
+    public async Task<List<StatisticsGoal>> GoalsAsync(Guid id, string currency, bool personal, DateOnly to, CancellationToken ct)
+    {
+        Range(to, to);
+        var (scope, member) = await ScopeAsync(id, currency, personal, false, ct);
+        return await reader.GoalsAsync(scope, member, Start(to), to, ct, true);
+    }
+
+    public async Task SetGoalAsync(Guid id, Guid accountId, decimal? target, DateTimeOffset version, CancellationToken ct,
+        DateOnly? targetDate = null, bool targetDateSpecified = false)
     {
         await using var tx = await unit.BeginTransactionAsync(ct);
         var household = await HouseholdAsync(id, ct);
@@ -154,7 +174,38 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         if (account.Status != AccountStatus.Active || account.Type != AccountType.Savings || account.UpdatedAt != version)
             throw new ConflictException("account_changed", "Error_AccountChanged");
         if (target is <= 0m) throw new BusinessRuleException("invalid_savings_target", "Validation_TransactionAmountInvalid");
-        account.SetSavingsTarget(target, clock.GetUtcNow());
+        var dateToSave = target is null ? null : targetDateSpecified ? targetDate : targetDate ?? account.SavingsTargetDate;
+        if (dateToSave is { } date && date == default || target is null && targetDate is not null)
+            throw new BusinessRuleException("invalid_goal_date", "Error_GoalDateInvalid");
+        account.SetSavingsTarget(target, clock.GetUtcNow(), dateToSave);
+        await unit.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task SetContributionAsync(Guid id, Guid accountId, Guid transferId,
+        DateTimeOffset expectedVersion, bool linked, CancellationToken ct)
+    {
+        await using var tx = await unit.BeginTransactionAsync(ct);
+        var household = await HouseholdAsync(id, ct);
+        var member = household.Members.Single(m => m.UserId == actor.UserId && m.LeftAtUtc == null);
+        await goals.LockTransferAsync(id, transferId, ct);
+        var transfer = await transfers.GetForUpdateAsync(id, member.Id, transferId, ct)
+            ?? throw new NotFoundException("transfer", transferId);
+        var locked = await transfers.GetLockedAccountsAsync(id, transfer.SourceAccountId, transfer.DestinationAccountId, ct);
+        var account = locked.SingleOrDefault(a => a.Id == accountId
+            && (a.Visibility == AccountVisibility.Household || a.Owners.Any(o => o.HouseholdMemberId == member.Id)))
+            ?? throw new NotFoundException("account", accountId);
+        if (!AccountAccess.CanModify(account, member)) throw new ForbiddenException();
+        if (transfer.DestinationAccountId != accountId || transfer.VoidedAt is not null)
+            throw new BusinessRuleException("invalid_goal_transfer", "Error_GoalTransferInvalid");
+        if (transfer.UpdatedAt != expectedVersion)
+            throw new ConflictException("transfer_changed", "Error_TransferChanged");
+        if (linked && (account.Status != AccountStatus.Active || account.Type != AccountType.Savings
+            || account.SavingsTarget is null || transfer.GoalAccountId is not null
+            || await goals.GetContributionAsync(transferId, ct) is not null)
+            || !linked && transfer.GoalAccountId != accountId)
+            throw new ConflictException("goal_contribution_changed", "Error_TransferChanged");
+        transfer.SetGoalAccount(linked ? accountId : null, clock.GetUtcNow());
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }

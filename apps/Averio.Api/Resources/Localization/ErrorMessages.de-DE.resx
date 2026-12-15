@@ -370,6 +370,13 @@
   <data name="Validation_ReimbursementPayment" xml:space="preserve"><value>Wähle einen geeigneten erfassten Geldeingang auf dem Zielkonto. Bestätige den Eingang und prüfe den Restbetrag; lade geänderte Daten neu.</value></data>
   <data name="Error_TransactionLinked" xml:space="preserve"><value>Diese Buchung hat geschützte Verknüpfungen. Entferne sie vor dem Bearbeiten, Stornieren oder Erfassen einer Rückzahlung.</value></data>
   <data name="Error_PaymentDetailsLocked" xml:space="preserve"><value>Konto, Art, Datum, Sichtbarkeit, Positionsbeträge und -struktur, persönliche Geldzuordnung und Stornierung sind durch verknüpfte Zahlungen geschützt. Löse diese Zuordnungen, bevor du diese Angaben änderst.</value></data>
+  <data name="Error_GoalDateInvalid" xml:space="preserve"><value>Ein Zieldatum erfordert einen Zielbetrag.</value></data>
+  <data name="Error_GoalTransferInvalid" xml:space="preserve"><value>Wähle ein aktives Ziel und einen Übertrag auf dessen Sparkonto.</value></data>
+  <data name="Error_GoalChanged" xml:space="preserve"><value>Dieses Ziel wurde geändert. Lade es neu und versuche es noch einmal.</value></data>
+  <data name="Error_GoalAccountInvalid" xml:space="preserve"><value>Wähle ein aktives Konto mit der Währung und Sichtbarkeit des Ziels.</value></data>
+  <data name="Error_GoalAllocationExceedsBalance" xml:space="preserve"><value>Auf diesem Konto ist nicht genug freies Geld für das Ziel verfügbar.</value></data>
+  <data name="Error_GoalAllocationUsed" xml:space="preserve"><value>Diese Zuordnung wurde für einen Kauf verwendet. Löse zuerst den Kauf.</value></data>
+  <data name="Error_GoalPurchaseUnfunded" xml:space="preserve"><value>Finanziere das Ziel vollständig und wähle einen Kauf von einem Konto mit genügend reserviertem Geld.</value></data>
 </root>
 
 

@@ -21,6 +21,15 @@ public sealed class Transfer
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public DateTimeOffset? VoidedAt { get; private set; }
+    public Guid? GoalAccountId { get; private set; }
+
+    public void SetGoalAccount(Guid? accountId, DateTimeOffset now)
+    {
+        if (VoidedAt is not null || accountId == Guid.Empty)
+            throw new InvalidOperationException("A voided transfer cannot fund a goal.");
+        GoalAccountId = accountId;
+        UpdatedAt = NextVersion(now);
+    }
 
     public static Transfer Create(Guid householdId, Guid sourceAccountId,
         Guid destinationAccountId, Guid createdByHouseholdMemberId,

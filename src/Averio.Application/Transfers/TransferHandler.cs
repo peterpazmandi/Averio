@@ -2,9 +2,11 @@ using Averio.Application.Accounts.Common;
 using Averio.Application.PersonalMoney;
 using Averio.Application.Common.Abstractions;
 using Averio.Application.Common.Exceptions;
+using Averio.Application.Goals;
 using Averio.Domain.Accounts;
 using Averio.Domain.Households;
 using Averio.Domain.Transfers;
+using Averio.Domain.Goals;
 using FluentValidation;
 
 namespace Averio.Application.Transfers;
@@ -13,7 +15,7 @@ public sealed class TransferHandler(ICurrentUser currentUser, IHouseholdReposito
     ITransferRepository transfers, IValidator<TransferInput> validator,
     IUnitOfWork unitOfWork, TimeProvider timeProvider,
     Averio.Application.Notifications.IHouseholdActivityNotifications householdNotifications,
-    PersonalMoneyHandler personalMoney)
+    PersonalMoneyHandler personalMoney, IGoalRepository goals)
 {
     public async Task<Guid> CreateAsync(Guid householdId, Guid sourceId, Guid destinationId,
         TransferInput input, CancellationToken ct, string? personalMoneyPurpose = null)
@@ -61,8 +63,15 @@ public sealed class TransferHandler(ICurrentUser currentUser, IHouseholdReposito
         var source = GetWritableAccount(member, locked, transfer.SourceAccountId, true);
         var destination = GetWritableAccount(member, locked, transfer.DestinationAccountId, true);
         ValidateAmounts(source, destination, input);
+        var linkedGoal = await goals.GetContributionAsync(id, ct);
+        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+        var oldContribution = linkedGoal is not null && transfer.OccurredOn <= today ? transfer.ReceivedAmount : 0m;
         transfer.Update(input.SentAmount, input.ReceivedAmount, input.OccurredOn,
             input.Note, timeProvider.GetUtcNow());
+        var newContribution = linkedGoal is not null && transfer.OccurredOn <= today ? transfer.ReceivedAmount : 0m;
+        if (linkedGoal is not null && newContribution != oldContribution)
+            goals.Add(GoalActivity.Create(householdId, linkedGoal.GoalId, "transfer_adjusted",
+                newContribution - oldContribution, timeProvider.GetUtcNow(), member.Id, transferId: id));
         await personalMoney.CorrectTransferAsync(transfer, member, source, destination, ct);
         await unitOfWork.SaveChangesAsync(ct);
         var recipients = await householdNotifications.StageTransferAsync(householdId, member.UserId, transfer.Id, true, ct);
@@ -81,6 +90,10 @@ public sealed class TransferHandler(ICurrentUser currentUser, IHouseholdReposito
         var destination = GetWritableAccount(member, locked, transfer.DestinationAccountId, false);
         if (transfer.VoidedAt is not null) return; // Authorized retries are idempotent.
         CheckVersion(transfer, expectedUpdatedAt);
+        var linkedGoal = await goals.GetContributionAsync(id, ct);
+        if (linkedGoal is not null && transfer.OccurredOn <= DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime))
+            goals.Add(GoalActivity.Create(householdId, linkedGoal.GoalId, "transfer_voided",
+                -transfer.ReceivedAmount, timeProvider.GetUtcNow(), member.Id, transferId: id));
         transfer.Void(timeProvider.GetUtcNow());
         await personalMoney.CorrectTransferAsync(transfer, member, source, destination, ct);
         await unitOfWork.SaveChangesAsync(ct);

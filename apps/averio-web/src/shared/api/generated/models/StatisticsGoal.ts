@@ -47,6 +47,22 @@ export interface StatisticsGoal {
      * 
      */
     canEdit: boolean;
+    /**
+     * 
+     */
+    targetDate?: string | null;
+    /**
+     * 
+     */
+    remaining?: string | null;
+    /**
+     * 
+     */
+    monthlyRequired?: string | null;
+    /**
+     * 
+     */
+    linkedContributions?: string | null;
 }
 
 /**
@@ -80,6 +96,10 @@ export function StatisticsGoalFromJSONTyped(json: any, ignoreDiscriminator: bool
         'contributions': json['contributions'],
         'version': json['version'],
         'canEdit': json['canEdit'],
+        'targetDate': json['targetDate'] === undefined ? undefined : json['targetDate'] === null ? null : json['targetDate'],
+        'remaining': json['remaining'] === undefined ? undefined : json['remaining'] === null ? null : json['remaining'],
+        'monthlyRequired': json['monthlyRequired'] === undefined ? undefined : json['monthlyRequired'] === null ? null : json['monthlyRequired'],
+        'linkedContributions': json['linkedContributions'] === undefined ? undefined : json['linkedContributions'] === null ? null : json['linkedContributions'],
     };
 }
 
@@ -101,6 +121,10 @@ export function StatisticsGoalToJSONTyped(value?: StatisticsGoal | null, ignoreD
         'contributions': value['contributions'],
         'version': value['version'],
         'canEdit': value['canEdit'],
+        'targetDate': value['targetDate'],
+        'remaining': value['remaining'],
+        'monthlyRequired': value['monthlyRequired'],
+        'linkedContributions': value['linkedContributions'],
     };
 }
 

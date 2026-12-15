@@ -70,7 +70,8 @@ internal sealed class TransferRepository(AverioDbContext db) : ITransferReposito
             row.Transfer.OccurredOn, row.SourceVisible && row.DestinationVisible ? row.Transfer.Note : null,
             row.Transfer.CreatedAt, row.Transfer.UpdatedAt, row.Transfer.VoidedAt != null,
             (row.Source.Scope == AccountScope.Household || row.Source.Owners.Any(o => o.HouseholdMemberId == memberId))
-            && (row.Destination.Scope == AccountScope.Household || row.Destination.Owners.Any(o => o.HouseholdMemberId == memberId))));
+            && (row.Destination.Scope == AccountScope.Household || row.Destination.Owners.Any(o => o.HouseholdMemberId == memberId)),
+            row.DestinationVisible ? row.Transfer.GoalAccountId : null));
 
     public Task<TransferResult?> GetVisibleAsync(Guid householdId, Guid memberId, Guid id, CancellationToken ct)
         => Project(Visible(householdId, memberId).Where(row => row.Transfer.Id == id), memberId)

@@ -370,6 +370,13 @@
   <data name="Validation_ReimbursementPayment" xml:space="preserve"><value>Válassz megfelelő rögzített bevételt az igény célkontóján. Erősítsd meg a beérkezést és ellenőrizd a fennmaradó összeget; változás esetén frissíts.</value></data>
   <data name="Error_TransactionLinked" xml:space="preserve"><value>A tranzakció védett kapcsolatokkal rendelkezik. Módosítás, érvénytelenítés vagy pénzvisszatérítés előtt távolítsd el őket.</value></data>
   <data name="Error_PaymentDetailsLocked" xml:space="preserve"><value>A számla, típus, dátum, láthatóság, tételösszegek és tételszerkezet, személyes pénz hozzárendelése és az érvénytelenítés védett, mert a tranzakcióhoz fizetések kapcsolódnak. Ezek módosítása előtt válaszd le a fizetéseket.</value></data>
+  <data name="Error_GoalDateInvalid" xml:space="preserve"><value>Céldátumot csak célösszeggel adhatsz meg.</value></data>
+  <data name="Error_GoalTransferInvalid" xml:space="preserve"><value>Válassz aktív célt és a megtakarítási számlájára érkező átvezetést.</value></data>
+  <data name="Error_GoalChanged" xml:space="preserve"><value>Ez a cél megváltozott. Frissíts, majd próbáld újra.</value></data>
+  <data name="Error_GoalAccountInvalid" xml:space="preserve"><value>Válassz aktív számlát a cél pénznemével és láthatóságával.</value></data>
+  <data name="Error_GoalAllocationExceedsBalance" xml:space="preserve"><value>Nincs elég szabadon felhasználható pénz ezen a számlán a célhoz.</value></data>
+  <data name="Error_GoalAllocationUsed" xml:space="preserve"><value>Ezt az összeget már felhasználtad egy kapcsolt vásárláshoz. Előbb válaszd le a vásárlást.</value></data>
+  <data name="Error_GoalPurchaseUnfunded" xml:space="preserve"><value>Előbb érd el a célösszeget, majd olyan számláról származó vásárlást válassz, amin van elég félretett pénz.</value></data>
 </root>
 
 

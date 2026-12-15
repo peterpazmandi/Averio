@@ -281,7 +281,7 @@ try {
         assert.notEqual(barColors[0], barColors[1], 'Income and expenses use different bar colors');
         assert.equal(await page.getByRole('button', { name: 'Manage goal links' }).count(), 0);
         assert.equal(await page.getByRole('button', { name: 'Goal scenarios' }).count(), 0);
-        assert.ok(await page.getByText('Coming soon', { exact: true }).count() >= 2);
+        assert.ok(await page.getByRole('link', { name: 'Goals', exact: true }).count() >= 1);
         const categories = page.getByRole('heading', { name: 'Spending by category' }).locator('..')
             .getByRole('button', { name: /Groceries|A much longer category name/ });
         assert.equal(await page.getByRole('button', { name: 'Load more', exact: true }).count(), 0,
@@ -762,6 +762,180 @@ try {
             await page.getByRole('dialog').getByRole('link', { name: 'Money back', exact: true }).waitFor();
             await page.keyboard.press('Escape');
         }
+        // A named purpose is independent of the accounts; allocations do not change balances.
+        const goalId = '77777777-7777-4777-8777-777777777777';
+        const accountId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+        const transferId = '88888888-8888-4888-8888-888888888888';
+        const purchaseId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+        let purpose = null;
+        let privatePurpose = null;
+        await page.route(/\/api\/v1\/households\/[^/]+\/goals(\?|$)/, route => {
+            if (route.request().method() === 'POST') {
+                const input = route.request().postDataJSON();
+                purpose = { id: goalId, name: input.name, description: input.description,
+                    currency: input.currency, targetAmount: input.targetAmount, targetDate: input.targetDate,
+                    ownerHouseholdMemberId: null, saved: '0', remaining: input.targetAmount,
+                    monthlyRequired: '25', version: '2026-12-01T00:00:00Z',
+                    linkedTransferIds: [], allocations: [], spent: '0', available: '0', purchases: [],
+                    activity: [], autoRules: [], plannedMonthlyAmount: input.plannedMonthlyAmount, underfunded: false };
+                return route.fulfill({ json: goalId });
+            }
+            return route.fulfill({ json: purpose ? [purpose, ...(privatePurpose ? [privatePurpose] : [])] : [] });
+        });
+        await page.route(/\/goals\/accounts$/, route => route.fulfill({ json: [{ accountId,
+            balance: '500', reserved: purpose ? purpose.saved : '0',
+            available: purpose ? String(500 - Number(purpose.available)) : '500' }] }));
+        await page.route(/\/goals\/[^/]+\/allocations$/, route => {
+            const input = route.request().postDataJSON();
+            purpose.allocations.push({ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+                accountId: input.accountId, accountName: 'Checking', amount: input.amount, canModify: true });
+            purpose.saved = '75'; purpose.remaining = '25'; purpose.available = '75'; purpose.monthlyRequired = '6.25';
+            return route.fulfill({ json: purpose.allocations[0].id });
+        });
+        await page.route(/\/goals\/[^/]+\/contributions\//, route => {
+            purpose.linkedTransferIds = route.request().method() === 'PUT' ? [transferId] : [];
+            purpose.saved = purpose.linkedTransferIds.length ? '100' : '75';
+            purpose.remaining = purpose.linkedTransferIds.length ? '0' : '25';
+            purpose.available = purpose.saved;
+            purpose.monthlyRequired = purpose.linkedTransferIds.length ? '0' : '6.25';
+            return route.fulfill({ status: 204, body: '' });
+        });
+        await page.route(/\/goals\/[^/]+\/auto-rules$/, route => {
+            const input = route.request().postDataJSON();
+            purpose.autoRules.push({ id: 'monthly-rule', ...input, active: true });
+            return route.fulfill({ json: 'monthly-rule' });
+        });
+        await page.route(/\/goals\/[^/]+\/auto-rules\/monthly-rule$/, route => {
+            purpose.autoRules[0].active = false;
+            return route.fulfill({ status: 204, body: '' });
+        });
+        await page.route(/\/goals\/[^/]+\/purchases\//, route => {
+            purpose.purchases = route.request().method() === 'PUT' ? [{ transactionId: purchaseId, description: 'Car deposit', occurredOn: '2026-12-02', amount: '20', isActive: true }] : [];
+            purpose.spent = purpose.purchases.length ? '20' : '0';
+            purpose.available = purpose.purchases.length ? '80' : '100';
+            return route.fulfill({ status: 204, body: '' });
+        });
+        await page.route(/\/accounts\?/, route => route.fulfill({ json: [{ id: accountId, householdId,
+            name: 'Checking', type: 'Checking', scope: 'Household', visibility: 'Household',
+            status: 'Active', currency: 'EUR', owners: [], currentBalanceAmount: '500',
+            balanceAnchorAmount: '500', balanceAnchorDate: '2026-12-01', includeInHouseholdReports: true,
+            updatedAt: '2026-12-01T00:00:00Z' }] }));
+        await page.route(/\/transfers\?/, route => route.fulfill({ json: { hasMore: false, items: [
+            { id: transferId, occurredOn: '2026-12-01',
+                createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
+                source: { accountId: 'source', accountName: 'Checking', currency: 'EUR', amount: '25' },
+                destination: { accountId, accountName: 'Checking', currency: 'EUR', amount: '25' },
+                note: null, isVoided: false, canModify: true, goalAccountId: null },
+            { id: '99999999-9999-4999-8999-999999999999', occurredOn: '2026-12-01',
+                createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
+                source: null,
+                destination: { accountId, accountName: 'Checking', currency: 'EUR', amount: '1000' },
+                note: null, isVoided: false, canModify: false, goalAccountId: null },
+        ] } }));
+        await page.route(/\/transactions\?/, route => route.fulfill({ json: { hasMore: false, items: [
+            { id: purchaseId, accountId, currency: 'EUR', kind: 'Expense', status: 'Posted', canModify: true,
+                amount: '20', description: 'Car deposit', occurredOn: '2026-12-02',
+                createdAt: '2026-12-02T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z', items: [], labels: [] },
+        ] } }));
+        await page.goto(origin + '/app/goals');
+        await page.getByRole('button', { name: 'New goal' }).first().click();
+        await page.getByRole('textbox', { name: 'Goal name' }).fill('New car');
+        await page.getByRole('textbox', { name: 'Target amount' }).fill('100');
+        await page.getByLabel('Target date (optional)').fill('2027-03-01');
+        await page.getByRole('button', { name: 'Save goal' }).click();
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        await page.getByRole('heading', { name: 'New car' }).waitFor();
+        assert.equal(await page.getByRole('combobox', { name: 'Account', exact: true }).count(), 0,
+            'The overview hides allocation and automation forms');
+        await page.getByRole('button', { name: 'Set aside', exact: true }).click();
+        const fundingDialog = page.getByRole('dialog');
+        await fundingDialog.getByRole('heading', { name: 'Set aside for New car' }).waitFor();
+        const fundingBounds = await fundingDialog.boundingBox();
+        if (width === 375) assert.ok(fundingBounds.width <= 375 && fundingBounds.y + fundingBounds.height >= 899,
+            'Funding uses a bottom sheet on mobile');
+        else assert.ok(fundingBounds.x > 0 && fundingBounds.y > 0 && fundingBounds.width <= 900,
+            'Funding uses a centered dialog on desktop');
+        await page.getByRole('combobox', { name: 'Account', exact: true }).first().selectOption(accountId);
+        await fundingDialog.getByText('€500.00 unallocated', { exact: true }).waitFor();
+        await page.getByRole('textbox', { name: 'Amount' }).first().fill('75');
+        await fundingDialog.getByRole('button', { name: 'Set aside', exact: true }).click();
+        await fundingDialog.waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: 'Details', exact: true }).click();
+        await page.waitForURL(/goal=/);
+        await page.getByText('€25.00', { exact: true }).waitFor();
+        await page.getByLabel('Actions for New car', { exact: true }).click();
+        await page.getByRole('button', { name: 'Edit', exact: true }).click();
+        await page.getByRole('dialog').getByRole('heading', { name: 'Edit', exact: true }).waitFor();
+        await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).last().click();
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        await page.getByLabel('Actions for New car', { exact: true }).click();
+        await page.getByRole('button', { name: 'Delete', exact: true }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).last().click();
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        assert.ok(page.url().includes('goal='), 'Cancelling deletion preserves the detail view');
+        await page.getByRole('button', { name: 'Release', exact: true }).click();
+        await page.getByRole('dialog').getByText(/Release €75.00 reserved in Checking/).waitFor();
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        await page.getByRole('tab', { name: 'Automation', exact: true }).click();
+        await page.getByText('No automatic allocations set up.').waitFor();
+        await page.getByRole('button', { name: 'Create rule', exact: true }).click();
+        await page.getByRole('dialog').getByRole('combobox', { name: 'Account', exact: true }).selectOption(accountId);
+        await page.getByRole('dialog').getByRole('textbox', { name: 'Amount', exact: true }).fill('10');
+        await page.getByRole('dialog').getByRole('spinbutton').fill('5');
+        await page.getByRole('dialog').getByRole('button', { name: 'Create rule', exact: true }).click();
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        await page.getByText('€10.00 from Checking on day 5 each month', { exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Pause', exact: true }).click();
+        await page.getByText('Paused', { exact: true }).waitFor();
+        await page.getByRole('tab', { name: 'Activity', exact: true }).click();
+        await page.getByText('Your goal activity will appear here.').waitFor();
+        await page.getByRole('tab', { name: 'Activity', exact: true }).press('Home');
+        await page.getByRole('tab', { name: 'Overview', exact: true, selected: true }).waitFor();
+        await page.getByRole('tab', { name: 'Activity', exact: true }).click();
+        await page.reload();
+        await page.getByRole('tab', { name: 'Activity', exact: true, selected: true }).waitFor();
+        await page.getByRole('tab', { name: 'Overview', exact: true }).click();
+        await page.getByRole('button', { name: 'Link a transfer' }).click();
+        await page.getByRole('button', { name: 'Set aside transfer' }).click();
+        await page.getByRole('button', { name: 'Unlink' }).waitFor();
+        assert.equal(await page.getByRole('button', { name: 'Set aside transfer' }).count(), 0,
+            'A private counterparty does not appear in the contribution picker');
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: 'Link purchase' }).first().click();
+        await page.getByText('Car deposit').waitFor();
+        await page.getByRole('combobox', { name: 'Account holding the reserved money' }).selectOption(accountId);
+        await page.getByRole('button', { name: 'Link purchase' }).last().click();
+        await page.waitForFunction(() => document.querySelector('dialog[open]')?.getAttribute('aria-busy') === 'false');
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        await page.getByText('€80.00 still reserved').waitFor();
+        await page.getByText('€100.00', { exact: true }).first().waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
+            'Goal card remains within the viewport');
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({ path: `../../test-results/statistics/goals-detail-${width}-${premium}.png`, fullPage: true });
+        purpose.currency = 'HUF'; purpose.saved = '1000000'; purpose.targetAmount = '15000000';
+        purpose.remaining = '14000000'; purpose.monthlyRequired = '1076923.077'; purpose.plannedMonthlyAmount = '120000';
+        purpose.estimatedCompletion = '2036-08-01'; purpose.onTrack = false;
+        await page.evaluate(() => localStorage.setItem('i18nextLng', 'hu'));
+        await page.reload();
+        await page.getByText('2036. augusztus', { exact: true }).waitFor();
+        await page.getByText(/^1\s*076\s*923\s*Ft$/).waitFor();
+        await page.getByRole('button', { name: 'Összes cél', exact: true }).click();
+        assert.equal(await page.locator('main').getByRole('combobox').count(), 0, 'Compact overview contains no account or automation selectors');
+        await page.getByRole('button', { name: 'Részletek', exact: true }).waitFor();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({ path: `../../test-results/statistics/goals-overview-${width}-${premium}.png`, fullPage: true });
+        privatePurpose = { ...purpose, id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', name: 'Private trip', ownerHouseholdMemberId: 'private-member' };
+        await page.goto(origin + '/app');
+        const sharedGoals = page.getByRole('heading', { name: 'Közös célok', exact: true }).locator('..');
+        await sharedGoals.getByRole('link', { name: /New car/ }).waitFor();
+        assert.equal(await sharedGoals.getByText('Private trip', { exact: true }).count(), 0,
+            'Shared dashboard goals exclude personal goals');
+        await sharedGoals.getByRole('link', { name: /New car/ }).click();
+        await page.getByRole('tab', { name: 'Áttekintés', exact: true, selected: true }).waitFor();
         assert.deepEqual(errors, []);
         await page.close();
     }

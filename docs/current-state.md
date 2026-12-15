@@ -145,9 +145,28 @@ first forecast day; their original due dates remain visible.
 Premium report actions appear beside their related Statistics content; free
 households see the premium information dialog instead. Premium dialogs identify
 the report scope and currency, and the forecast explicitly starts from today.
-Goal management and goal scenarios remain marked as coming soon;
-existing savings-target data is retained. ADR-064 describes goal management as
-implemented, but the current UI intentionally keeps it unavailable.
+Purpose goals have their own name, target, currency, optional deadline, and
+household or personal owner. They do not require a savings account. A member can
+earmark an amount from an eligible account without changing its ledger balance,
+or link an existing transfer into the goal. The same account money cannot be
+newly allocated to multiple goals beyond its current unallocated balance.
+Linked transfers remain intact; their current received amount funds the goal,
+and voided transfers cease to fund it. A completed goal may link a posted
+expense as a separate purchase. The user chooses which allocated account covers
+the purchase, including when a checking or credit card account paid it. Funded
+progress remains visible and the expense stays in ordinary expense totals. If
+the money is in another account, it stays committed until a matching transfer
+from the funding account to the paying account is linked. Edits and voids of
+that transfer restore the pending state. The Goals, Accounts, and dashboard
+surfaces show reserved and unallocated balances by currency. Allocations can
+move atomically between compatible goals; an activity timeline explains the
+change. A planned monthly amount provides an estimated completion date and
+on-track status. Optional monthly rules allocate only money currently available
+and retry after an insufficient-balance night, at most once per month. Shared goal allocations use
+household-visible accounts, and private goals are visible only to their owner.
+Existing savings-account targets remain supported in Statistics, including
+undated targets, but they are separate from purpose goals. Goal scenarios remain
+a separate Premium statistics tool.
 
 The dashboard category card shows month-to-date household-reportable expenses using daily aggregates through today (UTC), separate currencies, exact totals, and the largest four direct categories plus Other. Unlike the gross cash-flow report, these category aggregates reflect net item expenses after refunds and exclude boundary transfers; their totals therefore need not match Statistics cash-flow expenses. See [Dashboard category spending](dashboard-category-spending.md).
 

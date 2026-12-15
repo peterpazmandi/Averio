@@ -18,6 +18,7 @@ builder.Services.AddScoped<Averio.Application.Notifications.INotificationChangeP
 builder.Services.AddScoped<ICurrentUser, WorkerCurrentUser>();
 builder.Services.AddSingleton<RecurringBatch>();
 builder.Services.AddSingleton<RecurringAllowanceBatch>();
+builder.Services.AddSingleton<GoalAutoAllocationBatch>();
 builder.Services.AddHostedService<NightlyMaintenanceWorker>();
 builder.Services.AddHostedService<MorningNotificationEmailWorker>();
 builder.Services.AddHostedService<WebPushDeliveryWorker>();

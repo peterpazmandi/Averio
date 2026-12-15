@@ -19,6 +19,11 @@ import {
     ForecastAccountToJSON,
 } from '../models/ForecastAccount';
 import {
+    type GoalContributionRequest,
+    GoalContributionRequestFromJSON,
+    GoalContributionRequestToJSON,
+} from '../models/GoalContributionRequest';
+import {
     type SavingsTargetRequest,
     SavingsTargetRequestFromJSON,
     SavingsTargetRequestToJSON,
@@ -28,6 +33,11 @@ import {
     StatisticsEntryFromJSON,
     StatisticsEntryToJSON,
 } from '../models/StatisticsEntry';
+import {
+    type StatisticsGoal,
+    StatisticsGoalFromJSON,
+    StatisticsGoalToJSON,
+} from '../models/StatisticsGoal';
 import {
     type StatisticsOverview,
     StatisticsOverviewFromJSON,
@@ -121,6 +131,44 @@ export interface ApiV1HouseholdsHouseholdIdStatisticsForecastGetRequest {
     personal?: boolean;
 }
 
+export interface ApiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDeleteRequest {
+    /**
+     * 
+     */
+    householdId: string;
+    /**
+     * 
+     */
+    accountId: string;
+    /**
+     * 
+     */
+    transferId: string;
+    /**
+     * 
+     */
+    version: string;
+}
+
+export interface ApiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPutRequest {
+    /**
+     * 
+     */
+    householdId: string;
+    /**
+     * 
+     */
+    accountId: string;
+    /**
+     * 
+     */
+    transferId: string;
+    /**
+     * 
+     */
+    goalContributionRequest: GoalContributionRequest;
+}
+
 export interface ApiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdPutRequest {
     /**
      * 
@@ -134,6 +182,25 @@ export interface ApiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdPutRequest {
      * 
      */
     savingsTargetRequest: SavingsTargetRequest;
+}
+
+export interface ApiV1HouseholdsHouseholdIdStatisticsGoalsGetRequest {
+    /**
+     * 
+     */
+    householdId: string;
+    /**
+     * 
+     */
+    to: string;
+    /**
+     * 
+     */
+    currency?: string;
+    /**
+     * 
+     */
+    personal?: boolean;
 }
 
 export interface ApiV1HouseholdsHouseholdIdStatisticsOverviewGetRequest {
@@ -415,6 +482,143 @@ export class StatisticsReportsApi extends runtime.BaseAPI {
     }
 
     /**
+     * Creates request options for apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDelete without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDeleteRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDeleteRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDelete().'
+            );
+        }
+
+        if (requestParameters['accountId'] == null) {
+            throw new runtime.RequiredError(
+                'accountId',
+                'Required parameter "accountId" was null or undefined when calling apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDelete().'
+            );
+        }
+
+        if (requestParameters['transferId'] == null) {
+            throw new runtime.RequiredError(
+                'transferId',
+                'Required parameter "transferId" was null or undefined when calling apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDelete().'
+            );
+        }
+
+        if (requestParameters['version'] == null) {
+            throw new runtime.RequiredError(
+                'version',
+                'Required parameter "version" was null or undefined when calling apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDelete().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['version'] != null) {
+            queryParameters['version'] = requestParameters['version'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/api/v1/households/{householdId}/statistics/goals/{accountId}/contributions/{transferId}`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{transferId}', encodeURIComponent(String(requestParameters['transferId'])));
+
+        return {
+            path: urlPath,
+            method: 'DELETE',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDeleteRaw(requestParameters: ApiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDeleteRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDelete(requestParameters: ApiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdDeleteRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPut without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPutRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPutRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPut().'
+            );
+        }
+
+        if (requestParameters['accountId'] == null) {
+            throw new runtime.RequiredError(
+                'accountId',
+                'Required parameter "accountId" was null or undefined when calling apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPut().'
+            );
+        }
+
+        if (requestParameters['transferId'] == null) {
+            throw new runtime.RequiredError(
+                'transferId',
+                'Required parameter "transferId" was null or undefined when calling apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPut().'
+            );
+        }
+
+        if (requestParameters['goalContributionRequest'] == null) {
+            throw new runtime.RequiredError(
+                'goalContributionRequest',
+                'Required parameter "goalContributionRequest" was null or undefined when calling apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPut().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/api/v1/households/{householdId}/statistics/goals/{accountId}/contributions/{transferId}`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{transferId}', encodeURIComponent(String(requestParameters['transferId'])));
+
+        return {
+            path: urlPath,
+            method: 'PUT',
+            headers: headerParameters,
+            query: queryParameters,
+            body: GoalContributionRequestToJSON(requestParameters['goalContributionRequest']),
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPutRaw(requestParameters: ApiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPutRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPut(requestParameters: ApiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdContributionsTransferIdPutRaw(requestParameters, initOverrides);
+    }
+
+    /**
      * Creates request options for apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdPut without sending the request
      */
     async apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdPutRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdPutRequest): Promise<runtime.RequestOpts> {
@@ -472,6 +676,68 @@ export class StatisticsReportsApi extends runtime.BaseAPI {
      */
     async apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdPut(requestParameters: ApiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.apiV1HouseholdsHouseholdIdStatisticsGoalsAccountIdPutRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for apiV1HouseholdsHouseholdIdStatisticsGoalsGet without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdStatisticsGoalsGetRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdStatisticsGoalsGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdStatisticsGoalsGet().'
+            );
+        }
+
+        if (requestParameters['to'] == null) {
+            throw new runtime.RequiredError(
+                'to',
+                'Required parameter "to" was null or undefined when calling apiV1HouseholdsHouseholdIdStatisticsGoalsGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['currency'] != null) {
+            queryParameters['currency'] = requestParameters['currency'];
+        }
+
+        if (requestParameters['personal'] != null) {
+            queryParameters['personal'] = requestParameters['personal'];
+        }
+
+        if (requestParameters['to'] != null) {
+            queryParameters['to'] = requestParameters['to'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/api/v1/households/{householdId}/statistics/goals`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdStatisticsGoalsGetRaw(requestParameters: ApiV1HouseholdsHouseholdIdStatisticsGoalsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<StatisticsGoal>>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdStatisticsGoalsGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(StatisticsGoalFromJSON));
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdStatisticsGoalsGet(requestParameters: ApiV1HouseholdsHouseholdIdStatisticsGoalsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<StatisticsGoal>> {
+        const response = await this.apiV1HouseholdsHouseholdIdStatisticsGoalsGetRaw(requestParameters, initOverrides);
+        return await response.value();
     }
 
     /**

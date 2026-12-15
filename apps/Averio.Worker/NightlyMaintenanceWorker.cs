@@ -11,6 +11,7 @@ namespace Averio.Worker;
 internal sealed class NightlyMaintenanceWorker(
     RecurringBatch recurring,
     RecurringAllowanceBatch allowance,
+    GoalAutoAllocationBatch goals,
     IServiceScopeFactory scopes,
     ReceiptOptions receipts,
     IOptions<ReceiptStorageOptions> storage,
@@ -28,6 +29,7 @@ internal sealed class NightlyMaintenanceWorker(
 
             await NightlyJobRetry.RunAsync("Recurring transactions", recurring.RunAsync, clock, logger, stoppingToken);
             await NightlyJobRetry.RunAsync("Recurring allowances", allowance.RunAsync, clock, logger, stoppingToken);
+            await NightlyJobRetry.RunAsync("Goal allocations", goals.RunAsync, clock, logger, stoppingToken);
             await NightlyJobRetry.RunAsync("Notification reminders", ReconcileNotificationsAsync, clock, logger, stoppingToken);
             if (receipts.Enabled || !string.IsNullOrWhiteSpace(storage.Value.Bucket))
                 await NightlyJobRetry.RunAsync("Receipt cleanup", CleanupReceiptsAsync, clock, logger, stoppingToken);

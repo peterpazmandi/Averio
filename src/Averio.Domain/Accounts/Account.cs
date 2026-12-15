@@ -18,14 +18,18 @@ public sealed class Account
     public bool IncludeInHouseholdReports { get; private set; }
     public CurrencyCode Currency { get; private set; }
     public decimal? SavingsTarget { get; private set; }
+    public DateOnly? SavingsTargetDate { get; private set; }
 
-    public void SetSavingsTarget(decimal? target, DateTimeOffset now)
+    public void SetSavingsTarget(decimal? target, DateTimeOffset now, DateOnly? targetDate = null)
     {
         if (Type != AccountType.Savings || Status != AccountStatus.Active)
             throw new InvalidOperationException("Goals require an active savings account.");
         if (target is decimal value && (value <= 0m || value > 999999999999999.9999m || decimal.Round(value, 4) != value))
             throw new ArgumentOutOfRangeException(nameof(target));
+        if (targetDate is { } date && date == default || target is null && targetDate is not null)
+            throw new ArgumentOutOfRangeException(nameof(targetDate));
         SavingsTarget = target;
+        SavingsTargetDate = targetDate;
         UpdatedAt = NextVersion(now);
     }
 
@@ -135,7 +139,7 @@ public sealed class Account
 
         Name = validated.Name;
         Type = validated.Type;
-        if (Type != AccountType.Savings) SavingsTarget = null;
+        if (Type != AccountType.Savings) { SavingsTarget = null; SavingsTargetDate = null; }
         Visibility = validated.Visibility;
         IncludeInHouseholdReports = validated.IncludeInHouseholdReports;
         _owners.RemoveAll(owner => !ownerHouseholdMemberIds.Contains(owner.HouseholdMemberId));

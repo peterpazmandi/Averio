@@ -407,7 +407,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                 <span className="text-primary-600 dark:text-primary-300"><ConceptIcon name="goals" /></span>
                                 {t('stats.goals')}
                             </div>
-                            <span className="mt-3 inline-block rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{t('concept.soon')}</span>
+                            <Link to="/app/goals" className="mt-3 inline-block font-semibold text-primary-700 underline dark:text-primary-300">{t('goals.title')}</Link>
                         </AverioCard>
                     </div>
                 </>

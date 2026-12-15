@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { accountsQueries } from '../api/accountsQueries';
 import { useAccountMutations } from '../api/useAccountMutations';
 import { AccountCard } from './AccountCard';
+import { goalApi } from '../../goals/goalQueries';
 import { ConceptIcon } from '../../../shared/components/concept/ConceptIcon';
 import '../accounts.css';
 
@@ -23,6 +24,7 @@ export function AccountsPage({ userId, householdId }: { userId: string; househol
     const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase().trim();
     function reset() { setSearch(''); setScope('All'); setCurrency('All'); setIncludeArchived(false); searchInput.current?.focus(); }
     const accounts = useQuery(accountsQueries.list(userId, householdId, includeArchived));
+    const goalAvailability = useQuery(goalApi.accounts(userId, householdId));
     const owners = useQuery(accountsQueries.ownerOptions(userId, householdId));
     const mutations = useAccountMutations(userId, householdId);
     const busy = mutations.create.isPending || mutations.update.isPending || mutations.archive.isPending || mutations.restore.isPending;
@@ -91,6 +93,7 @@ export function AccountsPage({ userId, householdId }: { userId: string; househol
             {accounts.isSuccess && (visible.length === 0 ? <p className="av-subtle">{t('accountManagement.empty')}</p> :
                 <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {visible.map(account => <li key={account.id} className="min-w-0"><AccountCard account={account}
+                        goalAvailability={goalAvailability.data?.find(row => row.accountId === account.id)}
                         currentMemberId={owners.data?.currentMemberId} busy={busy}
                         onArchive={() => mutations.archive.mutateAsync(account.id)}
                         onRestore={() => mutations.restore.mutateAsync(account.id)} /></li>)}

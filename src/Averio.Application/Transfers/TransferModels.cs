@@ -27,7 +27,7 @@ public sealed record TransferQuery(DateOnly? From, DateOnly? To, Guid? AccountId
 public sealed record TransferSide(Guid AccountId, string AccountName, string Currency, decimal Amount);
 public sealed record TransferResult(Guid Id, TransferSide? Source, TransferSide? Destination,
     DateOnly OccurredOn, string? Note, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    bool IsVoided, bool CanModify);
+    bool IsVoided, bool CanModify, Guid? GoalAccountId = null);
 public sealed record TransferPage(IReadOnlyList<TransferResult> Items, bool HasMore);
 
 public interface ITransferRepository

@@ -64,7 +64,7 @@ public sealed class TransfersController(TransferHandler handler) : ControllerBas
 
     private static TransferResponse Map(TransferResult result)
         => new(result.Id, Side(result.Source), Side(result.Destination), result.OccurredOn,
-            result.Note, result.CreatedAt, result.UpdatedAt, result.IsVoided, result.CanModify);
+            result.Note, result.CreatedAt, result.UpdatedAt, result.IsVoided, result.CanModify, result.GoalAccountId);
 
     private static TransferSideResponse? Side(TransferSide? side)
         => side is null ? null : new(side.AccountId, side.AccountName, side.Currency, DecimalAmountMapper.Format(side.Amount));

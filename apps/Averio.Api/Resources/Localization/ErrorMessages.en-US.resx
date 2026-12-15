@@ -370,6 +370,13 @@
   <data name="Validation_ReimbursementPayment" xml:space="preserve"><value>Choose an eligible recorded income in the claim destination account. Confirm receipt and check the remaining amount; refresh if the records changed.</value></data>
   <data name="Error_TransactionLinked" xml:space="preserve"><value>This transaction has protected links. Remove the links before editing, voiding or refunding it.</value></data>
   <data name="Error_PaymentDetailsLocked" xml:space="preserve"><value>Account, type, date, visibility, item amounts and structure, Personal Money allocation and voiding are protected because this transaction has linked payments. Unlink those payments before changing these details.</value></data>
+  <data name="Error_GoalDateInvalid" xml:space="preserve"><value>A target date requires a goal amount.</value></data>
+  <data name="Error_GoalTransferInvalid" xml:space="preserve"><value>Choose an active goal and a transfer into its savings account.</value></data>
+  <data name="Error_GoalChanged" xml:space="preserve"><value>This goal changed. Reload it and try again.</value></data>
+  <data name="Error_GoalAccountInvalid" xml:space="preserve"><value>Choose an active account with the goal’s currency and visibility.</value></data>
+  <data name="Error_GoalAllocationExceedsBalance" xml:space="preserve"><value>This account does not have enough unallocated money for the goal.</value></data>
+  <data name="Error_GoalAllocationUsed" xml:space="preserve"><value>This allocation has been used for a linked purchase. Unlink the purchase first.</value></data>
+  <data name="Error_GoalPurchaseUnfunded" xml:space="preserve"><value>Fully fund the goal and use a purchase from an account with enough reserved money.</value></data>
 </root>
 
 

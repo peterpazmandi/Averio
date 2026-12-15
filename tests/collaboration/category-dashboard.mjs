@@ -208,7 +208,7 @@ export async function verifyCategoryDashboard({ fixture: f, password, session, o
         await localized.getByTestId('category-spending-total').waitFor();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
         assert.equal(await localized.evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
-        assert.ok(await page.locator('.av-bento > div').evaluateAll(cards => cards.length >= 8 && cards.every(card => {
+        assert.ok(await page.getByTestId('dashboard-grid').locator(':scope > div').evaluateAll(cards => cards.length >= 8 && cards.every(card => {
             const style = getComputedStyle(card);
             return style.borderLeftWidth === '3px' && style.borderLeftColor !== style.borderRightColor;
         })));
