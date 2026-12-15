@@ -8,13 +8,14 @@ import { useTranslation } from 'react-i18next';
 import {
     formatDecimalAmount,
     subtractDecimalAmounts,
-    sumDecimalAmounts,
 } from '../../../shared/money/decimalAmount';
 import { AverioCard } from '../../../shared/components/ui/AverioCard';
 import { ConceptIcon } from '../../../shared/components/concept/ConceptIcon';
 import { AccountOwnershipSummary } from '../../accounts/components/AccountOwnershipSummary';
 import { dashboardQueries } from '../api/dashboardQueries';
 import { CashFlowChart } from '../../statistics/CashFlowChart';
+import { GoalProgress } from '../../goals/GoalSummary';
+import { formatGoalAmount } from '../../goals/goalPresentation';
 import { goalApi } from '../../goals/goalQueries';
 import { format } from 'date-fns';
 
@@ -24,7 +25,6 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
     const { t, i18n } = useTranslation();
     const dashboardQuery = useQuery(dashboardQueries.household(userId, householdId));
     const goalQuery = useQuery(goalApi.list(userId, householdId, format(new Date(), 'yyyy-MM-dd')));
-    const goalAccounts = useQuery(goalApi.accounts(userId, householdId));
 
     if (dashboardQuery.isPending) {
         return <p role="status">{t('common.status.loading')}</p>;
@@ -94,7 +94,7 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                 <Link className="av-btn" to="/app/accounts">{t('dashboard.manageAccounts')}</Link>
             </div>
 
-            <div className="av-bento">
+            <div className="grid grid-cols-12 items-start gap-4">
                 <AverioCard className="col-span-12 space-y-4 xl:col-span-4" aria-label={t('concept.balanceTitle')}>
                     <h3 className="flex items-center text-sm font-semibold text-slate-600 dark:text-slate-300" aria-label={t('concept.balanceTitle')}><span className="min-w-0">{t('concept.balanceTitle')}</span> <InfoPopover label={t('concept.balanceTitle')}>{t('concept.balanceHelp')}</InfoPopover></h3>
                     {dashboard.householdBalances.length === 0 ? (
@@ -122,7 +122,7 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                     </div>
                 </AverioCard>
 
-                <AverioCard className="av-span-8">
+                <AverioCard className="col-span-12 xl:col-span-8">
                     <div className="av-card-head">
                         <div>
                             <h3 aria-label={t('transactionManagement.dashboardCashFlow')}>{t('transactionManagement.dashboardCashFlow')} <InfoPopover label={t('transactionManagement.dashboardCashFlow')}>{t('transactionManagement.dashboardCashFlowHelp') + '\n\n' + t('transactionManagement.reportingNote') + '\n\n' + t('stats.scaleHelp')}</InfoPopover></h3>
@@ -150,7 +150,7 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                     )}
                 </AverioCard>
 
-                <AverioCard className="av-span-4" aria-label={t('transactionManagement.dashboardMonth')}>
+                <AverioCard className="col-span-12 space-y-4 md:col-span-6 xl:col-span-4" aria-label={t('transactionManagement.dashboardMonth')}>
                     <div className="av-card-head">
                         <div>
                             <h3 aria-label={t('transactionManagement.dashboardMonth')}>{t('transactionManagement.dashboardMonth')} <InfoPopover label={t('transactionManagement.dashboardMonth')}>{t('concept.monthHelp')}</InfoPopover></h3>
@@ -194,30 +194,25 @@ export function DashboardPage({ userId, householdId }: DashboardPageProps) {
                 </AverioCard>
 
                 <CategorySpendingCard key={`${userId}:${householdId}`} userId={userId} householdId={householdId} reportingCurrency={dashboard.reportingCurrency} />
-                <AverioCard className="av-span-4 space-y-3">
-                    <div className="flex items-center justify-between gap-2"><h3 className="font-bold">{t('concept.goalsTitle')}</h3>
-                        <Link to="/app/goals" className="font-semibold text-primary-700 underline dark:text-primary-300">{t('goals.title')}</Link></div>
+                <AverioCard className="col-span-12 space-y-4 md:col-span-6 xl:col-span-4">
+                    <h3 className="font-bold">{t('concept.goalsTitle')}</h3>
                     {goalQuery.isPending && <p role="status">{t('common.status.loading')}</p>}
                     {goalQuery.isError && <p role="alert">{t('goals.loadError')}</p>}
-                    {goalAccounts.isSuccess && (['Household', 'Private'] as const).flatMap(visibility => ['EUR', 'USD', 'HUF'].map(currency => {
-                        const rows = goalAccounts.data.filter(row => dashboard.accounts.some(account => account.id === row.accountId
-                            && account.currency === currency && account.visibility === visibility));
-                        if (!rows.length) return null;
-                        return <div key={`${visibility}:${currency}`} className="grid grid-cols-2 gap-2 rounded-xl bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">
-                            <span className="col-span-2 font-semibold">{t(visibility === 'Household' ? 'goals.household' : 'goals.private')} · {currency}</span>
-                            <span>{t('goals.accountReserved')}: <b>{money(sumDecimalAmounts(rows.map(row => row.reserved)), currency)}</b></span>
-                            <span>{t('goals.accountFree')}: <b>{money(sumDecimalAmounts(rows.map(row => row.available)), currency)}</b></span>
-                        </div>;
-                    }))}
-                    {goalQuery.data?.slice(0, 3).map(goal =>
-                        <div key={goal.id} className="grid gap-1 border-b border-slate-200 pb-2 text-sm dark:border-slate-700">
-                            <span className="font-semibold">{goal.name} · {t(goal.ownerHouseholdMemberId ? 'goals.private' : 'goals.household')}</span>
-                            <span>{t('goals.saved')}: {money(goal.saved, goal.currency)} · {t('goals.remaining')}: {money(goal.remaining, goal.currency)}</span>
-                        </div>)}
-                    {goalQuery.isSuccess && !goalQuery.data.length && <p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.dashboardEmpty')}</p>}
+                    {goalQuery.data?.filter(goal => !goal.ownerHouseholdMemberId).slice(0, 3).map(goal =>
+                        <Link key={goal.id} to="/app/goals" search={{ goal: goal.id }}
+                            className="block space-y-2 rounded-xl p-2 text-sm transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-primary-500 dark:hover:bg-slate-800">
+                            <span className="block break-words font-semibold">{goal.name}</span>
+                            <span className="block text-xs tabular-nums text-slate-600 dark:text-slate-300">
+                                {formatGoalAmount(goal.saved, goal.currency, language)} / {formatGoalAmount(goal.targetAmount, goal.currency, language)}
+                            </span>
+                            <GoalProgress goal={goal} />
+                        </Link>)}
+                    {goalQuery.isSuccess && !goalQuery.data.some(goal => !goal.ownerHouseholdMemberId)
+                        && <p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.dashboardEmpty')}</p>}
+                    <Link to="/app/goals" className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-primary-700 focus-visible:outline-2 focus-visible:outline-primary-500 dark:text-primary-300">{t('goals.allGoals')}</Link>
                 </AverioCard>
 
-                <AverioCard className="av-span-8">
+                <AverioCard className="col-span-12 xl:col-span-8">
                     <div className="av-card-head">
                         <div>
                             <h3 aria-label={t('transactionManagement.latest')}>{t('transactionManagement.latest')} <InfoPopover label={t('transactionManagement.latest')}>{t('concept.transactionsHelp')}</InfoPopover></h3>

@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { format } from 'date-fns';
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { AverioDialog } from '../../shared/components/ui/AverioDialog';
+import { GoalSummary } from './GoalSummary';
+import { GoalFundingDialog } from './GoalFundingDialog';
+import { formatGoalAmount, formatGoalMonth } from './goalPresentation';
 import { AverioCard } from '../../shared/components/ui/AverioCard';
 import { AverioButton } from '../../shared/components/ui/AverioButton';
 import { AverioField, AverioInput, AverioSelect, AverioTextarea } from '../../shared/components/ui/AverioFormControls';
@@ -17,11 +21,14 @@ import { reports, reportsApi, reportKeys } from '../statistics/reportQueries';
 import type { StatisticsGoal } from '../../shared/api/generated';
 
 type Props = { userId: string; householdId: string };
+export type GoalTab = 'overview' | 'automation' | 'activity';
 type Cursor = { cursorDate: string; cursorCreatedAt: string; cursorId: string } | null;
 
 function GoalForm({ householdId, goal, onDone }: { householdId: string; goal?: Goal; onDone: () => void }) {
     const { t } = useTranslation();
     const cache = useQueryClient();
+    const formId = useId();
+    const plannedId = useId();
     const [name, setName] = useState(goal?.name ?? '');
     const [description, setDescription] = useState(goal?.description ?? '');
     const [currency, setCurrency] = useState(goal?.currency ?? 'EUR');
@@ -29,6 +36,10 @@ function GoalForm({ householdId, goal, onDone }: { householdId: string; goal?: G
     const [date, setDate] = useState(goal?.targetDate ?? '');
     const [planned, setPlanned] = useState(goal?.plannedMonthlyAmount ?? '');
     const [personal, setPersonal] = useState(Boolean(goal?.ownerHouseholdMemberId));
+    const amount = normalizeBalanceInput(target);
+    const plannedAmount = planned ? normalizeBalanceInput(planned) : null;
+    const valid = Boolean(name.trim() && amount && Number(amount) > 0
+        && (!planned || plannedAmount && Number(plannedAmount) > 0));
     const save = useMutation({
         mutationFn: async (input: GoalInput) => {
             if (goal) await goalApi.update(householdId, goal.id, input);
@@ -36,39 +47,68 @@ function GoalForm({ householdId, goal, onDone }: { householdId: string; goal?: G
         },
         onSuccess: async () => { await cache.invalidateQueries({ queryKey: ['goals'] }); onDone(); },
     });
-    return <form className="grid gap-3" onSubmit={event => {
-        event.preventDefault();
-        const amount = normalizeBalanceInput(target);
-        if (amount && Number(amount) > 0 && (!planned || normalizeBalanceInput(planned))) save.mutate({ name, description: description || null,
-            currency, targetAmount: amount, targetDate: date || null, personal, version: goal?.version,
-            plannedMonthlyAmount: planned ? normalizeBalanceInput(planned) : null });
-    }}>
-        <AverioField>{t('goals.name')}<AverioInput required maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder={t('goals.nameExample')} /></AverioField>
-        <AverioField>{t('goals.description')}<AverioTextarea maxLength={500} value={description} onChange={event => setDescription(event.target.value)} /></AverioField>
-        <div className="grid gap-3 sm:grid-cols-2">
-            <AverioField>{t('goals.target')}<AverioInput required inputMode="decimal" value={target} onChange={event => setTarget(event.target.value)} /></AverioField>
-            <AverioField>{t('goals.currency')}<AverioSelect disabled={Boolean(goal)} value={currency} onChange={event => setCurrency(event.target.value)}><option>EUR</option><option>USD</option><option>HUF</option></AverioSelect></AverioField>
-        </div>
-        <AverioField>{t('goals.targetDate')}<AverioInput type="date" value={date} onChange={event => setDate(event.target.value)} /></AverioField>
-        <AverioField>{t('goals.plannedMonthly')}<AverioInput inputMode="decimal" value={planned} onChange={event => setPlanned(event.target.value)} />
-            <span className="font-normal text-slate-500">{t('goals.plannedHelp')}</span></AverioField>
-        {!goal && <AverioField>{t('goals.visibility')}<AverioSelect value={personal ? 'personal' : 'household'} onChange={event => setPersonal(event.target.value === 'personal')}>
-            <option value="household">{t('goals.household')}</option><option value="personal">{t('goals.private')}</option>
-        </AverioSelect></AverioField>}
-        {save.isError && <p role="alert" className="text-red-600">{t('goals.saveError')}</p>}
-        <div className="flex flex-wrap gap-2"><AverioButton type="submit" variant="primary" disabled={save.isPending || !name.trim() || !normalizeBalanceInput(target) || Boolean(planned && !normalizeBalanceInput(planned))}>{t('goals.save')}</AverioButton>
-            <AverioButton onClick={onDone}>{t('goals.cancel')}</AverioButton></div>
-    </form>;
+    return <AverioDialog open animated wide title={t(goal ? 'goals.edit' : 'goals.new')}
+        closeLabel={t('goals.cancel')} onDismiss={onDone} busy={save.isPending}
+        actions={<><AverioButton disabled={save.isPending} onClick={onDone}>{t('goals.cancel')}</AverioButton>
+            <AverioButton type="submit" form={formId} variant="primary" disabled={save.isPending || !valid}>{t('goals.save')}</AverioButton></>}>
+        <form id={formId} className="space-y-4" onSubmit={event => {
+            event.preventDefault();
+            if (valid && !save.isPending) save.mutate({ name, description: description || null, currency, targetAmount: amount!,
+                targetDate: date || null, personal, version: goal?.version, plannedMonthlyAmount: plannedAmount });
+        }}>
+            <AverioCard className="space-y-4">
+                <AverioField>{t('goals.name')}<AverioInput required maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder={t('goals.nameExample')} /></AverioField>
+                <AverioField>{t('goals.description')}<AverioTextarea maxLength={500} value={description} onChange={event => setDescription(event.target.value)} /></AverioField>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <AverioField>{t('goals.target')}<AverioInput required inputMode="decimal" value={target} onChange={event => setTarget(event.target.value)} /></AverioField>
+                    <AverioField>{t('goals.currency')}<AverioSelect disabled={Boolean(goal)} value={currency} onChange={event => setCurrency(event.target.value)}><option>EUR</option><option>USD</option><option>HUF</option></AverioSelect></AverioField>
+                </div>
+                {!goal && <AverioField>{t('goals.visibility')}<AverioSelect value={personal ? 'personal' : 'household'} onChange={event => setPersonal(event.target.value === 'personal')}>
+                    <option value="household">{t('goals.household')}</option><option value="personal">{t('goals.private')}</option>
+                </AverioSelect></AverioField>}
+            </AverioCard>
+            <AverioCard className="space-y-4">
+                <h3 className="font-semibold">{t('goals.planning')}</h3>
+                <AverioField>{t('goals.targetDate')}<AverioInput type="date" value={date} onChange={event => setDate(event.target.value)} /></AverioField>
+                <div>
+                    <div className="flex items-center gap-1"><AverioField htmlFor={plannedId}>{t('goals.plannedMonthly')}</AverioField><InfoPopover label={t('goals.plannedMonthly')}>{t('goals.plannedHelp')}</InfoPopover></div>
+                    <AverioInput id={plannedId} inputMode="decimal" value={planned} onChange={event => setPlanned(event.target.value)} />
+                </div>
+            </AverioCard>
+            {save.isError && <p role="alert" className="text-red-600 dark:text-red-400">{t('goals.saveError')}</p>}
+        </form>
+    </AverioDialog>;
 }
 
-function GoalCard({ goal, allGoals, today, userId, householdId }: Props & { goal: Goal; allGoals: Goal[]; today: string }) {
+function GoalDeleteDialog({ goal, householdId, onDone, onDeleted }: {
+    goal: Goal; householdId: string; onDone: () => void; onDeleted: () => void;
+}) {
+    const { t } = useTranslation();
+    const cache = useQueryClient();
+    const remove = useMutation({
+        mutationFn: () => goalApi.remove(householdId, goal),
+        onSuccess: async () => { await cache.invalidateQueries({ queryKey: ['goals'] }); onDeleted(); },
+    });
+    return <AverioDialog open animated title={t('goals.delete')} closeLabel={t('goals.cancel')}
+        onDismiss={onDone} busy={remove.isPending}
+        actions={<><AverioButton disabled={remove.isPending} onClick={onDone}>{t('goals.cancel')}</AverioButton>
+            <AverioButton variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>{t('goals.delete')}</AverioButton></>}>
+        <p className="mb-3 font-semibold">{goal.name}</p><p>{t('goals.deleteConfirm')}</p>
+        {remove.isError && <p role="alert" className="mt-3 text-red-600 dark:text-red-400">{t('goals.saveError')}</p>}
+    </AverioDialog>;
+}
+
+function GoalDetail({ goal, allGoals, today, userId, householdId, tab, onTab, onBack, onAllocate, onEdit, onDelete }: Props & {
+    goal: Goal; allGoals: Goal[]; today: string; tab: GoalTab; onTab: (tab: GoalTab) => void;
+    onBack: () => void; onAllocate: () => void; onEdit: () => void; onDelete: () => void;
+}) {
     const { t, i18n } = useTranslation();
     const cache = useQueryClient();
-    const [editing, setEditing] = useState(false);
-    const [showTransfers, setShowTransfers] = useState(false);
-    const [showPurchases, setShowPurchases] = useState(false);
-    const [accountId, setAccountId] = useState('');
-    const [amount, setAmount] = useState('');
+    const tabsId = useId();
+    const formId = useId();
+    const [action, setAction] = useState<'move' | 'auto' | 'transfers' | 'purchases' | null>(null);
+    const [releasing, setReleasing] = useState<Goal['allocations'][number] | null>(null);
+    const [settlingPurchaseId, setSettlingPurchaseId] = useState<string | null>(null);
     const [purchaseAmounts, setPurchaseAmounts] = useState<Record<string, string>>({});
     const [purchaseFunding, setPurchaseFunding] = useState<Record<string, string>>({});
     const [moveAllocation, setMoveAllocation] = useState('');
@@ -77,8 +117,11 @@ function GoalCard({ goal, allGoals, today, userId, householdId }: Props & { goal
     const [autoAccount, setAutoAccount] = useState('');
     const [autoAmount, setAutoAmount] = useState('');
     const [autoDay, setAutoDay] = useState(1);
-    const [showSettlements, setShowSettlements] = useState(false);
-    const money = (value: string) => formatDecimalAmount(value, goal.currency, i18n.language);
+    const showTransfers = action === 'transfers';
+    const showPurchases = action === 'purchases';
+    const showSettlements = settlingPurchaseId !== null;
+    const settlingPurchase = goal.purchases.find(purchase => purchase.transactionId === settlingPurchaseId);
+    const money = (value: string) => formatGoalAmount(value, goal.currency, i18n.language);
     const refresh = async () => Promise.all([
         cache.invalidateQueries({ queryKey: ['goals', userId, householdId] }),
         cache.invalidateQueries({ queryKey: transferKeys.all(userId, householdId) }),
@@ -91,22 +134,19 @@ function GoalCard({ goal, allGoals, today, userId, householdId }: Props & { goal
         && (goal.ownerHouseholdMemberId ? a.visibility === 'Private'
             && a.owners.some(o => o.householdMemberId === goal.ownerHouseholdMemberId)
             : a.visibility === 'Household'));
-    const allocation = useMutation({
-        mutationFn: () => goalApi.allocate(householdId, goal.id, accountId, normalizeBalanceInput(amount) ?? ''),
-        onSuccess: async () => { await refresh(); setAmount(''); },
-    });
-    const unallocate = useMutation({ mutationFn: (id: string) => goalApi.unallocate(householdId, goal.id, id), onSuccess: refresh });
+    const unallocate = useMutation({ mutationFn: (id: string) => goalApi.unallocate(householdId, goal.id, id),
+        onSuccess: async () => { await refresh(); setReleasing(null); } });
     const move = useMutation({ mutationFn: () => goalApi.move(householdId, goal.id, moveTarget,
         moveAllocation, normalizeBalanceInput(moveAmount) ?? ''), onSuccess: async () => {
-        await refresh(); setMoveAllocation(''); setMoveAmount(''); setMoveTarget('');
+        await refresh(); setMoveAllocation(''); setMoveAmount(''); setMoveTarget(''); setAction(null);
     } });
     const autoRule = useMutation({ mutationFn: () => goalApi.autoRule(householdId, goal.id,
         autoAccount, normalizeBalanceInput(autoAmount) ?? '', autoDay), onSuccess: async () => {
-        await refresh(); setAutoAccount(''); setAutoAmount('');
+        await refresh(); setAutoAccount(''); setAutoAmount(''); setAction(null);
     } });
     const pauseRule = useMutation({ mutationFn: (id: string) => goalApi.pauseRule(householdId, goal.id, id), onSuccess: refresh });
     const settlement = useMutation({ mutationFn: ({ purchaseId, transferId, version }: { purchaseId: string; transferId: string | null; version: string | null }) =>
-        goalApi.settle(householdId, goal.id, purchaseId, transferId, version), onSuccess: refresh });
+        goalApi.settle(householdId, goal.id, purchaseId, transferId, version), onSuccess: async () => { await refresh(); setSettlingPurchaseId(null); } });
     const changeTransfer = useMutation({
         mutationFn: ({ id, version, linked }: { id: string; version: string; linked: boolean }) => linked
             ? goalApi.unlink(householdId, goal.id, id, version) : goalApi.link(householdId, goal.id, id, version),
@@ -117,7 +157,6 @@ function GoalCard({ goal, allGoals, today, userId, householdId }: Props & { goal
             goalApi.purchase(householdId, goal.id, id, value, version, funding), onSuccess: refresh,
     });
     const unpurchase = useMutation({ mutationFn: (id: string) => goalApi.unpurchase(householdId, goal.id, id), onSuccess: refresh });
-    const remove = useMutation({ mutationFn: () => goalApi.remove(householdId, goal), onSuccess: refresh });
     const transfers = useInfiniteQuery({
         queryKey: [...transferKeys.all(userId, householdId), 'goal-picker', goal.id], enabled: showTransfers || showSettlements,
         initialPageParam: null as Cursor,
@@ -144,101 +183,163 @@ function GoalCard({ goal, allGoals, today, userId, householdId }: Props & { goal
         && row.status === 'Posted'
         && !goal.purchases.some(p => p.transactionId === row.id)) ?? [];
     const fundingAccounts = eligible.filter(account => Number(availability.data?.find(item => item.accountId === account.id)?.reserved ?? '0') > 0);
+    const settlementTransfers = transfers.data?.pages.flatMap(page => page.items).filter(row => row.canModify && !row.isVoided
+        && row.source?.accountId === settlingPurchase?.fundingAccountId
+        && row.destination?.accountId === expenses.data?.pages.flatMap(page => page.items)
+            .find(expense => expense.id === settlingPurchase?.transactionId)?.accountId) ?? [];
     const moveTargets = allGoals.filter(other => other.id !== goal.id && other.currency === goal.currency
         && Boolean(other.ownerHouseholdMemberId) === Boolean(goal.ownerHouseholdMemberId));
-    const progress = Math.min(100, Math.max(0, Number(goal.saved) / Number(goal.targetAmount) * 100));
     const done = Number(goal.remaining) <= 0;
-    const overdue = Boolean(goal.targetDate && goal.targetDate < today && !done);
-    return <AverioCard className="space-y-4">
-        <div className="flex items-start gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"><ConceptIcon name="goals" /></span>
-            <div className="min-w-0 flex-1"><h2 className="break-words font-bold">{goal.name}</h2><p className="text-xs text-slate-500 dark:text-slate-400">{goal.description ?? t(goal.ownerHouseholdMemberId ? 'goals.private' : 'goals.household')}</p></div>
-            <span className="rounded-lg bg-primary-50 px-2 py-1 text-xs text-primary-700 dark:bg-primary-900/30 dark:text-primary-300">{t(goal.ownerHouseholdMemberId ? 'goals.private' : 'goals.household')}</span>
+    const overview = tab === 'overview';
+    const busy = move.isPending || autoRule.isPending || changeTransfer.isPending || purchase.isPending;
+    const tabs = ['overview', 'automation', 'activity'] as const;
+    const dismissAction = () => { setAction(null); move.reset(); autoRule.reset(); changeTransfer.reset(); purchase.reset(); };
+    const actionTitle = action === 'move' ? 'goals.move' : action === 'auto' ? 'goals.createRule'
+        : action === 'transfers' ? 'goals.linkTransfer' : 'goals.linkPurchase';
+    const submitAction = action === 'move' || action === 'auto';
+    const canMove = Boolean(moveAllocation && moveTarget && Number(normalizeBalanceInput(moveAmount) ?? 0) > 0);
+    const canCreateRule = Boolean(autoAccount && Number(normalizeBalanceInput(autoAmount) ?? 0) > 0 && autoDay >= 1 && autoDay <= 28);
+    return <div className="space-y-5">
+        <AverioButton onClick={onBack}>{t('goals.back')}</AverioButton>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+            <GoalSummary goal={goal} today={today} onAllocate={onAllocate} onEdit={onEdit} onDelete={onDelete} />
+            <AverioCard className="space-y-4" aria-label={t('goals.planning')}>
+                <h2 className="flex items-center gap-1 font-bold" aria-label={t('goals.planning')}>{t('goals.planning')}<InfoPopover label={t('goals.planning')}>{t('goals.planHelp')}</InfoPopover></h2>
+                {goal.description && <p className="break-words text-sm text-slate-600 dark:text-slate-300">{goal.description}</p>}
+                <dl className="grid grid-cols-2 gap-4 text-sm">
+                    <div><dt className="text-slate-500 dark:text-slate-400">{t('goals.remaining')}</dt><dd className="mt-1 break-words font-bold tabular-nums">{money(goal.remaining)}</dd></div>
+                    <div><dt className="text-slate-500 dark:text-slate-400">{t('goals.monthlyLabel')}</dt><dd className="mt-1 break-words font-bold tabular-nums">{goal.monthlyRequired ? money(goal.monthlyRequired) : '—'}</dd></div>
+                    <div><dt className="text-slate-500 dark:text-slate-400">{t('goals.plannedLabel')}</dt><dd className="mt-1 break-words font-semibold">{goal.plannedMonthlyAmount ? money(goal.plannedMonthlyAmount) : '—'}</dd></div>
+                    <div><dt className="text-slate-500 dark:text-slate-400">{t('goals.estimatedLabel')}</dt><dd className="mt-1 font-semibold">{goal.estimatedCompletion ? formatGoalMonth(goal.estimatedCompletion, i18n.language) : '—'}</dd></div>
+                </dl>
+                <AverioButton onClick={onEdit}>{t('goals.adjustPlan')}</AverioButton>
+            </AverioCard>
         </div>
-        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-            <div><dt className="text-slate-500 dark:text-slate-400">{t('goals.saved')}</dt><dd className="font-bold tabular-nums">{money(goal.saved)}</dd></div>
-            <div><dt className="text-slate-500 dark:text-slate-400">{t('goals.remaining')}</dt><dd className="font-bold tabular-nums">{money(goal.remaining)}</dd></div>
-            <div><dt className="text-slate-500 dark:text-slate-400">{t('goals.target')}</dt><dd className="font-bold tabular-nums">{money(goal.targetAmount)}</dd></div>
-        </dl>
-        <div role="progressbar" aria-label={t('goals.progress')} aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100} className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700"><div className="h-full rounded-full bg-primary-500" style={{ width: `${progress}%` }} /></div>
-        <div className="flex flex-wrap justify-between gap-2 text-sm text-slate-600 dark:text-slate-300"><span>{done ? t('goals.completed') : overdue ? t('goals.overdue') : goal.targetDate
-            ? t('goals.due', { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(goal.targetDate + 'T00:00:00Z')) }) : t('goals.noDeadline')}</span>
-            {goal.monthlyRequired && !done && <span>{t('goals.monthly', { amount: money(goal.monthlyRequired) })}</span>}</div>
-        {goal.plannedMonthlyAmount && <p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.plannedPace', { amount: money(goal.plannedMonthlyAmount) })}
-            {goal.estimatedCompletion && <> · {t('goals.estimated', { date: goal.estimatedCompletion })}</>}
-            {goal.onTrack === true && !done && <span className="ml-2 font-semibold text-emerald-700">{t('goals.onTrack')}</span>}
-            {goal.onTrack === false && <span className="ml-2 font-semibold text-amber-700">{t('goals.behind')}</span>}
-        </p>}
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.available', { amount: money(goal.available) })} · {t('goals.spent', { amount: money(goal.spent) })}</p>
-        {goal.underfunded && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">{t('goals.underfunded')}</p>}
-        <form className="grid gap-2 border-t border-slate-200 pt-3 dark:border-slate-700" onSubmit={event => { event.preventDefault(); allocation.mutate(); }}>
-            <h3 className="font-semibold">{t('goals.allocate')}</h3>
-            <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-                <AverioField>{t('goals.account')}<AverioSelect required value={accountId} onChange={event => setAccountId(event.target.value)}><option value="">{t('goals.chooseAccount')}</option>{eligible.map(a => <option key={a.id} value={a.id}>{a.name} · {t('goals.unallocated', { amount: money(availability.data?.find(item => item.accountId === a.id)?.available ?? '0') })}</option>)}</AverioSelect></AverioField>
-                <AverioField>{t('goals.amount')}<AverioInput required inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} /></AverioField>
-                <AverioButton type="submit" variant="primary" className="self-end" disabled={allocation.isPending || !accountId || !normalizeBalanceInput(amount)}>{t('goals.allocate')}</AverioButton>
-            </div>
-            {allocation.isError && <p role="alert" className="text-red-600">{t('goals.allocationError')}</p>}
-            {availability.isError && <p role="alert" className="text-red-600">{t('goals.loadError')}</p>}
-        </form>
-        {!!goal.allocations.length && <div className="space-y-2"><h3 className="font-semibold">{t('goals.allocations')}</h3>{goal.allocations.map(a => <div key={a.id} className="flex items-center justify-between gap-2 text-sm"><span>{a.accountName} · {money(a.amount)}</span>{a.canModify && <AverioButton disabled={unallocate.isPending} onClick={() => unallocate.mutate(a.id)}>{t('goals.removeAllocation')}</AverioButton>}</div>)}</div>}
-        {!!goal.allocations.length && !!moveTargets.length && <div className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><h3 className="font-semibold">{t('goals.move')}</h3>
-            <form className="grid gap-2 sm:grid-cols-3" onSubmit={event => { event.preventDefault(); move.mutate(); }}>
-                <AverioField>{t('goals.fromAllocation')}<AverioSelect required value={moveAllocation} onChange={event => setMoveAllocation(event.target.value)}><option value="">{t('goals.chooseAllocation')}</option>{goal.allocations.filter(a => a.canModify).map(a => <option key={a.id} value={a.id}>{a.accountName} · {money(a.amount)}</option>)}</AverioSelect></AverioField>
+        {goal.underfunded && <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">{t('goals.underfunded')}</p>}
+        <div role="tablist" aria-label={t('goals.detailSections')} className="flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+            {tabs.map((item, index) => <button key={item} type="button" role="tab" id={tabsId + '-' + item}
+                aria-controls={tabsId + '-panel'} aria-selected={tab === item} tabIndex={tab === item ? 0 : -1}
+                className={'min-h-11 min-w-0 flex-1 rounded-lg px-2 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-primary-500 ' + (tab === item ? 'bg-white text-primary-800 shadow-sm dark:bg-slate-900 dark:text-primary-300' : 'text-slate-600 dark:text-slate-300')}
+                onClick={() => onTab(item)} onKeyDown={event => {
+                    const offsets: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, Home: -index, End: tabs.length - 1 - index };
+                    const offset = offsets[event.key];
+                    if (offset === undefined) return;
+                    event.preventDefault();
+                    const next = tabs[(index + offset + tabs.length) % tabs.length];
+                    onTab(next);
+                    document.getElementById(tabsId + '-' + next)?.focus();
+                }}>{t('goals.tabs.' + item)}</button>)}
+        </div>
+        <div role="tabpanel" id={tabsId + '-panel'} aria-labelledby={tabsId + '-' + tab} tabIndex={0} className="space-y-5 focus-visible:outline-primary-500">
+            {overview && <div className="grid items-start gap-5 lg:grid-cols-2">
+                <AverioCard className="space-y-4">
+                    <h2 className="font-bold">{t('goals.allocations')}</h2>
+                    <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm"><span>{t('goals.available', { amount: money(goal.available) })}</span><span>{t('goals.spent', { amount: money(goal.spent) })}</span></div>
+                    {accounts.isError || availability.isError ? <p role="alert" className="text-red-600 dark:text-red-400">{t('goals.loadError')}</p> : null}
+                    {goal.allocations.length ? <ul className="divide-y divide-slate-100 dark:divide-slate-800">{goal.allocations.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div className="min-w-0"><p className="break-words text-sm font-semibold">{item.accountName}</p><p className="text-sm tabular-nums">{money(item.amount)}</p></div>
+                        {item.canModify && <AverioButton onClick={() => setReleasing(item)}>{t('goals.removeAllocation')}</AverioButton>}
+                    </li>)}</ul> : <p className="text-sm text-slate-500 dark:text-slate-400">{t('goals.noAllocations')}</p>}
+                    <div className="flex flex-wrap gap-2">
+                        <AverioButton onClick={() => setAction('transfers')}>{goal.linkedTransferIds.length
+                            ? t('goals.manageTransfers', { count: goal.linkedTransferIds.length }) : t('goals.linkTransfer')}</AverioButton>
+                        {goal.allocations.some(item => item.canModify) && moveTargets.length > 0 && <AverioButton onClick={() => setAction('move')}>{t('goals.move')}</AverioButton>}
+                    </div>
+                </AverioCard>
+                {(done || goal.purchases.length > 0) && <AverioCard className="space-y-4">
+                    <h2 className="flex items-center gap-1 font-bold" aria-label={t('goals.purchases')}>{t('goals.purchases')}<InfoPopover label={t('goals.purchases')}>{t('goals.purchaseHelp')}</InfoPopover></h2>
+                    {done && <AverioButton onClick={() => setAction('purchases')}>{t('goals.linkPurchase')}</AverioButton>}
+                    {goal.purchases.map(item => <div key={item.transactionId} className="space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                        <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="break-words font-semibold">{item.description}</span><span className="tabular-nums">{item.isActive ? money(item.amount) : t('goals.inactivePurchase')}</span></div>
+                        {item.isActive && !item.settled && <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{t('goals.pendingSettlement')}</p>}
+                        <div className="flex flex-wrap gap-2">
+                            {item.hasSettlement && <AverioButton disabled={settlement.isPending} onClick={() => settlement.mutate({ purchaseId: item.transactionId, transferId: null, version: null })}>{t('goals.unmatchTransfer')}</AverioButton>}
+                            {item.isActive && !item.settled && <AverioButton onClick={() => setSettlingPurchaseId(item.transactionId)}>{t('goals.coverPurchase')}</AverioButton>}
+                            <AverioButton disabled={unpurchase.isPending} onClick={() => unpurchase.mutate(item.transactionId)}>{t('goals.unlinkPurchase')}</AverioButton>
+                        </div>
+                    </div>)}
+                    {unpurchase.isError || settlement.isError ? <p role="alert" className="text-red-600 dark:text-red-400">{t('goals.saveError')}</p> : null}
+                </AverioCard>}
+            </div>}
+            {tab === 'automation' && <AverioCard className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-1 font-bold" aria-label={t('goals.autoTitle')}>{t('goals.autoTitle')}<InfoPopover label={t('goals.autoTitle')}>{t('goals.autoHelp')}</InfoPopover></h2><AverioButton variant="primary" onClick={() => setAction('auto')}>{t('goals.createRule')}</AverioButton></div>
+                {goal.autoRules.length ? <ul className="divide-y divide-slate-100 dark:divide-slate-800">{goal.autoRules.map(rule => <li key={rule.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                    <div className="min-w-0 space-y-1"><p className="break-words text-sm font-semibold">{t('goals.ruleSummary', { amount: money(rule.amount), account: accounts.data?.find(account => account.id === rule.accountId)?.name ?? t('goals.account'), day: rule.dayOfMonth })}</p>
+                        {!rule.active && <p className="text-sm text-slate-500 dark:text-slate-400">{t('goals.rulePaused')}</p>}
+                        {rule.active && rule.lastSkippedAt && <p className="text-sm text-amber-800 dark:text-amber-300">{t('goals.ruleSkipped')}</p>}
+                    </div>{rule.active && <AverioButton disabled={pauseRule.isPending} onClick={() => pauseRule.mutate(rule.id)}>{t('goals.pauseRule')}</AverioButton>}
+                </li>)}</ul> : <p className="text-sm text-slate-500 dark:text-slate-400">{t('goals.noRules')}</p>}
+                {pauseRule.isError && <p role="alert" className="text-red-600 dark:text-red-400">{t('goals.saveError')}</p>}
+            </AverioCard>}
+            {tab === 'activity' && <AverioCard className="space-y-4"><h2 className="font-bold">{t('goals.activity')}</h2>
+                {goal.activity.length ? <ol className="divide-y divide-slate-100 dark:divide-slate-800">{goal.activity.map(item => <li key={item.id} className="grid gap-1 py-4 sm:grid-cols-[1fr_auto]">
+                    <p className="break-words text-sm font-semibold">{t('goals.activityTypes.' + item.type, { defaultValue: item.type })}</p>
+                    <span className="text-sm font-semibold tabular-nums">{money(item.amount)}</span>
+                    <p className="break-words text-xs text-slate-500 dark:text-slate-400">{[item.accountName, item.relatedGoalName, item.actorName].filter(Boolean).join(' · ')}</p>
+                    <time className="text-xs text-slate-500 dark:text-slate-400" dateTime={item.createdAt}>{new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(item.createdAt))}</time>
+                </li>)}</ol> : <p className="text-sm text-slate-500 dark:text-slate-400">{t('goals.noActivity')}</p>}
+            </AverioCard>}
+        </div>
+        {action && <AverioDialog open animated wide title={t(actionTitle)} closeLabel={t('goals.cancel')} onDismiss={dismissAction} busy={busy}
+            actions={<><AverioButton disabled={busy} onClick={dismissAction}>{t('goals.cancel')}</AverioButton>
+                {submitAction && <AverioButton type="submit" form={formId} variant="primary" disabled={busy || (action === 'move' ? !canMove : !canCreateRule)}>{t(actionTitle)}</AverioButton>}</>}>
+            {action === 'move' && <form id={formId} className="space-y-4" onSubmit={event => { event.preventDefault(); if (canMove && !busy) move.mutate(); }}>
+                <AverioField>{t('goals.fromAllocation')}<AverioSelect required value={moveAllocation} onChange={event => setMoveAllocation(event.target.value)}><option value="">{t('goals.chooseAllocation')}</option>{goal.allocations.filter(item => item.canModify).map(item => <option key={item.id} value={item.id}>{item.accountName} · {money(item.amount)}</option>)}</AverioSelect></AverioField>
                 <AverioField>{t('goals.toGoal')}<AverioSelect required value={moveTarget} onChange={event => setMoveTarget(event.target.value)}><option value="">{t('goals.chooseGoal')}</option>{moveTargets.map(other => <option key={other.id} value={other.id}>{other.name}</option>)}</AverioSelect></AverioField>
                 <AverioField>{t('goals.amount')}<AverioInput required inputMode="decimal" value={moveAmount} onChange={event => setMoveAmount(event.target.value)} /></AverioField>
-                <AverioButton type="submit" disabled={move.isPending || !moveAllocation || !moveTarget || !normalizeBalanceInput(moveAmount)}>{t('goals.move')}</AverioButton>
-            </form>{move.isError && <p role="alert" className="text-red-600">{t('goals.moveError')}</p>}
-        </div>}
-        <div className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><h3 className="font-semibold">{t('goals.autoTitle')}</h3><p className="text-sm text-slate-500">{t('goals.autoHelp')}</p>
-            <form className="grid gap-2 sm:grid-cols-3" onSubmit={event => { event.preventDefault(); autoRule.mutate(); }}>
-                <AverioField>{t('goals.account')}<AverioSelect required value={autoAccount} onChange={event => setAutoAccount(event.target.value)}><option value="">{t('goals.chooseAccount')}</option>{eligible.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</AverioSelect></AverioField>
+                {move.isError && <p role="alert" className="text-red-600 dark:text-red-400">{t('goals.moveError')}</p>}
+            </form>}
+            {action === 'auto' && <form id={formId} className="space-y-4" onSubmit={event => { event.preventDefault(); if (canCreateRule && !busy) autoRule.mutate(); }}>
+                <div className="flex items-center gap-1"><span>{t('goals.autoTitle')}</span><InfoPopover label={t('goals.autoTitle')}>{t('goals.autoHelp')}</InfoPopover></div>
+                <AverioField>{t('goals.account')}<AverioSelect required value={autoAccount} onChange={event => setAutoAccount(event.target.value)}><option value="">{t('goals.chooseAccount')}</option>{eligible.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</AverioSelect></AverioField>
                 <AverioField>{t('goals.amount')}<AverioInput required inputMode="decimal" value={autoAmount} onChange={event => setAutoAmount(event.target.value)} /></AverioField>
                 <AverioField>{t('goals.monthDay')}<AverioInput type="number" min="1" max="28" required value={autoDay} onChange={event => setAutoDay(Number(event.target.value))} /></AverioField>
-                <AverioButton type="submit" disabled={autoRule.isPending || !autoAccount || !normalizeBalanceInput(autoAmount) || autoDay < 1 || autoDay > 28}>{t('goals.createRule')}</AverioButton>
-            </form>
-            {goal.autoRules?.map(rule => <div key={rule.id} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{money(rule.amount)} · {t('goals.everyMonth', { day: rule.dayOfMonth })}{rule.lastSkippedAt && rule.active ? ` · ${t('goals.ruleSkipped')}` : ''}{!rule.active ? ` · ${t('goals.rulePaused')}` : ''}</span>{rule.active && <AverioButton disabled={pauseRule.isPending} onClick={() => pauseRule.mutate(rule.id)}>{t('goals.pauseRule')}</AverioButton>}</div>)}
-            {autoRule.isError || pauseRule.isError ? <p role="alert" className="text-red-600">{t('goals.saveError')}</p> : null}
-        </div>
-        <div className="flex flex-wrap gap-2"><AverioButton onClick={() => setShowTransfers(!showTransfers)}>{t('goals.linkTransfer')}</AverioButton>
-            {done && <AverioButton onClick={() => setShowPurchases(!showPurchases)}>{t('goals.linkPurchase')}</AverioButton>}
-            <AverioButton onClick={() => setEditing(!editing)}>{t('goals.edit')}</AverioButton>
-            <AverioButton variant="danger" disabled={remove.isPending} onClick={() => { if (window.confirm(t('goals.deleteConfirm'))) remove.mutate(); }}>{t('goals.delete')}</AverioButton></div>
-        {editing && <GoalForm householdId={householdId} goal={goal} onDone={() => setEditing(false)} />}
-        {showTransfers && <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700"><h3 className="flex items-center gap-1 font-semibold">{t('goals.contributions')}<InfoPopover label={t('goals.contributions')}>{t('goals.contributionHelp')}</InfoPopover></h3>
-            {transfers.isError && <p role="alert">{t('goals.loadError')}</p>}
-            {candidates.map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"><span>{row.occurredOn} · {row.source?.accountName} → {row.destination?.accountName} · {money(String(row.destination?.amount ?? 0))}</span>
-                <AverioButton disabled={changeTransfer.isPending} onClick={() => changeTransfer.mutate({ id: row.id, version: row.updatedAt, linked: goal.linkedTransferIds.includes(row.id) })}>{t(goal.linkedTransferIds.includes(row.id) ? 'goals.removeContribution' : 'goals.linkContribution')}</AverioButton></div>)}
-            {transfers.isSuccess && !candidates.length && !transfers.hasNextPage && <p className="text-sm text-slate-500">{t('goals.noTransfers')}</p>}
-            {transfers.hasNextPage && <AverioButton disabled={transfers.isFetchingNextPage} onClick={() => void transfers.fetchNextPage()}>{t('goals.more')}</AverioButton>}
-            {changeTransfer.isError && <p role="alert" className="text-red-600">{t('goals.linkError')}</p>}
-        </div>}
-        {!!goal.purchases.length && <div className="space-y-2"><h3 className="font-semibold">{t('goals.purchases')}</h3>{goal.purchases.map(p => <div key={p.transactionId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"><span>{p.occurredOn} · {p.description} · {p.isActive ? money(p.amount) : t('goals.inactivePurchase')}
-                {p.isActive && !p.settled && <span className="ml-2 text-amber-700">{t('goals.pendingSettlement')}</span>}</span>
-                <div className="flex gap-2">{p.hasSettlement && <AverioButton disabled={settlement.isPending} onClick={() => settlement.mutate({ purchaseId: p.transactionId, transferId: null, version: null })}>{t('goals.unmatchTransfer')}</AverioButton>}{p.isActive && !p.settled && <AverioButton onClick={() => setShowSettlements(!showSettlements)}>{t('goals.coverPurchase')}</AverioButton>}
-                    <AverioButton disabled={unpurchase.isPending} onClick={() => unpurchase.mutate(p.transactionId)}>{t('goals.unlinkPurchase')}</AverioButton></div>
-                {showSettlements && p.isActive && !p.settled && <div className="basis-full space-y-2"><p>{t('goals.settlementHelp')}</p>{transfers.data?.pages.flatMap(page => page.items).filter(row => row.canModify && !row.isVoided
-                    && row.source?.accountId === p.fundingAccountId
-                    && row.destination?.accountId === expenses.data?.pages.flatMap(page => page.items).find(expense => expense.id === p.transactionId)?.accountId).map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2"><span>{row.occurredOn} · {row.source?.accountName} → {row.destination?.accountName} · {money(String(row.source?.amount ?? 0))}</span>
-                    <AverioButton disabled={settlement.isPending} onClick={() => settlement.mutate({ purchaseId: p.transactionId, transferId: row.id, version: row.updatedAt })}>{t('goals.matchTransfer')}</AverioButton></div>)}
-                    {expenses.hasNextPage && <AverioButton disabled={expenses.isFetchingNextPage} onClick={() => void expenses.fetchNextPage()}>{t('goals.more')}</AverioButton>}
-                    {transfers.hasNextPage && <AverioButton disabled={transfers.isFetchingNextPage} onClick={() => void transfers.fetchNextPage()}>{t('goals.more')}</AverioButton>}
-                    {settlement.isError && <p role="alert" className="text-red-600">{t('goals.settlementError')}</p>}</div>}
-            </div>)}</div>}
-        {showPurchases && <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700"><p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.purchaseHelp')}</p>
-            {expenses.isError && <p role="alert">{t('goals.loadError')}</p>}
-            {purchaseRows.map(row => <div key={row.id} className="grid gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700 sm:grid-cols-[1fr_8rem_10rem_auto] sm:items-end"><span>{row.occurredOn} · {row.description} · {money(row.amount)}</span>
-                <AverioField>{t('goals.amount')}<AverioInput inputMode="decimal" value={purchaseAmounts[row.id] ?? row.amount} onChange={event => setPurchaseAmounts(current => ({ ...current, [row.id]: event.target.value }))} /></AverioField>
-                <AverioField>{t('goals.fundingAccount')}<AverioSelect value={purchaseFunding[row.id] ?? ''} onChange={event => setPurchaseFunding(current => ({ ...current, [row.id]: event.target.value }))}><option value="">{t('goals.chooseAccount')}</option>{fundingAccounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</AverioSelect></AverioField>
-                <AverioButton disabled={purchase.isPending || !normalizeBalanceInput(purchaseAmounts[row.id] ?? row.amount) || !purchaseFunding[row.id]} onClick={() => purchase.mutate({ id: row.id, version: row.updatedAt, value: normalizeBalanceInput(purchaseAmounts[row.id] ?? row.amount) ?? '', funding: purchaseFunding[row.id] })}>{t('goals.linkPurchase')}</AverioButton></div>)}
-            {expenses.hasNextPage && <AverioButton disabled={expenses.isFetchingNextPage} onClick={() => void expenses.fetchNextPage()}>{t('goals.more')}</AverioButton>}
-            {purchase.isError && <p role="alert" className="text-red-600">{t('goals.purchaseError')}</p>}
-        </div>}
-        {remove.isError || unallocate.isError || unpurchase.isError ? <p role="alert" className="text-red-600">{t('goals.saveError')}</p> : null}
-        {!!goal.activity?.length && <section className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700"><h3 className="font-semibold">{t('goals.activity')}</h3>
-            <ol className="space-y-2">{goal.activity.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-2 text-sm"><span>{t(`goals.activityTypes.${item.type}`, { defaultValue: item.type })}{item.accountName ? ` · ${item.accountName}` : ''}{item.relatedGoalName ? ` · ${item.relatedGoalName}` : ''}{item.actorName ? ` · ${item.actorName}` : ''}</span>
-                <span className="tabular-nums">{money(item.amount)} · {new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(item.createdAt))}</span></li>)}</ol>
-        </section>}
-    </AverioCard>;
+                {autoRule.isError && <p role="alert" className="text-red-600 dark:text-red-400">{t('goals.saveError')}</p>}
+            </form>}
+            {showTransfers && <div className="space-y-4">
+                <div className="flex items-center gap-1"><span>{t('goals.contributions')}</span><InfoPopover label={t('goals.contributions')}>{t('goals.contributionHelp')}</InfoPopover></div>
+                {transfers.isPending && <p role="status">{t('common.status.loading')}</p>}
+                {transfers.isError && <p role="alert">{t('goals.loadError')}</p>}
+                {candidates.map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><div className="min-w-0 text-sm"><p className="break-words font-semibold">{row.source?.accountName} → {row.destination?.accountName}</p><p>{row.occurredOn} · {money(String(row.destination?.amount ?? 0))}</p></div>
+                    <AverioButton disabled={changeTransfer.isPending} onClick={() => changeTransfer.mutate({ id: row.id, version: row.updatedAt, linked: goal.linkedTransferIds.includes(row.id) })}>{t(goal.linkedTransferIds.includes(row.id) ? 'goals.removeContribution' : 'goals.linkContribution')}</AverioButton></div>)}
+                {transfers.isSuccess && !candidates.length && !transfers.hasNextPage && <p>{t('goals.noTransfers')}</p>}
+                {transfers.hasNextPage && <AverioButton disabled={transfers.isFetchingNextPage} onClick={() => void transfers.fetchNextPage()}>{t('goals.more')}</AverioButton>}
+                {changeTransfer.isError && <p role="alert" className="text-red-600 dark:text-red-400">{t('goals.linkError')}</p>}
+            </div>}
+            {showPurchases && <div className="space-y-4">
+                <div className="flex items-center gap-1"><span>{t('goals.purchases')}</span><InfoPopover label={t('goals.purchases')}>{t('goals.purchaseHelp')}</InfoPopover></div>
+                {expenses.isPending && <p role="status">{t('common.status.loading')}</p>}
+                {expenses.isError && <p role="alert">{t('goals.loadError')}</p>}
+                {expenses.isSuccess && !purchaseRows.length && !expenses.hasNextPage && <p>{t('goals.noPurchases')}</p>}
+                {purchaseRows.map(row => <AverioCard key={row.id} className="space-y-3">
+                    <p className="break-words font-semibold">{row.description} · {money(row.amount)}</p><p className="text-xs">{row.occurredOn}</p>
+                    <AverioField>{t('goals.amount')}<AverioInput inputMode="decimal" value={purchaseAmounts[row.id] ?? row.amount} onChange={event => setPurchaseAmounts(current => ({ ...current, [row.id]: event.target.value }))} /></AverioField>
+                    <AverioField>{t('goals.fundingAccount')}<AverioSelect value={purchaseFunding[row.id] ?? ''} onChange={event => setPurchaseFunding(current => ({ ...current, [row.id]: event.target.value }))}><option value="">{t('goals.chooseAccount')}</option>{fundingAccounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</AverioSelect></AverioField>
+                    <AverioButton variant="primary" disabled={purchase.isPending || !normalizeBalanceInput(purchaseAmounts[row.id] ?? row.amount) || !purchaseFunding[row.id]} onClick={() => purchase.mutate({ id: row.id, version: row.updatedAt, value: normalizeBalanceInput(purchaseAmounts[row.id] ?? row.amount) ?? '', funding: purchaseFunding[row.id] })}>{t('goals.linkPurchase')}</AverioButton>
+                </AverioCard>)}
+                {expenses.hasNextPage && <AverioButton disabled={expenses.isFetchingNextPage} onClick={() => void expenses.fetchNextPage()}>{t('goals.more')}</AverioButton>}
+                {purchase.isError && <p role="alert" className="text-red-600 dark:text-red-400">{t('goals.purchaseError')}</p>}
+            </div>}
+            {accounts.isError || availability.isError ? <p role="alert" className="text-red-600 dark:text-red-400">{t('goals.loadError')}</p> : null}
+        </AverioDialog>}
+        {releasing && <AverioDialog open animated title={t('goals.removeAllocation')} closeLabel={t('goals.cancel')} onDismiss={() => { setReleasing(null); unallocate.reset(); }} busy={unallocate.isPending}
+            actions={<><AverioButton disabled={unallocate.isPending} onClick={() => { setReleasing(null); unallocate.reset(); }}>{t('goals.cancel')}</AverioButton><AverioButton variant="primary" disabled={unallocate.isPending} onClick={() => unallocate.mutate(releasing.id)}>{t('goals.removeAllocation')}</AverioButton></>}>
+            <p>{t('goals.releaseConfirm', { amount: money(releasing.amount), account: releasing.accountName })}</p>
+            {unallocate.isError && <p role="alert" className="mt-3 text-red-600 dark:text-red-400">{t('goals.saveError')}</p>}
+        </AverioDialog>}
+        {settlingPurchase && <AverioDialog open animated wide title={t('goals.coverPurchase')} closeLabel={t('goals.cancel')} onDismiss={() => { setSettlingPurchaseId(null); settlement.reset(); }} busy={settlement.isPending}>
+            <div className="space-y-4"><div className="flex items-center gap-1"><span>{settlingPurchase.description}</span><InfoPopover label={t('goals.coverPurchase')}>{t('goals.settlementHelp')}</InfoPopover></div>
+                {transfers.isPending || expenses.isPending ? <p role="status">{t('common.status.loading')}</p> : null}
+                {transfers.isError || expenses.isError ? <p role="alert">{t('goals.loadError')}</p> : null}
+                {settlementTransfers.map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><span>{row.occurredOn} · {row.source?.accountName} → {row.destination?.accountName} · {money(String(row.source?.amount ?? 0))}</span>
+                        <AverioButton disabled={settlement.isPending} onClick={() => settlement.mutate({ purchaseId: settlingPurchase.transactionId, transferId: row.id, version: row.updatedAt })}>{t('goals.matchTransfer')}</AverioButton></div>)}
+                {transfers.isSuccess && expenses.isSuccess && !settlementTransfers.length && !transfers.hasNextPage && !expenses.hasNextPage && <p>{t('goals.noTransfers')}</p>}
+                {expenses.hasNextPage && <AverioButton disabled={expenses.isFetchingNextPage} onClick={() => void expenses.fetchNextPage()}>{t('goals.more')}</AverioButton>}
+                {transfers.hasNextPage && <AverioButton disabled={transfers.isFetchingNextPage} onClick={() => void transfers.fetchNextPage()}>{t('goals.more')}</AverioButton>}
+                {settlement.isError && <p role="alert" className="text-red-600 dark:text-red-400">{t('goals.settlementError')}</p>}
+            </div>
+        </AverioDialog>}
+    </div>;
 }
 
 function LegacyAccountTarget({ goal, currency, householdId, userId }: Props & { goal: StatisticsGoal; currency: string }) {
@@ -283,24 +384,42 @@ function LegacyAccountTargets({ userId, householdId, today }: Props & { today: s
     }).map(goal => ({ goal, currency: currencies[Math.floor(index / 2)] })));
     if (!existing.length) return null;
     return <section className="space-y-3 border-t border-slate-200 pt-5 dark:border-slate-700">
-        <h2 className="text-lg font-bold">{t('goals.legacyTitle')}</h2><p className="text-sm text-slate-600 dark:text-slate-300">{t('goals.legacyHelp')}</p>
+        <h2 className="flex items-center gap-1 text-lg font-bold" aria-label={t('goals.legacyTitle')}>{t('goals.legacyTitle')}<InfoPopover label={t('goals.legacyTitle')}>{t('goals.legacyHelp')}</InfoPopover></h2>
         <div className="grid gap-4 md:grid-cols-2">{existing.map(({ goal, currency }) => <LegacyAccountTarget key={goal.accountId} goal={goal} currency={currency} userId={userId} householdId={householdId} />)}</div>
     </section>;
 }
 
-export function GoalsPage({ userId, householdId }: Props) {
+export function GoalsPage({ userId, householdId, selectedGoalId, tab, onSelectGoal, onSelectTab }: Props & {
+    selectedGoalId?: string; tab: GoalTab; onSelectGoal: (id?: string) => void; onSelectTab: (tab: GoalTab) => void;
+}) {
     const { t } = useTranslation();
     const [creating, setCreating] = useState(false);
+    const [action, setAction] = useState<{ goalId: string; kind: 'allocate' | 'edit' | 'delete' } | null>(null);
     const today = format(new Date(), 'yyyy-MM-dd');
     const query = useQuery(goalApi.list(userId, householdId, today));
+    const selected = query.data?.find(goal => goal.id === selectedGoalId);
+    const actionGoal = query.data?.find(goal => goal.id === action?.goalId);
+    const closeAction = () => setAction(null);
     return <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
-        <header className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="flex items-center gap-1 text-2xl font-bold">{t('goals.title')}<InfoPopover label={t('goals.title')}>{t('goals.subtitle')}</InfoPopover></h1><p className="text-sm text-slate-500 dark:text-slate-400">{t('goals.subtitle')}</p></div>
-            <AverioButton variant="primary" onClick={() => setCreating(!creating)}>{t('goals.new')}</AverioButton></header>
-        {creating && <AverioCard><GoalForm householdId={householdId} onDone={() => setCreating(false)} /></AverioCard>}
+        <header className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="flex items-center gap-1 text-2xl font-bold" aria-label={t('goals.title')}>{t('goals.title')}<InfoPopover label={t('goals.title')}>{t('goals.subtitle')}</InfoPopover></h1>
+            {!selectedGoalId && <AverioButton variant="primary" onClick={() => setCreating(true)}><ConceptIcon name="plus" />{t('goals.new')}</AverioButton>}
+        </header>
         {query.isPending ? <p role="status">{t('common.status.loading')}</p> : query.isError
             ? <AverioCard><p role="alert">{t('goals.loadError')}</p><AverioButton onClick={() => void query.refetch()}>{t('goals.retry')}</AverioButton></AverioCard>
-            : query.data.length ? <div className="grid gap-4 md:grid-cols-2">{query.data.map(goal => <GoalCard key={goal.id} goal={goal} allGoals={query.data} today={today} userId={userId} householdId={householdId} />)}</div>
-                : <AverioCard className="grid justify-items-center gap-3 py-10 text-center"><ConceptIcon name="goals" /><h2 className="font-bold">{t('goals.emptyTitle')}</h2><p>{t('goals.empty')}</p><AverioButton variant="primary" onClick={() => setCreating(true)}>{t('goals.new')}</AverioButton></AverioCard>}
-        <LegacyAccountTargets userId={userId} householdId={householdId} today={today} />
+            : selected ? <GoalDetail key={selected.id} goal={selected} allGoals={query.data} today={today} userId={userId} householdId={householdId}
+                tab={tab} onTab={onSelectTab} onBack={() => onSelectGoal()} onAllocate={() => setAction({ goalId: selected.id, kind: 'allocate' })}
+                onEdit={() => setAction({ goalId: selected.id, kind: 'edit' })} onDelete={() => setAction({ goalId: selected.id, kind: 'delete' })} />
+                : selectedGoalId ? <AverioCard className="space-y-3"><p role="status">{t('goals.notFound')}</p><AverioButton onClick={() => onSelectGoal()}>{t('goals.back')}</AverioButton></AverioCard>
+                    : query.data.length ? <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">{query.data.map(goal => <GoalSummary key={goal.id} goal={goal} today={today}
+                        onDetails={() => onSelectGoal(goal.id)} onAllocate={() => setAction({ goalId: goal.id, kind: 'allocate' })}
+                        onEdit={() => setAction({ goalId: goal.id, kind: 'edit' })} onDelete={() => setAction({ goalId: goal.id, kind: 'delete' })} />)}</div>
+                        : <AverioCard className="grid justify-items-center gap-3 py-10 text-center"><ConceptIcon name="goals" /><h2 className="font-bold">{t('goals.emptyTitle')}</h2><p>{t('goals.empty')}</p><AverioButton variant="primary" onClick={() => setCreating(true)}>{t('goals.new')}</AverioButton></AverioCard>}
+        {!selectedGoalId && <LegacyAccountTargets userId={userId} householdId={householdId} today={today} />}
+        {creating && <GoalForm householdId={householdId} onDone={() => setCreating(false)} />}
+        {actionGoal && action?.kind === 'allocate' && <GoalFundingDialog goal={actionGoal} userId={userId} householdId={householdId} onDone={closeAction} />}
+        {actionGoal && action?.kind === 'edit' && <GoalForm householdId={householdId} goal={actionGoal} onDone={closeAction} />}
+        {actionGoal && action?.kind === 'delete' && <GoalDeleteDialog householdId={householdId} goal={actionGoal} onDone={closeAction}
+            onDeleted={() => { closeAction(); if (selectedGoalId === actionGoal.id) onSelectGoal(); }} />}
     </main>;
 }
