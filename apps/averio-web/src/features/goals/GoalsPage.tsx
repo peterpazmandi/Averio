@@ -36,7 +36,7 @@ function GoalForm({ householdId, goal, onDone }: { householdId: string; goal?: G
         },
         onSuccess: async () => { await cache.invalidateQueries({ queryKey: ['goals'] }); onDone(); },
     });
-    return <form className="grid gap-3 border-t border-slate-200 pt-4 dark:border-slate-700" onSubmit={event => {
+    return <form className="grid gap-3" onSubmit={event => {
         event.preventDefault();
         const amount = normalizeBalanceInput(target);
         if (amount && Number(amount) > 0 && (!planned || normalizeBalanceInput(planned))) save.mutate({ name, description: description || null,
