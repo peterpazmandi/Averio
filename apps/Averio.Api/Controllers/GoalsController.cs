@@ -132,7 +132,8 @@ public sealed class GoalsController(GoalsHandler goals) : ControllerBase
     }
 
     private static bool Valid(GoalRequest request) => !string.IsNullOrWhiteSpace(request.Name)
-        && request.Name.Trim().Length <= 100 && request.Description?.Trim().Length <= 500
+        && request.Name.Trim().Length <= 100
+        && (request.Description is null || request.Description.Trim().Length <= 500)
         && (request.TargetDate is not { } date || date != default);
 
     private static bool TryVersion(string? value, out DateTimeOffset version) =>
