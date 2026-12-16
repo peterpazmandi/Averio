@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import { verifyLargeReceipt } from './receipt-large-review.mjs';
 import { verifyReceiptOverview } from './receipt-overview.mjs';
 import { verifyReceiptPhoto } from './receipt-photo.mjs';
-import { verifyFailedReceiptQuota } from './receipt-quota.mjs';
+import { verifyFailedReceiptQuota, verifyUnlimitedReceiptQuota } from './receipt-quota.mjs';
 import { verifyReceiptVouchers } from './receipt-vouchers.mjs';
 
 const root = process.cwd();
@@ -418,6 +418,7 @@ try {
     await verifyLargeReceipt(browser, url, artifacts);
     await verifyReceiptOverview(browser, url, artifacts);
     await verifyFailedReceiptQuota(browser, url);
+    await verifyUnlimitedReceiptQuota(browser, url, copyModule.exports);
     await verifyReceiptVouchers(browser, url, copyModule.exports);
     console.log('PASS receipt inbox, reconciliation, categories, posting/upload retry, discard, disabled state, large item lists and EN/DE/HU mobile/desktop themes');
 } finally { await browser?.close(); server.kill(); }
