@@ -1,4 +1,5 @@
 using System.Globalization;
+using Averio.Application.Entitlements;
 using Averio.Application.Accounts.Common;
 using Averio.Application.Common.Abstractions;
 using Averio.Application.Common.Exceptions;
@@ -22,12 +23,12 @@ public sealed record StatisticsGoal(Guid AccountId, string Name, string? Target,
 public sealed record StatisticsRecovery(Guid TransactionId, string Description, string Paid, string Received, string Outstanding);
 public sealed record StatisticsWallet(string Opening, string Granted, string Used, string Closing);
 public sealed record StatisticsOverview(bool Premium, bool ReviewReminder, StatisticsTotals Current, StatisticsTotals Previous,
-    IReadOnlyList<StatisticsTotals> Trend, IReadOnlyList<StatisticsGoal> Goals, string Received, string Outstanding, StatisticsWallet? Wallet);
+    IReadOnlyList<StatisticsTotals> Trend, IReadOnlyList<StatisticsGoal> Goals, string Received, string Outstanding, StatisticsWallet? Wallet,
+    IReadOnlyList<string>? Capabilities = null, DateTimeOffset? PremiumUntil = null);
 public sealed record StatisticsReview(StatisticsTotals Typical, IReadOnlyList<StatisticsRecovery> Recoveries);
 public sealed record StatisticsEntry(Guid TransactionId, DateOnly Day, string Transaction, string Item, string Amount);
 public sealed record ForecastEntry(DateOnly Day, string Name, string Amount);
 public sealed record ForecastAccount(Guid Id, string Name, string Balance, IReadOnlyList<ForecastEntry> Entries);
-public sealed record StatisticsBetaPlans(IReadOnlySet<Guid> Households);
 
 public interface IStatisticsReportReader
 {
@@ -41,7 +42,7 @@ public interface IStatisticsReportReader
 }
 
 public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository households, IStatisticsReportReader reader,
-    StatisticsBetaPlans plans, IAccountRepository accounts, IUnitOfWork unit, TimeProvider clock,
+    IHouseholdEntitlements entitlements, IAccountRepository accounts, IUnitOfWork unit, TimeProvider clock,
     ITransferRepository transfers, IGoalRepository goals)
 {
     public static string Money(decimal amount) => amount.ToString("0.####", CultureInfo.InvariantCulture);
@@ -57,12 +58,12 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         var user = actor.UserId ?? throw new AuthenticationFailedException();
         return await households.GetByIdForUserAsync(id, user, ct) ?? throw new NotFoundException("household", id);
     }
-    private async Task<(StatisticsContext Scope, HouseholdMember Member)> ScopeAsync(Guid id, string currency, bool personal, bool premium, CancellationToken ct)
+    private async Task<(StatisticsContext Scope, HouseholdMember Member)> ScopeAsync(Guid id, string currency, bool personal, string? capability, CancellationToken ct)
     {
         var household = await HouseholdAsync(id, ct);
         if (!CurrencyCode.IsSupported(currency)) throw new BusinessRuleException("unsupported_currency", "Validation_CurrencyInvalid");
         var member = household.Members.Single(m => m.UserId == actor.UserId && m.LeftAtUtc == null);
-        if (premium && !plans.Households.Contains(id)) throw new ForbiddenException();
+        if (capability is not null && !entitlements.Get(id).Allows(capability)) throw new ForbiddenException();
         return (new(id, member.Id, CurrencyCode.From(currency), personal), member);
     }
     private static void Range(DateOnly from, DateOnly to)
@@ -102,7 +103,7 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
     public async Task<StatisticsOverview> OverviewAsync(Guid id, string currency, bool personal, DateOnly to, CancellationToken ct)
     {
         Range(to, to);
-        var (scope, member) = await ScopeAsync(id, currency, personal, false, ct);
+        var (scope, member) = await ScopeAsync(id, currency, personal, null, ct);
         var start = Start(to);
         var rows = await reader.ReadAsync(scope, start.AddMonths(-11), to, ct);
         var trend = Enumerable.Range(-11, 12).Select(n => {
@@ -110,17 +111,18 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
             return Total(rows, first, n == 0 ? to : first.AddMonths(1).AddDays(-1));
         }).ToList();
         var recoveries = await reader.RecoveriesAsync(scope, start, to, ct);
-        return new(plans.Households.Contains(id), member.ReviewReminderEnabledAt.HasValue, Total(rows, start, to),
+        var access = entitlements.Get(id);
+        return new(access.Premium, member.ReviewReminderEnabledAt.HasValue, Total(rows, start, to),
             Total(rows, start.AddMonths(-1), ComparableEnd(to, -1)), trend,
             await reader.GoalsAsync(scope, member, start, to, ct),
             Money(recoveries.Sum(r => decimal.Parse(r.Received, CultureInfo.InvariantCulture))),
             Money(recoveries.Sum(r => decimal.Parse(r.Outstanding, CultureInfo.InvariantCulture))),
-            personal ? await reader.WalletAsync(scope, start, to, ct) : null);
+            personal ? await reader.WalletAsync(scope, start, to, ct) : null, access.Capabilities, access.PremiumUntil);
     }
     public async Task<StatisticsReview> ReviewAsync(Guid id, string currency, bool personal, DateOnly to, CancellationToken ct)
     {
         Range(to, to);
-        var (scope, _) = await ScopeAsync(id, currency, personal, true, ct);
+        var (scope, _) = await ScopeAsync(id, currency, personal, HouseholdCapabilities.Review, ct);
         var start = Start(to);
         var baselineStart = start.AddMonths(-6);
         var baselineEnd = start.AddDays(-1);
@@ -131,26 +133,26 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
     public async Task<StatisticsTotals> CompareAsync(Guid id, string currency, bool personal, DateOnly from, DateOnly to, CancellationToken ct)
     {
         Range(from, to);
-        var (scope, _) = await ScopeAsync(id, currency, personal, true, ct);
+        var (scope, _) = await ScopeAsync(id, currency, personal, HouseholdCapabilities.Compare, ct);
         return Total(await reader.ReadAsync(scope, from, to, ct), from, to);
     }
     public async Task<List<StatisticsEntry>> EntriesAsync(Guid id, string currency, bool personal, Guid category, DateOnly from, DateOnly to, int offset, CancellationToken ct)
     {
         Range(from, to);
-        var (scope, _) = await ScopeAsync(id, currency, personal, false, ct);
+        var (scope, _) = await ScopeAsync(id, currency, personal, null, ct);
         return await reader.EntriesAsync(scope, category, from, to, Math.Max(0, offset), ct);
     }
     public async Task<List<ForecastAccount>> ForecastAsync(Guid id, string currency, bool personal, DateOnly asOf, int days, CancellationToken ct)
     {
         Range(asOf, asOf);
         if (days is not (30 or 60 or 90)) throw new BusinessRuleException("invalid_forecast_range", "Validation_CashFlowDateRangeInvalid");
-        var (scope, _) = await ScopeAsync(id, currency, personal, true, ct);
+        var (scope, _) = await ScopeAsync(id, currency, personal, HouseholdCapabilities.Forecast, ct);
         return await reader.ForecastAsync(scope, asOf, days, ct);
     }
     public async Task SetReminderAsync(Guid id, bool enabled, CancellationToken ct)
     {
         await using var tx = await unit.BeginTransactionAsync(ct);
-        var (_, member) = await ScopeAsync(id, "EUR", false, enabled, ct);
+        var (_, member) = await ScopeAsync(id, "EUR", false, enabled ? HouseholdCapabilities.ReviewReminder : null, ct);
         member.SetReviewReminder(enabled, clock.GetUtcNow());
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -159,7 +161,7 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
     public async Task<List<StatisticsGoal>> GoalsAsync(Guid id, string currency, bool personal, DateOnly to, CancellationToken ct)
     {
         Range(to, to);
-        var (scope, member) = await ScopeAsync(id, currency, personal, false, ct);
+        var (scope, member) = await ScopeAsync(id, currency, personal, null, ct);
         return await reader.GoalsAsync(scope, member, Start(to), to, ct, true);
     }
 

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Averio.Application.Entitlements;
 using System.Text.Json;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
@@ -11,15 +12,16 @@ namespace Averio.Application.Receipts;
 public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository households,
     IReceiptRepository receipts, IReceiptImageNormalizer images, IReceiptDocumentStore documents,
     IUnitOfWork uow, ReceiptOptions options, TimeProvider clock, ReceiptCategorization? categorization = null,
-    ILogger<ReceiptHandler>? logger = null, IReceiptProcessingSignal? processing = null)
+    ILogger<ReceiptHandler>? logger = null, IReceiptProcessingSignal? processing = null, IHouseholdEntitlements? entitlements = null)
 {
+    private readonly IHouseholdEntitlements access = entitlements ?? new HouseholdEntitlements(new(), options, clock);
     private readonly ILogger<ReceiptHandler> log = logger ?? NullLogger<ReceiptHandler>.Instance;
     public async Task<ReceiptCapabilities> CapabilitiesAsync(Guid household, CancellationToken ct)
     {
         _ = await Authorize(household, ct);
         var now = clock.GetUtcNow();
         var start = ReceiptOptions.MonthStart(now);
-        return new(options.Enabled, ReceiptOptions.MaxUploadBytes, options.MonthlyLimit(household, now),
+        return new(options.Enabled, ReceiptOptions.MaxUploadBytes, access.Get(household).ReceiptMonthlyLimit,
             await receipts.CountMonthlyQuotaUsageAsync(household, start, start.AddMonths(1), now, ct), start.AddMonths(1),
             options.RetainPostedImages ? options.PostedImageRetentionDays : 0);
     }
@@ -74,7 +76,8 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
             }
             var now = clock.GetUtcNow();
             var start = ReceiptOptions.MonthStart(now);
-            if (await receipts.CountMonthlyQuotaUsageAsync(household, start, start.AddMonths(1), now, ct) >= options.MonthlyLimit(household, now))
+            var limit = access.Get(household).ReceiptMonthlyLimit;
+            if (limit is { } monthlyLimit && await receipts.CountMonthlyQuotaUsageAsync(household, start, start.AddMonths(1), now, ct) >= monthlyLimit)
             {
                 ReceiptMetrics.Uploads.Add(1, new KeyValuePair<string, object?>("outcome", "monthly_limit"));
                 log.LogWarning("Receipt upload rejected: OperationId={OperationId}, Reason=receipt_monthly_limit", operation);

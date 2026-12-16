@@ -28,6 +28,10 @@ Deploy `AddReceiptCategoryRules` after `AddReceiptConfirmationFingerprint`, foll
 | 2 - Capture, review and posting | Capture/inbox/review UI, editable fields and category suggestions, reconciliation, account/currency/privacy choice, optional allowance allocation, atomic explicit confirmation into normal transactions. |
 | 3 - Rollout and operational hardening | Rollout checks, private exact-photo duplicate suggestions, monthly quotas/entitlements, operational metrics, a HU/DE/EN benchmark runner and opt-in posted-photo retention. Live benchmark remains a release gate. |
 
+## Household Premium
+
+Premium provides unlimited monthly scans through the shared household entitlement service. The launch offer decision is US$9.90 per household per month; billing is not enabled by this foundation. See [entitlement rollout](premium-entitlements.md) for dated grants, compatibility and expiry behavior. Upload size, daily rate limits and uploader-only privacy remain enforced.
+
 ## API
 
 All endpoints require an authenticated active household member. Drafts and images belong to their uploader, including within a shared household.
@@ -112,9 +116,9 @@ Deploy API, worker and frontend together. Keep the worker/storage enabled for cl
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `Receipts__FreeMonthlyLimit` | 10 | Household uploads per UTC month; zero disables free admissions |
-| `Receipts__PaidMonthlyLimit` | 100 | Household uploads with a valid operator-managed paid entitlement |
-| `Receipts__PaidHouseholds__<household-uuid>` | absent | ISO UTC entitlement expiry; configure only after independently verifying eligibility |
+| `Receipts__FreeMonthlyLimit` | 10 | Successful household scans and live reservations per UTC month; zero disables new Free admissions |
+| `Receipts__PaidMonthlyLimit` | deprecated | Accepted for legacy configuration; ignored. Premium has no monthly scan cap. |
+| `Receipts__PaidHouseholds__<household-uuid>` | absent | Legacy receipt-only unlimited grant, with exclusive UTC expiry; does not unlock Statistics |
 | `Receipts__RetainPostedImages` | false | Use the new image prefix for newly accepted uploads |
 | `Receipts__PostedImageRetentionDays` | 365 | Days after posting; permitted range 1-365 |
 

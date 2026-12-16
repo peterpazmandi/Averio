@@ -113,9 +113,18 @@ public static class DependencyInjection
         services.AddScoped<ITransactionRepository, TransactionRepository>();
         services.AddScoped<Averio.Application.Transactions.Refunds.IItemRefundRepository, ItemRefundRepository>();
         services.AddScoped<ITransactionAggregateRepository, TransactionAggregateRepository>();
-        var premiumIds = (configuration["Statistics:PremiumHouseholds"] ?? "")
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(Guid.Parse).ToHashSet();
-        services.AddSingleton(new Averio.Application.Statistics.Reports.StatisticsBetaPlans(premiumIds));
+        services.AddOptions<Averio.Application.Entitlements.HouseholdEntitlementOptions>()
+            .Bind(configuration.GetSection("Entitlements"))
+            .PostConfigure(options => options.LegacyStatisticsHouseholds =
+                (configuration["Statistics:PremiumHouseholds"] ?? "")
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(Guid.Parse).ToHashSet())
+            .Validate(options => options.PremiumHouseholds.Keys.All(id => id != Guid.Empty)
+                && options.LegacyStatisticsHouseholds.All(id => id != Guid.Empty),
+                "Entitlement grants require non-empty household IDs.")
+            .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Averio.Application.Entitlements.HouseholdEntitlementOptions>>().Value);
+        services.AddScoped<Averio.Application.Entitlements.IHouseholdEntitlements, Averio.Application.Entitlements.HouseholdEntitlements>();
         services.AddScoped<Averio.Application.Statistics.Reports.IStatisticsReportReader, StatisticsReportReader>();
         services.AddScoped<Averio.Application.Goals.IGoalRepository, GoalRepository>();
         services.AddScoped<Averio.Application.Statistics.GetBoundaryCashFlow.IBoundaryFlowRepository, BoundaryFlowRepository>();

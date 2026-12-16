@@ -77,6 +77,14 @@ export interface StatisticsOverview {
      * 
      */
     wallet: StatisticsWallet | null;
+    /**
+     * 
+     */
+    capabilities?: Array<string> | null;
+    /**
+     * 
+     */
+    premiumUntil?: string | null;
 }
 
 /**
@@ -114,6 +122,8 @@ export function StatisticsOverviewFromJSONTyped(json: any, ignoreDiscriminator: 
         'received': json['received'],
         'outstanding': json['outstanding'],
         'wallet': StatisticsWalletFromJSON(json['wallet']),
+        'capabilities': json['capabilities'] === undefined ? undefined : json['capabilities'] === null ? null : json['capabilities'],
+        'premiumUntil': json['premiumUntil'] === undefined ? undefined : json['premiumUntil'] === null ? null : json['premiumUntil'],
     };
 }
 
@@ -137,6 +147,8 @@ export function StatisticsOverviewToJSONTyped(value?: StatisticsOverview | null,
         'received': value['received'],
         'outstanding': value['outstanding'],
         'wallet': StatisticsWalletToJSON(value['wallet']),
+        'capabilities': value['capabilities'],
+        'premiumUntil': value['premiumUntil'],
     };
 }
 

@@ -55,10 +55,35 @@ internal static class StatisticsReportVerification
             throw new InvalidOperationException("Free household could read a premium review.");
         }
         catch (ForbiddenException) { }
+        var entitlementClock = new EntitlementClock(DateTimeOffset.UtcNow);
+        var entitlementOptions = new Averio.Application.Entitlements.HouseholdEntitlementOptions
+        { PremiumHouseholds = { [f.HouseholdId] = entitlementClock.Now.AddHours(1) } };
+        var entitlements = new Averio.Application.Entitlements.HouseholdEntitlements(entitlementOptions, new(), entitlementClock);
         var premium = ActivatorUtilities.CreateInstance<StatisticsReports>(scope.ServiceProvider,
-            new StatisticsBetaPlans(new HashSet<Guid> { f.HouseholdId }));
+            entitlements);
         var review = await premium.ReviewAsync(f.HouseholdId, "EUR", false, end, ct);
         Check(review.Typical.Expenses == "0", "Six-month baseline");
+        var paidOverview = await premium.OverviewAsync(f.HouseholdId, "EUR", false, end, ct);
+        Check(paidOverview.Premium && paidOverview.Capabilities!.Contains("receipts.unlimited")
+            && paidOverview.PremiumUntil == entitlementClock.Now.AddHours(1), "Frontend access state matches server");
+        user.UserId = f.MemberUserId;
+        try
+        {
+            var privateReview = await premium.CompareAsync(f.HouseholdId, "EUR", true, end, end, ct);
+            Check(privateReview.Expenses == "0", "Premium cannot reveal another member's private spending");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE household_members SET left_at_utc = {entitlementClock.Now} WHERE id = {f.MemberId}");
+            try
+            {
+                await premium.ReviewAsync(f.HouseholdId, "EUR", false, end, ct);
+                throw new InvalidOperationException("Departed member retained paid report access.");
+            }
+            catch (NotFoundException) { }
+            finally
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE household_members SET left_at_utc = NULL WHERE id = {f.MemberId}");
+            }
+        }
+        finally { user.UserId = f.OwnerUserId; }
         var comparison = await premium.CompareAsync(f.HouseholdId, "EUR", false, end, end, ct);
         Check(comparison.Expenses == household.Current.Expenses, "Same dates reconcile");
         var forecast = await premium.ForecastAsync(f.HouseholdId, "EUR", false, end, 30, ct);
@@ -82,9 +107,23 @@ internal static class StatisticsReportVerification
             db.Set<RecurringRule>().Remove(rule);
             await db.SaveChangesAsync(ct);
         }
+        entitlementClock.Now = entitlementClock.Now.AddHours(1);
+        Check(!(await premium.OverviewAsync(f.HouseholdId, "EUR", false, end, ct)).Premium, "Expiry updates Free overview");
+        try
+        {
+            await premium.CompareAsync(f.HouseholdId, "EUR", false, end, end, ct);
+            throw new InvalidOperationException("Expired Premium comparison allowed.");
+        }
+        catch (ForbiddenException) { }
+        await premium.SetReminderAsync(f.HouseholdId, false, ct);
         Check(StatisticsReports.ComparableEnd(new DateOnly(2024, 3, 31), -1) == new DateOnly(2024, 2, 29), "Leap year comparison");
     }
 
+    private sealed class EntitlementClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
     private static void Check(bool success, string message)
     {
         if (!success) throw new InvalidOperationException(message);

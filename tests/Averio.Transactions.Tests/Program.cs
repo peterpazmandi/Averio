@@ -24,6 +24,7 @@ var checks = new (string Name, Action Run)[]
     ("Money manager XLSX import validation", ImportChecks.Run),
     ("YNAB register import validation", YnabImportChecks.Run),
     ("receipt quotas, UTC resets, retention and metrics", ReceiptRolloutChecks.Run),
+    ("household entitlements and unlimited receipt grants", HouseholdEntitlementChecks.Run),
     ("receipt benchmark and production timeout parity", () => ReceiptTimeoutChecks.RunAsync().GetAwaiter().GetResult()),
     ("Budapest nightly schedule through clock changes", NightlyScheduleChecks.Run),
     ("Nightly jobs retry transient failures within the window", () => NightlyScheduleChecks.RetryAsync().GetAwaiter().GetResult()),
