@@ -13,12 +13,14 @@ internal static class ReceiptRolloutVerification
     {
         var clock = new MutableTimeProvider(now);
         var options = new ReceiptOptions { Enabled = true, DailyUploadLimit = 100, RetainPostedImages = true };
+        var grants = new Averio.Application.Entitlements.HouseholdEntitlementOptions();
+        var entitlements = new Averio.Application.Entitlements.HouseholdEntitlements(grants, options, clock);
         var documents = new Documents();
         using var bitmap = new SKBitmap(64, 48); bitmap.Erase(SKColors.Blue);
         using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
         var image = png.ToArray();
         ReceiptHandler Handler(IServiceProvider s) => new(user, s.GetRequiredService<IHouseholdRepository>(),
-            s.GetRequiredService<IReceiptRepository>(), new ReceiptImageNormalizer(), documents, s.GetRequiredService<IUnitOfWork>(), options, clock);
+            s.GetRequiredService<IReceiptRepository>(), new ReceiptImageNormalizer(), documents, s.GetRequiredService<IUnitOfWork>(), options, clock, entitlements: entitlements);
         async Task<ReceiptScanResult> Upload(Guid op)
         { using var s = provider.CreateScope(); return await Handler(s.ServiceProvider).UploadAsync(f.HouseholdId, op, new MemoryStream(image), default); }
         async Task<ReceiptCapabilities> Usage()
@@ -36,9 +38,9 @@ internal static class ReceiptRolloutVerification
         options.Enabled = false;
         Check((await Upload(operations[index])).Id == accepted.Id && documents.Puts == 1, "Lost-response retry while disabled/quota exhausted was charged twice");
         options.Enabled = true;
-        // Legacy paid grants now remove the monthly cap, rather than increase it.
+        // The shared Premium grant removes the cap even with a legacy paid count of one.
         options.PaidMonthlyLimit = 1;
-        options.PaidHouseholds[f.HouseholdId] = now.AddHours(1);
+        grants.PremiumHouseholds[f.HouseholdId] = now.AddHours(1);
         Check((await Usage()).MonthlyLimit is null, "Paid receipt grant must be unlimited");
         var second = await Upload(Guid.NewGuid());
         using (var scope = provider.CreateScope())
@@ -58,7 +60,7 @@ internal static class ReceiptRolloutVerification
             await Reject<NotFoundException>(() => handler.DeleteImageAsync(f.HouseholdId, accepted.Id, accepted.Version, default));
         }
         user.UserId = f.OwnerUserId;
-        options.PaidHouseholds[f.HouseholdId] = now;
+        grants.PremiumHouseholds[f.HouseholdId] = now;
         Check(await Admit(Guid.NewGuid()) is null, "Expired entitlement allowed another upload");
         // Fill exactly the existing usage, then fail one reservation through the
         // real result fence. Exactly one concurrent replacement may use its slot.
