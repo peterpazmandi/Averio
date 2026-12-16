@@ -100,15 +100,23 @@ internal sealed class GoalRepository(AverioDbContext db, IAccountBalanceReader b
     public async Task<decimal> ReservedInAccountAsync(Guid householdId, Guid accountId, DateOnly today, CancellationToken ct)
     {
         var manual = await db.GoalAllocations.Where(a => a.HouseholdId == householdId && a.AccountId == accountId)
-            .SumAsync(a => (decimal?)a.Amount, ct) ?? 0m;
+            .GroupBy(a => a.GoalId)
+            .Select(g => new { GoalId = g.Key, Amount = g.Sum(a => a.Amount) })
+            .ToListAsync(ct);
         var linked = await (from link in db.GoalContributions
             join transfer in db.Transfers on link.TransferId equals transfer.Id
             where link.HouseholdId == householdId && transfer.DestinationAccountId == accountId
                 && transfer.VoidedAt == null && transfer.OccurredOn <= today
-            select (decimal?)transfer.ReceivedAmount).SumAsync(ct) ?? 0m;
+            group transfer.ReceivedAmount by link.GoalId into funding
+            select new { GoalId = funding.Key, Amount = funding.Sum() }).ToListAsync(ct);
         var spent = (await ActivePurchasesAsync(householdId, ct))
-            .Where(x => x.AccountId == accountId && x.Settled).Sum(x => x.Amount);
-        return Math.Max(0m, manual + linked - spent);
+            .Where(x => x.AccountId == accountId && x.Settled)
+            .GroupBy(x => x.GoalId)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+
+        // A purchase can outlast its funding. Its excess cannot release another goal's reserve.
+        return manual.Concat(linked).GroupBy(x => x.GoalId)
+            .Sum(g => Math.Max(0m, g.Sum(x => x.Amount) - spent.GetValueOrDefault(g.Key)));
     }
 
     public async Task<decimal> ReservedForGoalAccountAsync(Guid householdId, Guid goalId, Guid accountId, DateOnly today, CancellationToken ct)
