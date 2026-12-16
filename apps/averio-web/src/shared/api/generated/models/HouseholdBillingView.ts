@@ -59,6 +59,10 @@ export interface HouseholdBillingView {
      * 
      */
     payerUserId: string | null;
+    /**
+     * 
+     */
+    subscriptionId: string | null;
 }
 
 /**
@@ -75,6 +79,7 @@ export function instanceOfHouseholdBillingView(value: object): value is Househol
     if (!('nomineeUserId' in value) || value['nomineeUserId'] === undefined) return false;
     if (!('version' in value) || value['version'] === undefined) return false;
     if (!('payerUserId' in value) || value['payerUserId'] === undefined) return false;
+    if (!('subscriptionId' in value) || value['subscriptionId'] === undefined) return false;
     return true;
 }
 
@@ -98,6 +103,7 @@ export function HouseholdBillingViewFromJSONTyped(json: any, ignoreDiscriminator
         'nomineeUserId': json['nomineeUserId'],
         'version': json['version'],
         'payerUserId': json['payerUserId'],
+        'subscriptionId': json['subscriptionId'],
     };
 }
 
@@ -122,6 +128,7 @@ export function HouseholdBillingViewToJSONTyped(value?: HouseholdBillingView | n
         'nomineeUserId': value['nomineeUserId'],
         'version': value['version'],
         'payerUserId': value['payerUserId'],
+        'subscriptionId': value['subscriptionId'],
     };
 }
 

@@ -28,7 +28,8 @@ A nomination does not authorize charging a card. Actual checkout consent is a se
 A replacement manager never inherits another payer's customer, invoices or card authority.
 The original payer manages an existing purchase; a nominated replacement can initiate a future
 subscription after the previous one has safely ended. Owners may request household cancellation
-without viewing payment details. Ordinary members receive Premium use without billing authority.
+without viewing payment details. Household requests include the displayed subscription ID so a stale
+screen cannot accidentally cancel a replacement purchase. Ordinary members receive Premium use without billing authority.
 
 Former payers have a separate self-only purchase API. It exposes no household financial information,
 provider customer identifiers or payment details, and authorizes only their own purchase records.

@@ -14,6 +14,7 @@ assert.ok(fields(nomination).required.includes('memberId'));
 assert.ok(fields(nomination).required.includes('expectedVersion'));
 assert.ok(fields(consent).required.includes('expectedVersion'));
 assert.ok(document.paths[root + '/cancellation-requests'].post.responses['202']);
+assert.ok(fields(document.paths[root + '/cancellation-requests'].post).required.includes('subscriptionId'));
 assert.ok(document.paths['/api/v1/billing/purchases/{id}/cancellation-requests'].post.responses['202']);
 const summary = resolve(document.paths[root].get.responses['200'].content['application/json'].schema);
 assert.ok(summary.properties.canManageBilling);

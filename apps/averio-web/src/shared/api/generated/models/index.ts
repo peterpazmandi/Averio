@@ -15,6 +15,7 @@ export * from './ActivityResponse';
 export * from './AssignActivitiesRequest';
 export * from './AuthenticatorSetupResponse';
 export * from './BillingAcceptanceRequest';
+export * from './BillingCancellationRequest';
 export * from './BillingNominationRequest';
 export * from './BoundaryCashFlowResponse';
 export * from './BoundaryMonthResponse';

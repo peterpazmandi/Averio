@@ -68,7 +68,7 @@ Authenticated APIs:
 - `GET /api/v1/households/{householdId}/billing`: sanitized subscription/authority summary.
 - `PUT .../billing/manager-nomination`: owner nominates an active member with expected version.
 - `PUT .../billing/manager`: nominated member accepts with expected version.
-- `POST .../billing/cancellation-requests`: owner/original payer records cancellation intent.
+- `POST .../billing/cancellation-requests`: owner/original payer records intent for the displayed `subscriptionId`; stale targets conflict.
 - `GET /api/v1/billing/purchases?skip=0`: self-only purchase administration, including after departure.
 - `POST /api/v1/billing/purchases/{id}/cancellation-requests`: original payer records intent for their purchase.
 

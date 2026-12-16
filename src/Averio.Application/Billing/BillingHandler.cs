@@ -11,7 +11,7 @@ public sealed class BillingOptions
 }
 public sealed record HouseholdBillingView(string Status, DateTimeOffset? AccessUntil,
     bool CancellationRequested, bool CancellationConfirmed, bool CanManageBilling,
-    bool CanRequestCancellation, Guid? ManagerUserId, Guid? NomineeUserId, Guid Version, Guid? PayerUserId);
+    bool CanRequestCancellation, Guid? ManagerUserId, Guid? NomineeUserId, Guid Version, Guid? PayerUserId, Guid? SubscriptionId);
 
 public interface IHouseholdBillingRepository
 {
@@ -55,7 +55,8 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
             subscription is { IsCurrent: true } && (payer || member.Role == HouseholdRole.Owner),
             administrator ? manager?.ManagerUserId : null,
             administrator || manager?.NomineeUserId == actor.UserId ? manager?.NomineeUserId : null,
-            manager?.Version ?? Guid.Empty, administrator ? subscription?.PayerUserId : null);
+            manager?.Version ?? Guid.Empty, administrator ? subscription?.PayerUserId : null,
+            administrator ? subscription?.Id : null);
     }
 
     public async Task NominateAsync(Guid householdId, Guid memberId, Guid expectedVersion, CancellationToken ct)
@@ -85,13 +86,14 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
         await tx.CommitAsync(ct);
     }
 
-    public async Task RequestCancellationAsync(Guid householdId, CancellationToken ct)
+    public async Task RequestCancellationAsync(Guid householdId, Guid subscriptionId, CancellationToken ct)
     {
         await using var tx = await unit.BeginTransactionAsync(ct);
         var (_, member) = await MemberAsync(householdId, ct);
         var subscription = await billing.CurrentAsync(householdId, options.Environment, ct)
             ?? throw new NotFoundException("subscription", householdId);
         if (subscription.PayerUserId != actor.UserId && member.Role != HouseholdRole.Owner) throw new ForbiddenException();
+        if (subscription.Id != subscriptionId) throw Changed();
         subscription.RequestCancellation(clock.GetUtcNow());
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

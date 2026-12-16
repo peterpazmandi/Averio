@@ -6,6 +6,7 @@ namespace Averio.Api.Controllers;
 
 public sealed record BillingNominationRequest(Guid MemberId, Guid ExpectedVersion);
 public sealed record BillingAcceptanceRequest(Guid ExpectedVersion);
+public sealed record BillingCancellationRequest(Guid SubscriptionId);
 
 [Authorize, ApiController, Route("api/v1/households/{householdId:guid}/billing")]
 public sealed class BillingController(BillingHandler billing) : ControllerBase
@@ -25,9 +26,9 @@ public sealed class BillingController(BillingHandler billing) : ControllerBase
         return NoContent();
     }
     [HttpPost("cancellation-requests"), ProducesResponseType(StatusCodes.Status202Accepted)]
-    public async Task<IActionResult> RequestCancellation(Guid householdId, CancellationToken ct)
+    public async Task<IActionResult> RequestCancellation(Guid householdId, BillingCancellationRequest request, CancellationToken ct)
     {
-        await billing.RequestCancellationAsync(householdId, ct);
+        await billing.RequestCancellationAsync(householdId, request.SubscriptionId, ct);
         return Accepted();
     }
 }

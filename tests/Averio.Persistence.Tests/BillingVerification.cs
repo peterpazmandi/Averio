@@ -47,7 +47,7 @@ internal static class BillingVerification
                 var production = new BillingOptions { Environment = "production" };
                 var repository = scope.ServiceProvider.GetRequiredService<IHouseholdBillingRepository>();
                 Check(await repository.CurrentAsync(f.HouseholdId, production.Environment, ct) is null, "Sandbox cannot activate production");
-                await Reject<ForbiddenException>(() => scope.ServiceProvider.GetRequiredService<BillingHandler>().RequestCancellationAsync(f.HouseholdId, ct));
+                await Reject<ForbiddenException>(() => scope.ServiceProvider.GetRequiredService<BillingHandler>().RequestCancellationAsync(f.HouseholdId, paid.Id, ct));
             }
             using (var scope = provider.CreateScope())
             {
@@ -58,7 +58,11 @@ internal static class BillingVerification
             user.UserId = f.OwnerUserId;
             Check((await Read()).CanManageBilling, "Original payer keeps their billing administration");
             using (var scope = provider.CreateScope())
-                await scope.ServiceProvider.GetRequiredService<BillingHandler>().RequestCancellationAsync(f.HouseholdId, ct);
+                await Reject<ConflictException>(() => scope.ServiceProvider.GetRequiredService<BillingHandler>()
+                    .RequestCancellationAsync(f.HouseholdId, Guid.NewGuid(), ct));
+            Check(!(await Read()).CancellationRequested, "Stale cancellation target cannot cancel a replacement purchase");
+            using (var scope = provider.CreateScope())
+                await scope.ServiceProvider.GetRequiredService<BillingHandler>().RequestCancellationAsync(f.HouseholdId, paid.Id, ct);
             var requested = await Read();
             Check(requested.CancellationRequested && !requested.CancellationConfirmed
                 && requested.AccessUntil == now.AddMonths(1), "Durable intent does not falsely confirm provider cancellation");

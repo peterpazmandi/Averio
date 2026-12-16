@@ -19,6 +19,11 @@ import {
     BillingAcceptanceRequestToJSON,
 } from '../models/BillingAcceptanceRequest';
 import {
+    type BillingCancellationRequest,
+    BillingCancellationRequestFromJSON,
+    BillingCancellationRequestToJSON,
+} from '../models/BillingCancellationRequest';
+import {
     type BillingNominationRequest,
     BillingNominationRequestFromJSON,
     BillingNominationRequestToJSON,
@@ -34,6 +39,10 @@ export interface ApiV1HouseholdsHouseholdIdBillingCancellationRequestsPostReques
      * 
      */
     householdId: string;
+    /**
+     * 
+     */
+    billingCancellationRequest: BillingCancellationRequest;
 }
 
 export interface ApiV1HouseholdsHouseholdIdBillingGetRequest {
@@ -81,9 +90,18 @@ export class BillingApi extends runtime.BaseAPI {
             );
         }
 
+        if (requestParameters['billingCancellationRequest'] == null) {
+            throw new runtime.RequiredError(
+                'billingCancellationRequest',
+                'Required parameter "billingCancellationRequest" was null or undefined when calling apiV1HouseholdsHouseholdIdBillingCancellationRequestsPost().'
+            );
+        }
+
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
 
 
         let urlPath = `/api/v1/households/{householdId}/billing/cancellation-requests`;
@@ -94,6 +112,7 @@ export class BillingApi extends runtime.BaseAPI {
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
+            body: BillingCancellationRequestToJSON(requestParameters['billingCancellationRequest']),
         };
     }
 
