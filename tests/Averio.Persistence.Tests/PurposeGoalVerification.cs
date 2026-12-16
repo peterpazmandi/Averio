@@ -124,5 +124,72 @@ internal static class PurposeGoalVerification
             if (view.Saved != "100" || view.Remaining != "50")
                 throw new Exception("Voiding a transfer must remove its contribution.");
         }
+
+        await VerifyVoidedFundingDoesNotFreeAnotherGoalAsync(provider, fixture, clock, today, ct);
+    }
+
+    private static async Task VerifyVoidedFundingDoesNotFreeAnotherGoalAsync(IServiceProvider provider,
+        Fixture fixture, MutableTimeProvider clock, DateOnly today, CancellationToken ct)
+    {
+        var householdId = fixture.HouseholdId;
+        await using var scope = provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+        var goals = scope.ServiceProvider.GetRequiredService<GoalsHandler>();
+        var transfers = scope.ServiceProvider.GetRequiredService<TransferHandler>();
+        var source = Account.Create(householdId, [], "Goal transfer source", AccountType.Checking,
+            AccountScope.Household, AccountVisibility.Household, true, CurrencyCode.Huf, 60_000m,
+            today, clock.GetUtcNow());
+        var funding = Account.Create(householdId, [], "Goal reserve account", AccountType.Checking,
+            AccountScope.Household, AccountVisibility.Household, true, CurrencyCode.Huf, 120_000m,
+            today, clock.GetUtcNow());
+        db.Accounts.AddRange(source, funding);
+        await db.SaveChangesAsync(ct);
+
+        var purchasedGoal = await goals.CreateAsync(householdId, false, "Transfer-funded goal", null,
+            "HUF", 60_000m, null, ct);
+        var reservedGoal = await goals.CreateAsync(householdId, false, "Independent reserve", null,
+            "HUF", 70_000m, null, ct);
+        var newGoal = await goals.CreateAsync(householdId, false, "New allocation", null,
+            "HUF", 10_000m, null, ct);
+        var transferId = await transfers.CreateAsync(householdId, source.Id, funding.Id,
+            new(60_000m, 60_000m, today, null), ct);
+        var transfer = await transfers.GetAsync(householdId, transferId, ct);
+        await goals.SetContributionAsync(householdId, purchasedGoal, transferId, transfer.UpdatedAt, true, ct);
+        await goals.AllocateAsync(householdId, reservedGoal, funding.Id, 70_000m, ct);
+        var purchase = Transaction.Create(householdId, funding.Id, fixture.OwnerMemberId,
+            TransactionKind.Expense, TransactionVisibility.Household, CurrencyCode.Huf, "Goal purchase", null,
+            today, [new TransactionItemDraft("Purchase", TestIds.Groceries, "Groceries", "🛒", 50_000m)],
+            [], clock.GetUtcNow());
+        db.Transactions.Add(purchase);
+        await db.SaveChangesAsync(ct);
+        await goals.LinkPurchaseAsync(householdId, purchasedGoal, purchase.Id, 50_000m, purchase.UpdatedAt, ct);
+
+        var availability = (await goals.AccountAvailabilityAsync(householdId, ct)).Single(x => x.AccountId == funding.Id);
+        if (availability is not { Balance: "130000", Reserved: "80000", Available: "50000" })
+            throw new Exception("A settled purchase must release only the reserve it uses.");
+
+        transfer = await transfers.GetAsync(householdId, transferId, ct);
+        await transfers.VoidAsync(householdId, transferId, transfer.UpdatedAt, ct);
+        availability = (await goals.AccountAvailabilityAsync(householdId, ct)).Single(x => x.AccountId == funding.Id);
+        if (availability is not { Balance: "70000", Reserved: "70000", Available: "0" })
+            throw new Exception("Voiding funding for a purchase must not release another goal's reserve.");
+
+        try
+        {
+            await goals.AllocateAsync(householdId, newGoal, funding.Id, 1m, ct);
+            throw new Exception("Manual allocation used another goal's reserve.");
+        }
+        catch (ConflictException ex) when (ex.Code == "goal_allocation_exceeds_balance") { }
+
+        var ruleId = await goals.CreateAutoRuleAsync(householdId, newGoal, funding.Id, 1m, 1, ct);
+        await goals.ProcessAutoRuleAsync(ruleId, ct);
+        var views = await goals.ListAsync(householdId, today, ct);
+        var automatic = views.Single(x => x.Id == newGoal);
+        if (automatic.Saved != "0" || automatic.AutoRules.Single(x => x.Id == ruleId).LastSkippedAt is null)
+            throw new Exception("Automatic allocation must skip when every forint is already reserved.");
+        if (views.Single(x => x.Id == reservedGoal).Available != "70000"
+            || await db.Transactions.AsNoTracking().SingleAsync(x => x.Id == purchase.Id, ct)
+                is not { Kind: TransactionKind.Expense, Status: TransactionStatus.Posted, Amount: 50_000m })
+            throw new Exception("The independent reserve and posted expense must stay intact.");
     }
 }
