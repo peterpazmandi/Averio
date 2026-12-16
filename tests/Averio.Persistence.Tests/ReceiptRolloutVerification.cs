@@ -36,8 +36,10 @@ internal static class ReceiptRolloutVerification
         options.Enabled = false;
         Check((await Upload(operations[index])).Id == accepted.Id && documents.Puts == 1, "Lost-response retry while disabled/quota exhausted was charged twice");
         options.Enabled = true;
-        options.PaidMonthlyLimit = initial.MonthlyUsed + 5;
+        // Legacy paid grants now remove the monthly cap, rather than increase it.
+        options.PaidMonthlyLimit = 1;
         options.PaidHouseholds[f.HouseholdId] = now.AddHours(1);
+        Check((await Usage()).MonthlyLimit is null, "Paid receipt grant must be unlimited");
         var second = await Upload(Guid.NewGuid());
         using (var scope = provider.CreateScope())
         {

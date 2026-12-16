@@ -6,13 +6,12 @@ public sealed class ReceiptOptions
     public bool Enabled { get; set; }
     public int DailyUploadLimit { get; set; } = 20;
     public int FreeMonthlyLimit { get; set; } = 10;
+    // Legacy configuration is still accepted; Premium no longer has a monthly cap.
     public int PaidMonthlyLimit { get; set; } = 100;
     // Server-managed, time-bounded entitlements. Never accepted from the browser.
     public Dictionary<Guid, DateTimeOffset> PaidHouseholds { get; set; } = [];
     public bool RetainPostedImages { get; set; }
     public int PostedImageRetentionDays { get; set; } = 365;
-    public int MonthlyLimit(Guid household, DateTimeOffset now)
-        => PaidHouseholds.TryGetValue(household, out var until) && until > now ? PaidMonthlyLimit : FreeMonthlyLimit;
     public static DateTimeOffset MonthStart(DateTimeOffset now)
         => new(now.UtcDateTime.Year, now.UtcDateTime.Month, 1, 0, 0, 0, TimeSpan.Zero);
     public const int MaxUploadBytes = 10 * 1024 * 1024;
@@ -27,7 +26,7 @@ public sealed record ReceiptDraft(string? Merchant, string? Date, string? Curren
 public sealed record ReceiptScanResult(Guid Id, string Status, Guid Version, int Attempts,
     DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, string? FailureCode, ReceiptDraft? Draft,
     Guid? PostedTransactionId = null, bool ImageAvailable = false, bool PossibleDuplicate = false, Guid? MatchingReceiptId = null);
-public sealed record ReceiptCapabilities(bool Enabled, int MaxUploadBytes, int MonthlyLimit = 0,
+public sealed record ReceiptCapabilities(bool Enabled, int MaxUploadBytes, int? MonthlyLimit = 0,
     int MonthlyUsed = 0, DateTimeOffset? ResetsAt = null, int PostedImageRetentionDays = 0);
 public interface IReceiptImageNormalizer { Task<byte[]> NormalizeAsync(Stream input, CancellationToken ct); }
 public interface IReceiptDocumentStore

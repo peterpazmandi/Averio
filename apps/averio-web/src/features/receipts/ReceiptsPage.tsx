@@ -113,7 +113,7 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
         return () => receiptLog('inbox.unmounted');
     }, []);
     const quota = capabilities.data;
-    const exhausted = quota?.monthlyLimit !== undefined && quota.monthlyUsed !== undefined && quota.monthlyUsed >= quota.monthlyLimit;
+    const exhausted = quota?.monthlyLimit != null && quota.monthlyUsed !== undefined && quota.monthlyUsed >= quota.monthlyLimit;
     // An ambiguous upload response must remain retryable with its original operation ID.
     const canStartUpload = capabilities.isSuccess && quota?.enabled && !exhausted;
     const canRetryUpload = selection !== null && upload.isError;
@@ -158,8 +158,8 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
 
             {quota && quota.resetsAt && <div className="grid gap-1 text-sm" role="status">
                 <div className="flex items-center gap-1">
-                    <p className="font-semibold">{t('receipts.quota', { used: quota.monthlyUsed, limit: quota.monthlyLimit })}</p>
-                    <InfoPopover label={t('receipts.quota', { used: quota.monthlyUsed, limit: quota.monthlyLimit })}>{t('receipts.quotaHelp')}</InfoPopover>
+                    <p className="font-semibold">{t(quota.monthlyLimit === null ? 'receipts.quotaUnlimited' : 'receipts.quota', { used: quota.monthlyUsed, limit: quota.monthlyLimit })}</p>
+                    <InfoPopover label={t(quota.monthlyLimit === null ? 'receipts.quotaUnlimited' : 'receipts.quota', { used: quota.monthlyUsed, limit: quota.monthlyLimit })}>{t(quota.monthlyLimit === null ? 'receipts.quotaUnlimitedHelp' : 'receipts.quotaHelp')}</InfoPopover>
                 </div>
                 <p>{t('receipts.quotaReset', { date: new Date(quota.resetsAt).toLocaleString(i18n.resolvedLanguage ?? i18n.language) })}</p>
                 {exhausted && <p className="text-amber-900 dark:text-amber-200">{t('receipts.quotaExhausted')}</p>}
@@ -190,7 +190,7 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
             {upload.isError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{upload.error.message} {t('receipts.uploadRecovery')}</p>}
         </AverioCard>
         </div>
-        {quota && <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300"><span>{t('receipts.quota', { used: quota.monthlyUsed, limit: quota.monthlyLimit })}</span>{exhausted && !captureOpen && <span role="status">{t('receipts.quotaExhausted')}</span>}{capabilities.isSuccess && !quota.enabled && !captureOpen && <span role="status">{t('receipts.disabled')}</span>}</div>}
+        {quota && <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300"><span>{t(quota.monthlyLimit === null ? 'receipts.quotaUnlimited' : 'receipts.quota', { used: quota.monthlyUsed, limit: quota.monthlyLimit })}</span>{exhausted && !captureOpen && <span role="status">{t('receipts.quotaExhausted')}</span>}{capabilities.isSuccess && !quota.enabled && !captureOpen && <span role="status">{t('receipts.disabled')}</span>}</div>}
         {!captureOpen && capabilities.isError && <p role="alert">{capabilities.error.message} <AverioButton onClick={() => void capabilities.refetch()}>{t('receipts.retry')}</AverioButton></p>}
         {!recent && notice && <p role="status" className="text-sm text-emerald-800 dark:text-emerald-200">{notice}</p>}
         {inbox.isPending && <p role="status">{t('common.status.loading')}</p>}

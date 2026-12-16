@@ -30,7 +30,7 @@ export interface ReceiptCapabilities {
     /**
      * 
      */
-    monthlyLimit?: number;
+    monthlyLimit?: number | null;
     /**
      * 
      */
@@ -66,7 +66,7 @@ export function ReceiptCapabilitiesFromJSONTyped(json: any, ignoreDiscriminator:
         
         'enabled': json['enabled'],
         'maxUploadBytes': json['maxUploadBytes'],
-        'monthlyLimit': json['monthlyLimit'] == null ? undefined : json['monthlyLimit'],
+        'monthlyLimit': json['monthlyLimit'] === undefined ? undefined : json['monthlyLimit'] === null ? null : json['monthlyLimit'],
         'monthlyUsed': json['monthlyUsed'] == null ? undefined : json['monthlyUsed'],
         'resetsAt': json['resetsAt'] === undefined ? undefined : json['resetsAt'] === null ? null : json['resetsAt'],
         'postedImageRetentionDays': json['postedImageRetentionDays'] == null ? undefined : json['postedImageRetentionDays'],
