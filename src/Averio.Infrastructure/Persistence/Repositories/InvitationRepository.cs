@@ -69,10 +69,17 @@ internal sealed class InvitationRepository(AverioDbContext db, IAccountBalanceRe
         var others = source.Members.Where(x => x.Id != member.Id && x.LeftAtUtc is null).ToArray();
         var names = await db.Users.Where(x => others.Select(m => m.UserId).Contains(x.Id))
             .Select(x => new { x.Id, x.DisplayName }).ToDictionaryAsync(x => x.Id, x => x.DisplayName, ct);
+        var subscriptions = await db.Set<Averio.Domain.Billing.HouseholdSubscription>()
+            .Where(x => x.HouseholdId == source.Id && x.IsCurrent)
+            .ToListAsync(ct);
+        var affectedSubscriptions = subscriptions.Where(x => (x.PayerUserId == userId || others.Length == 0)
+            && x.CancellationRequestedAt is null && x.Status != Averio.Domain.Billing.SubscriptionStatus.Revoked).ToArray();
         return new(source.Id, source.Name, source.Version, others.Length == 0,
             member.Role == HouseholdRole.Owner && others.Length > 0, accounts.Count - eligible.Length,
             eligible.Select(x => new DepartureAccount(x.Id, x.Name, x.Currency.Value, x.Type.ToString(), x.UpdatedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), amounts[x.Id])).ToArray(),
-            others.Select(x => new DepartureMember(x.Id, names.GetValueOrDefault(x.UserId))).ToArray());
+            others.Select(x => new DepartureMember(x.Id, names.GetValueOrDefault(x.UserId))).ToArray(),
+            affectedSubscriptions.Length > 0,
+            affectedSubscriptions.Select(x => x.AccessUntil()).Where(x => x.HasValue).Max());
     }
     public async Task JoinAsync(Household source, Household target, Guid userId, InvitationAcceptance input, DateTimeOffset now, CancellationToken ct)
     {
@@ -81,7 +88,8 @@ internal sealed class InvitationRepository(AverioDbContext db, IAccountBalanceRe
             || input.Accounts.Select(x => x.AccountId).Distinct().Count() != input.Accounts.Count
             || input.Accounts.Any(x => x.Handling is not ("private" or "shared" or "household"))
             || plan.Accounts.Any(x => !input.Accounts.Any(c => c.AccountId == x.Id && c.ExpectedVersion == x.Version && c.OpeningBalance == x.Balance))
-            || (plan.RequiresSuccessor && !plan.Successors.Any(x => x.Id == input.SuccessorMemberId)))
+            || (plan.RequiresSuccessor && !plan.Successors.Any(x => x.Id == input.SuccessorMemberId))
+            || plan.WillRequestSubscriptionCancellation && !input.BillingCancellationAcknowledged)
             throw new ConflictException("departure_changed", "Error_DepartureChanged");
         var member = source.Members.Single(x => x.UserId == userId && x.LeftAtUtc is null);
         var visibleAccounts = await VisibleAccountsAsync(source.Id, member.Id, ct);

@@ -72,6 +72,15 @@ Authenticated APIs:
 - `GET /api/v1/billing/purchases?skip=0`: self-only purchase administration, including after departure.
 - `POST /api/v1/billing/purchases/{id}/cancellation-requests`: original payer records intent for their purchase.
 
+Household billing hides the payer identity from non-payers. Former-payer purchase views include a
+stored household label and access boundary so the payer can distinguish and act on their own
+historical purchases without receiving any former household financial data. Cancellation
+capabilities become false once intent has been recorded.
+
+Invitation departure previews expose when accepting will request subscription cancellation and how
+long paid access remains. The acceptance request carries a separate acknowledgement for this billing
+side effect; a changed or unacknowledged plan is rejected under the household lock.
+
 All mutation endpoints retain normal cookie/CSRF protection. A new nomination is not payment
 consent, and changing managers never transfers payment instruments or invoices. No external billing
 configuration is required yet. Pending cancellation is distinct from confirmed cancellation.

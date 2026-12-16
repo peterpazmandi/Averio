@@ -49,13 +49,16 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
         // A new manager never receives an old payer's customer, invoices or card rights.
         var canManage = subscription is null ? activeManager : payer;
         var administrator = member.Role == HouseholdRole.Owner || payer || activeManager;
+        var canRequestCancellation = subscription is { IsCurrent: true, CancellationRequestedAt: null }
+            && subscription.Status is not (SubscriptionStatus.Canceled or SubscriptionStatus.Revoked)
+            && (payer || member.Role == HouseholdRole.Owner);
         return new(subscription?.Status.ToString() ?? "Free", subscription?.AccessUntil(),
             subscription?.CancellationRequestedAt.HasValue ?? false,
             subscription?.CancellationConfirmedAt.HasValue ?? false, canManage,
-            subscription is { IsCurrent: true } && (payer || member.Role == HouseholdRole.Owner),
+            canRequestCancellation,
             administrator ? manager?.ManagerUserId : null,
             administrator || manager?.NomineeUserId == actor.UserId ? manager?.NomineeUserId : null,
-            manager?.Version ?? Guid.Empty, administrator ? subscription?.PayerUserId : null,
+            manager?.Version ?? Guid.Empty, payer ? subscription?.PayerUserId : null,
             administrator ? subscription?.Id : null);
     }
 

@@ -24,6 +24,10 @@ export interface PayerPurchaseView {
      */
     id: string;
     /**
+     *
+     */
+    householdLabel: string;
+    /**
      * 
      */
     status: string;
@@ -36,6 +40,10 @@ export interface PayerPurchaseView {
      */
     paidThrough: string | null;
     /**
+     *
+     */
+    accessUntil: string | null;
+    /**
      * 
      */
     cancellationRequested: boolean;
@@ -43,6 +51,10 @@ export interface PayerPurchaseView {
      * 
      */
     cancellationConfirmed: boolean;
+    /**
+     *
+     */
+    canRequestCancellation: boolean;
 }
 
 /**
@@ -50,11 +62,14 @@ export interface PayerPurchaseView {
  */
 export function instanceOfPayerPurchaseView(value: object): value is PayerPurchaseView {
     if (!('id' in value) || value['id'] === undefined) return false;
+    if (!('householdLabel' in value) || value['householdLabel'] === undefined) return false;
     if (!('status' in value) || value['status'] === undefined) return false;
     if (!('environment' in value) || value['environment'] === undefined) return false;
     if (!('paidThrough' in value) || value['paidThrough'] === undefined) return false;
+    if (!('accessUntil' in value) || value['accessUntil'] === undefined) return false;
     if (!('cancellationRequested' in value) || value['cancellationRequested'] === undefined) return false;
     if (!('cancellationConfirmed' in value) || value['cancellationConfirmed'] === undefined) return false;
+    if (!('canRequestCancellation' in value) || value['canRequestCancellation'] === undefined) return false;
     return true;
 }
 
@@ -69,11 +84,14 @@ export function PayerPurchaseViewFromJSONTyped(json: any, ignoreDiscriminator: b
     return {
         
         'id': json['id'],
+        'householdLabel': json['householdLabel'],
         'status': json['status'],
         'environment': json['environment'],
         'paidThrough': json['paidThrough'],
+        'accessUntil': json['accessUntil'],
         'cancellationRequested': json['cancellationRequested'],
         'cancellationConfirmed': json['cancellationConfirmed'],
+        'canRequestCancellation': json['canRequestCancellation'],
     };
 }
 
@@ -89,11 +107,14 @@ export function PayerPurchaseViewToJSONTyped(value?: PayerPurchaseView | null, i
     return {
         
         'id': value['id'],
+        'householdLabel': value['householdLabel'],
         'status': value['status'],
         'environment': value['environment'],
         'paidThrough': value['paidThrough'],
+        'accessUntil': value['accessUntil'],
         'cancellationRequested': value['cancellationRequested'],
         'cancellationConfirmed': value['cancellationConfirmed'],
+        'canRequestCancellation': value['canRequestCancellation'],
     };
 }
 

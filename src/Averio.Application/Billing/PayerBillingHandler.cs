@@ -1,10 +1,12 @@
 using Averio.Application.Common.Abstractions;
 using Averio.Application.Common.Exceptions;
+using Averio.Domain.Billing;
 
 namespace Averio.Application.Billing;
 
-public sealed record PayerPurchaseView(Guid Id, string Status, string Environment, DateTimeOffset? PaidThrough,
-    bool CancellationRequested, bool CancellationConfirmed);
+public sealed record PayerPurchaseView(Guid Id, string HouseholdLabel, string Status, string Environment,
+    DateTimeOffset? PaidThrough, DateTimeOffset? AccessUntil, bool CancellationRequested,
+    bool CancellationConfirmed, bool CanRequestCancellation);
 
 // A former payer keeps their purchase administration, never the old household's financial access.
 public sealed class PayerBillingHandler(ICurrentUser actor, IHouseholdBillingRepository billing,
@@ -15,9 +17,10 @@ public sealed class PayerBillingHandler(ICurrentUser actor, IHouseholdBillingRep
     {
         if (skip < 0 || skip > 10000) throw new NotFoundException("purchase", skip);
         var purchases = await billing.PurchasesAsync(User, options.Environment, skip, ct);
-        return purchases.Select(x => new PayerPurchaseView(x.Id,
-            x.Status.ToString(), x.Environment, x.PaidThrough, x.CancellationRequestedAt.HasValue,
-            x.CancellationConfirmedAt.HasValue)).ToArray();
+        return purchases.Select(x => new PayerPurchaseView(x.Id, x.HouseholdLabel,
+            x.Status.ToString(), x.Environment, x.PaidThrough, x.AccessUntil(), x.CancellationRequestedAt.HasValue,
+            x.CancellationConfirmedAt.HasValue, x.IsCurrent && x.CancellationRequestedAt is null
+                && x.Status is not (SubscriptionStatus.Canceled or SubscriptionStatus.Revoked))).ToArray();
     }
     public async Task RequestCancellationAsync(Guid id, CancellationToken ct)
     {

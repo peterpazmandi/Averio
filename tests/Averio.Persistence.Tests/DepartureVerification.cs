@@ -48,7 +48,7 @@ internal static class DepartureVerification
             AccountVisibility.Household, true, CurrencyCode.From("EUR"), 0, today, now);
         var hidden = Account.Create(source.Id, [successor], "Other member private", AccountType.Cash, AccountScope.Personal,
             AccountVisibility.Private, false, CurrencyCode.From("EUR"), 999, today, now);
-        var paidSubscription = Averio.Domain.Billing.HouseholdSubscription.Create(source.Id, leaving, "sandbox",
+        var paidSubscription = Averio.Domain.Billing.HouseholdSubscription.Create(source.Id, leaving, source.Name!, "sandbox",
             "departure_" + Guid.NewGuid(), "customer_" + Guid.NewGuid(), now);
         paidSubscription.RecordPayment(now.AddMonths(1));
         var billingManager = Averio.Domain.Billing.HouseholdBillingManager.Create(source.Id, now);
@@ -95,11 +95,14 @@ internal static class DepartureVerification
         var plan = preview.Departure!;
         Check(plan.RequiresSuccessor && !plan.WillArchive && plan.Accounts.Count == 2 && plan.AccountsStaying == 2,
             "Only sole-holder active personal accounts are eligible; private accounts of others are not revealed");
+        Check(plan.WillRequestSubscriptionCancellation && plan.SubscriptionAccessUntil == now.AddMonths(1),
+            "Departure preview exposes the billing cancellation consequence and remaining access");
         Check(plan.Accounts.Single(x => x.Id == personal.Id).Balance == 213.0123m, "Cutover includes income, private expense and transfer at exact precision");
         var choices = plan.Accounts.Select(x => new AccountCutoverChoice(x.Id, x.Version, x.Balance, x.Id == privateAccount.Id ? "private" : "shared")).ToArray();
-        var input = new InvitationAcceptance(token, null, plan.Version, true, successor, choices);
+        var input = new InvitationAcceptance(token, null, plan.Version, true, successor, choices, true);
         await Throws<ConflictException>(() => Run(leaving, sp => Handler(sp, leaving).AcceptAsync(input with { SuccessorMemberId = Guid.NewGuid() }, Ct)));
         await Throws<ConflictException>(() => Run(leaving, sp => Handler(sp, leaving).AcceptAsync(input with { Confirmed = false }, Ct)));
+        await Throws<ConflictException>(() => Run(leaving, sp => Handler(sp, leaving).AcceptAsync(input with { BillingCancellationAcknowledged = false }, Ct)));
         await Throws<ConflictException>(() => Run(leaving, sp => Handler(sp, leaving).AcceptAsync(input with { Accounts = [choices[0]] }, Ct)));
         await Run(leaving, async sp => { await Handler(sp, leaving).AcceptAsync(input, Ct); return true; });
         await Run(leaving, async sp => {

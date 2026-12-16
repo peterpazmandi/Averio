@@ -6,7 +6,7 @@ internal static class SubscriptionLifecycleChecks
     {
         var now = new DateTimeOffset(2026, 12, 16, 0, 0, 0, TimeSpan.Zero);
         var payer = Guid.NewGuid();
-        var subscription = HouseholdSubscription.Create(Guid.NewGuid(), payer, "sandbox", "sub", "customer", now);
+        var subscription = HouseholdSubscription.Create(Guid.NewGuid(), payer, "Home", "sandbox", "sub", "customer", now);
         Check(subscription.AccessUntil() is null, "Checkout creation grants no access");
         subscription.RecordRenewalFailure(now);
         Check(subscription.AccessUntil() is null, "Failed first payment grants no grace");
@@ -30,7 +30,7 @@ internal static class SubscriptionLifecycleChecks
         Reject(() => subscription.Retire(end), "Cannot replace while paid access remains");
         subscription.Retire(end.AddMonths(1));
         Check(subscription.AccessUntil() is null && !subscription.IsCurrent, "Boundary permits resubscription without losing history");
-        var revoked = HouseholdSubscription.Create(Guid.NewGuid(), payer, "sandbox", "refund", "customer", now);
+        var revoked = HouseholdSubscription.Create(Guid.NewGuid(), payer, "Home", "sandbox", "refund", "customer", now);
         revoked.RecordPayment(end); revoked.Revoke(now);
         Check(revoked.AccessUntil() is null, "Full refund/revocation stops paid access");
         Reject(() => revoked.RecordPayment(end.AddMonths(1)), "Stale payment cannot reactivate revoked purchase");

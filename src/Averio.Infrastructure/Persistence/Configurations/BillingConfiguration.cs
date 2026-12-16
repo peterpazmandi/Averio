@@ -22,6 +22,7 @@ internal sealed class HouseholdSubscriptionConfiguration : IEntityTypeConfigurat
         b.Property(x => x.Id).HasColumnName("id");
         b.Property(x => x.HouseholdId).HasColumnName("household_id");
         b.Property(x => x.PayerUserId).HasColumnName("payer_user_id");
+        b.Property(x => x.HouseholdLabel).HasColumnName("household_label").HasMaxLength(200);
         b.Property(x => x.Environment).HasColumnName("environment").HasMaxLength(20);
         b.Property(x => x.Provider).HasColumnName("provider").HasMaxLength(30);
         b.Property(x => x.ProviderSubscriptionId).HasColumnName("provider_subscription_id").HasMaxLength(100);

@@ -51,6 +51,10 @@ export interface AcceptInvitationRequest {
      * 
      */
     accounts: Array<AccountCutoverRequest>;
+    /**
+     *
+     */
+    billingCancellationAcknowledged?: boolean;
 }
 
 /**
@@ -82,6 +86,7 @@ export function AcceptInvitationRequestFromJSONTyped(json: any, ignoreDiscrimina
         'confirmed': json['confirmed'],
         'successorMemberId': json['successorMemberId'],
         'accounts': ((json['accounts'] as Array<any>).map(AccountCutoverRequestFromJSON)),
+        'billingCancellationAcknowledged': json['billingCancellationAcknowledged'] == null ? undefined : json['billingCancellationAcknowledged'],
     };
 }
 
@@ -102,6 +107,7 @@ export function AcceptInvitationRequestToJSONTyped(value?: AcceptInvitationReque
         'confirmed': value['confirmed'],
         'successorMemberId': value['successorMemberId'],
         'accounts': ((value['accounts'] as Array<any>).map(AccountCutoverRequestToJSON)),
+        'billingCancellationAcknowledged': value['billingCancellationAcknowledged'],
     };
 }
 

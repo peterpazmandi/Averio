@@ -51,6 +51,7 @@ namespace Averio.Infrastructure.Persistence.Migrations
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     household_id = table.Column<Guid>(type: "uuid", nullable: false),
                     payer_user_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    household_label = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     environment = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
                     provider = table.Column<string>(type: "character varying(30)", maxLength: 30, nullable: false),
                     provider_subscription_id = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),

@@ -18,13 +18,24 @@ assert.ok(fields(document.paths[root + '/cancellation-requests'].post).required.
 assert.ok(document.paths['/api/v1/billing/purchases/{id}/cancellation-requests'].post.responses['202']);
 const summary = resolve(document.paths[root].get.responses['200'].content['application/json'].schema);
 assert.ok(summary.properties.canManageBilling);
+assert.ok(summary.properties.canRequestCancellation);
 assert.ok(summary.properties.cancellationConfirmed);
 const purchases = resolve(document.paths['/api/v1/billing/purchases'].get.responses['200'].content['application/json'].schema);
 const purchase = resolve(purchases.items);
+assert.ok(purchase.properties.householdLabel);
+assert.ok(purchase.properties.accessUntil);
+assert.ok(purchase.properties.canRequestCancellation);
 for (const schema of [summary, purchase]) {
     assert.equal(schema.properties.providerCustomerId, undefined);
     assert.equal(schema.properties.providerSubscriptionId, undefined);
     assert.equal(schema.properties.paymentMethod, undefined);
     assert.equal(schema.properties.card, undefined);
 }
+const acceptance = fields(document.paths['/api/v1/invitations/acceptances'].post);
+assert.ok(acceptance.properties.billingCancellationAcknowledged);
+const preview = resolve(document.paths['/api/v1/invitations/preview'].post.responses['200']
+    .content['application/json'].schema);
+const departure = resolve(preview.properties.departure.oneOf[0]);
+assert.ok(departure.properties.willRequestSubscriptionCancellation);
+assert.ok(departure.properties.subscriptionAccessUntil);
 console.log('PASS billing consent, pending cancellation and private purchase contract');

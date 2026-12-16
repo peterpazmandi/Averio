@@ -32,14 +32,17 @@ internal static class BillingVerification
             using (var scope = provider.CreateScope())
                 await Reject<ForbiddenException>(() => scope.ServiceProvider.GetRequiredService<BillingHandler>()
                     .NominateAsync(f.HouseholdId, f.OwnerMemberId, acceptedVersion, ct));
-            var paid = HouseholdSubscription.Create(f.HouseholdId, f.OwnerUserId, "sandbox", "test_subscription", "test_customer", now);
+            var paid = HouseholdSubscription.Create(f.HouseholdId, f.OwnerUserId, "Test household", "sandbox",
+                "test_subscription", "test_customer", now);
             paid.RecordPayment(now.AddMonths(1));
             using (var scope = provider.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
                 db.Add(paid); await db.SaveChangesAsync(ct);
             }
-            Check(!(await Read()).CanManageBilling, "Replacement manager never inherits another payer's purchase");
+            var replacementManagerView = await Read();
+            Check(!replacementManagerView.CanManageBilling && replacementManagerView.PayerUserId is null,
+                "Replacement manager never inherits another payer's purchase or identity");
             using (var scope = provider.CreateScope())
             {
                 var access = await scope.ServiceProvider.GetRequiredService<IHouseholdEntitlements>().GetAsync(f.HouseholdId, ct);
@@ -52,11 +55,14 @@ internal static class BillingVerification
             using (var scope = provider.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
-                db.Add(HouseholdSubscription.Create(f.HouseholdId, f.MemberUserId, "sandbox", "duplicate", "other", now));
+                db.Add(HouseholdSubscription.Create(f.HouseholdId, f.MemberUserId, "Test household", "sandbox",
+                    "duplicate", "other", now));
                 await Reject<DbUpdateException>(() => db.SaveChangesAsync(ct));
             }
             user.UserId = f.OwnerUserId;
-            Check((await Read()).CanManageBilling, "Original payer keeps their billing administration");
+            var payerView = await Read();
+            Check(payerView.CanManageBilling && payerView.PayerUserId == f.OwnerUserId,
+                "Original payer keeps their billing administration and identity");
             using (var scope = provider.CreateScope())
                 await Reject<ConflictException>(() => scope.ServiceProvider.GetRequiredService<BillingHandler>()
                     .RequestCancellationAsync(f.HouseholdId, Guid.NewGuid(), ct));
@@ -64,8 +70,15 @@ internal static class BillingVerification
             using (var scope = provider.CreateScope())
                 await scope.ServiceProvider.GetRequiredService<BillingHandler>().RequestCancellationAsync(f.HouseholdId, paid.Id, ct);
             var requested = await Read();
-            Check(requested.CancellationRequested && !requested.CancellationConfirmed
+            Check(requested.CancellationRequested && !requested.CancellationConfirmed && !requested.CanRequestCancellation
                 && requested.AccessUntil == now.AddMonths(1), "Durable intent does not falsely confirm provider cancellation");
+            using (var scope = provider.CreateScope())
+            {
+                var purchases = await scope.ServiceProvider.GetRequiredService<PayerBillingHandler>().ListAsync(0, ct);
+                var purchase = purchases.Single(x => x.Id == paid.Id);
+                Check(purchase.HouseholdLabel == "Test household" && purchase.AccessUntil == now.AddMonths(1)
+                    && !purchase.CanRequestCancellation, "Former-payer view identifies purchases and reflects cancellation state");
+            }
             using (var scope = provider.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();

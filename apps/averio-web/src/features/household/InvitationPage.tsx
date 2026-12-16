@@ -43,6 +43,7 @@ function InvitationForUser({ token, onClearToken }: { token: string; onClearToke
     const client = useQueryClient();
     const navigate = useNavigate();
     const [confirmed, setConfirmed] = useState(false);
+    const [billingCancellationAcknowledged, setBillingCancellationAcknowledged] = useState(false);
     const [declining, setDeclining] = useState(false);
     const [selectedId, setSelectedId] = useState('');
     const [handling, setHandling] = useState<Record<string, string>>({});
@@ -54,7 +55,7 @@ function InvitationForUser({ token, onClearToken }: { token: string; onClearToke
     const invitationId = pending.data?.some(row => row.id === selectedId) ? selectedId
         : pending.data?.length === 1 ? pending.data[0].id : undefined;
     const preview = useMutation({ mutationFn: (request: InvitationTokenRequest) => invitationApi.apiV1InvitationsPreviewPost({ invitationTokenRequest: request }),
-        onSuccess: () => { setConfirmed(false); setHandling({}); setSuccessor(''); } });
+        onSuccess: () => { setConfirmed(false); setBillingCancellationAcknowledged(false); setHandling({}); setSuccessor(''); } });
     // Consent belongs to the exact invitation reviewed, even if discovery refreshes.
     const reviewCurrent = !!preview.data && preview.variables?.token === (token || null)
         && preview.variables?.invitationId === invitationId;
@@ -67,6 +68,7 @@ function InvitationForUser({ token, onClearToken }: { token: string; onClearToke
             return invitationApi.apiV1InvitationsAcceptancesPost({ acceptInvitationRequest: {
                 token: preview.variables.token, invitationId: preview.variables.invitationId ?? null, expectedSourceVersion: departure?.version ?? '00000000-0000-0000-0000-000000000000',
                 confirmed, successorMemberId: successor || null,
+                billingCancellationAcknowledged,
                 accounts: departure?.accounts.map(account => ({ accountId: account.id, expectedVersion: account.version,
                     openingBalance: account.balance, handling: handling[account.id] })) ?? [],
             } });
@@ -85,14 +87,19 @@ function InvitationForUser({ token, onClearToken }: { token: string; onClearToke
         onSuccess: async () => {
             forgetInvitation();
             onClearToken();
-            setSelectedId(''); setConfirmed(false); setHandling({}); setSuccessor(''); setDeclining(false);
+            setSelectedId(''); setConfirmed(false); setBillingCancellationAcknowledged(false); setHandling({}); setSuccessor(''); setDeclining(false);
             preview.reset(); accept.reset(); decline.reset();
             await client.invalidateQueries({ queryKey: invitationKeys.pending(auth.user?.userId) });
             await navigate({ to: auth.user?.onboardingRequired ? '/onboarding' : '/app/household' });
         } });
     const busy = preview.isPending || accept.isPending || signOut.isPending || decline.isPending;
     const error = accept.error ?? preview.error ?? signOut.error ?? decline.error;
-    const choicesComplete = !departure || (departure.accounts.every(account => !!handling[account.id]) && (!departure.requiresSuccessor || !!successor));
+    const choicesComplete = !departure || (departure.accounts.every(account => !!handling[account.id])
+        && (!departure.requiresSuccessor || !!successor)
+        && (!departure.willRequestSubscriptionCancellation || billingCancellationAcknowledged));
+    const subscriptionAccessUntil = departure?.subscriptionAccessUntil
+        ? new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(departure.subscriptionAccessUntil))
+        : null;
     return <AverioCard className="mx-auto w-full max-w-xl space-y-5 p-5 sm:p-6">
         <h1 className="text-2xl font-bold">{t('invitations.review')}</h1>
         <p>{t('invitations.joinHelp')}</p>
@@ -127,6 +134,18 @@ function InvitationForUser({ token, onClearToken }: { token: string; onClearToke
                         {departure.requiresSuccessor && <AverioField>{t('invitations.migration.successor')}<AverioSelect value={successor} disabled={busy} onChange={event => setSuccessor(event.target.value)}>
                             <option value="">{t('invitations.migration.choose')}</option>{departure.successors.map(member => <option key={member.id} value={member.id}>{member.displayName || t('householdSettings.unnamedMember')}</option>)}
                         </AverioSelect></AverioField>}
+                        {departure.willRequestSubscriptionCancellation && <AverioCard className="space-y-3 border-l-amber-500 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950/30 dark:text-amber-50">
+                            <h3 className="font-semibold">{t('invitations.migration.billingCancellation')}</h3>
+                            <p>{subscriptionAccessUntil
+                                ? t('invitations.migration.billingCancellationUntil', { date: subscriptionAccessUntil })
+                                : t('invitations.migration.billingCancellationNoAccess')}</p>
+                            <label className="flex items-start gap-3">
+                                <input type="checkbox" checked={billingCancellationAcknowledged} disabled={busy}
+                                    onChange={event => setBillingCancellationAcknowledged(event.target.checked)}
+                                    className="mt-1 size-5 shrink-0" />
+                                <span>{t('invitations.migration.billingCancellationAcknowledge')}</span>
+                            </label>
+                        </AverioCard>}
                     </>}
                     <label className="flex items-start gap-3"><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} className="mt-1 size-5 shrink-0" /><span>{t('invitations.confirm')}</span></label>
                 </>}

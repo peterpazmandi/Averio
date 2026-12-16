@@ -26,8 +26,11 @@ public sealed record PendingInvitation(Guid Id, string HouseholdName);
 public sealed record DepartureAccount(Guid Id, string Name, string Currency, string Type, string Version, decimal Balance);
 public sealed record DepartureMember(Guid Id, string? DisplayName);
 public sealed record DeparturePreview(Guid HouseholdId, string? HouseholdName, Guid Version, bool WillArchive,
-    bool RequiresSuccessor, int AccountsStaying, IReadOnlyList<DepartureAccount> Accounts, IReadOnlyList<DepartureMember> Successors);
+    bool RequiresSuccessor, int AccountsStaying, IReadOnlyList<DepartureAccount> Accounts,
+    IReadOnlyList<DepartureMember> Successors, bool WillRequestSubscriptionCancellation = false,
+    DateTimeOffset? SubscriptionAccessUntil = null);
 public sealed record InvitationPreview(string HouseholdName, bool AlreadyJoined, bool CanJoin, DeparturePreview? Departure);
 public sealed record AccountCutoverChoice(Guid AccountId, string ExpectedVersion, decimal OpeningBalance, string Handling);
 public sealed record InvitationAcceptance(string? Token, Guid? InvitationId, Guid? ExpectedSourceVersion,
-    bool Confirmed, Guid? SuccessorMemberId, IReadOnlyList<AccountCutoverChoice> Accounts);
+    bool Confirmed, Guid? SuccessorMemberId, IReadOnlyList<AccountCutoverChoice> Accounts,
+    bool BillingCancellationAcknowledged = false);

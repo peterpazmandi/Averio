@@ -9,6 +9,7 @@ public sealed class HouseholdSubscription
     public Guid Id { get; private set; }
     public Guid HouseholdId { get; private set; }
     public Guid PayerUserId { get; private set; }
+    public string HouseholdLabel { get; private set; } = "";
     public string Environment { get; private set; } = "sandbox";
     public string Provider { get; private set; } = "paddle";
     public string ProviderSubscriptionId { get; private set; } = "";
@@ -22,16 +23,18 @@ public sealed class HouseholdSubscription
     public DateTimeOffset CreatedAt { get; private set; }
     public Guid Version { get; private set; } = Guid.NewGuid();
 
-    public static HouseholdSubscription Create(Guid household, Guid payer, string environment,
+    public static HouseholdSubscription Create(Guid household, Guid payer, string householdLabel, string environment,
         string subscriptionId, string customerId, DateTimeOffset now)
     {
         if (household == Guid.Empty || payer == Guid.Empty || environment is not ("sandbox" or "production"))
             throw new ArgumentException("Invalid subscription identity or environment.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(householdLabel);
         ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
         ArgumentException.ThrowIfNullOrWhiteSpace(customerId);
+        if (householdLabel.Length > 200) throw new ArgumentOutOfRangeException(nameof(householdLabel));
         if (subscriptionId.Length > 100 || customerId.Length > 100) throw new ArgumentOutOfRangeException(nameof(subscriptionId));
         return new() { Id = Guid.NewGuid(), HouseholdId = household, PayerUserId = payer,
-            Environment = environment, ProviderSubscriptionId = subscriptionId,
+            HouseholdLabel = householdLabel, Environment = environment, ProviderSubscriptionId = subscriptionId,
             ProviderCustomerId = customerId, CreatedAt = now };
     }
 
