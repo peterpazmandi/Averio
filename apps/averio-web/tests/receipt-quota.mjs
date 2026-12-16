@@ -53,7 +53,7 @@ export async function verifyUnlimitedReceiptQuota(browser, url, copies) {
         });
         try {
             await page.goto(url);
-            await page.getByRole('button', { name: copy.capture, exact: true }).click();
+            await page.locator('button[aria-controls="receipt-upload-panel"]').click();
             const panel = page.locator('#receipt-upload-panel');
             const unlimitedText = copy.quotaUnlimited.replace('{{used}}', String(used));
             await panel.getByText(unlimitedText, { exact: true }).waitFor();
