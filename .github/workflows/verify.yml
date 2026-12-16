@@ -37,7 +37,8 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: postgres:17
+        # Same official PostgreSQL 17 image as the last green run, pinned via Google's Docker Hub cache.
+        image: mirror.gcr.io/library/postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -81,8 +82,8 @@ jobs:
 
     services:
       postgres:
-        # Use the official PostgreSQL image; the ECR mirror hit its public data limit.
-        image: postgres:17
+        # Same official PostgreSQL 17 image as the last green run, pinned via Google's Docker Hub cache.
+        image: mirror.gcr.io/library/postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -193,7 +194,8 @@ jobs:
 
     services:
       postgres:
-        image: postgres:17
+        # Same official PostgreSQL 17 image as the last green run, pinned via Google's Docker Hub cache.
+        image: mirror.gcr.io/library/postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -324,7 +326,8 @@ jobs:
 
     services:
       postgres:
-        image: postgres:17
+        # Same official PostgreSQL 17 image as the last green run, pinned via Google's Docker Hub cache.
+        image: mirror.gcr.io/library/postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
