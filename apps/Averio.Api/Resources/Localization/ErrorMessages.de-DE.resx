@@ -377,6 +377,7 @@
   <data name="Error_GoalAllocationExceedsBalance" xml:space="preserve"><value>Auf diesem Konto ist nicht genug freies Geld für das Ziel verfügbar.</value></data>
   <data name="Error_GoalAllocationUsed" xml:space="preserve"><value>Diese Zuordnung wurde für einen Kauf verwendet. Löse zuerst den Kauf.</value></data>
   <data name="Error_GoalPurchaseUnfunded" xml:space="preserve"><value>Finanziere das Ziel vollständig und wähle einen Kauf von einem Konto mit genügend reserviertem Geld.</value></data>
+  <data name="Error_BillingChanged" xml:space="preserve"><value>Die Abrechnungseinstellungen wurden geändert. Lade die Seite neu und versuche es erneut.</value></data>
 </root>
 
 

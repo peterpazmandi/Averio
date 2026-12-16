@@ -257,6 +257,140 @@ namespace Averio.Infrastructure.Persistence.Migrations
                     b.ToTable("activity_assignments", (string)null);
                 });
 
+            modelBuilder.Entity("Averio.Domain.Billing.HouseholdBillingManager", b =>
+                {
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<Guid?>("ManagerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("manager_user_id");
+
+                    b.Property<Guid?>("NomineeUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("nominee_user_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("version");
+
+                    b.HasKey("HouseholdId");
+
+                    b.HasIndex("ManagerUserId");
+
+                    b.HasIndex("NomineeUserId");
+
+                    b.ToTable("household_billing_managers", (string)null);
+                });
+
+            modelBuilder.Entity("Averio.Domain.Billing.HouseholdSubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CancellationConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancellation_confirmed_at");
+
+                    b.Property<DateTimeOffset?>("CancellationRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancellation_requested_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("environment");
+
+                    b.Property<DateTimeOffset?>("FirstUnpaidRenewalAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_unpaid_renewal_at");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<bool>("IsCurrent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_current");
+
+                    b.Property<DateTimeOffset?>("PaidThrough")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paid_through");
+
+                    b.Property<Guid>("PayerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payer_user_id");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("ProviderCustomerId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("provider_customer_id");
+
+                    b.Property<string>("ProviderSubscriptionId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("provider_subscription_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PayerUserId");
+
+                    b.HasIndex("Environment", "CancellationRequestedAt")
+                        .HasFilter("cancellation_requested_at IS NOT NULL AND cancellation_confirmed_at IS NULL AND is_current");
+
+                    b.HasIndex("HouseholdId", "Environment")
+                        .IsUnique()
+                        .HasFilter("is_current");
+
+                    b.HasIndex("Environment", "Provider", "ProviderSubscriptionId")
+                        .IsUnique();
+
+                    b.ToTable("household_subscriptions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_subscriptions_environment", "environment IN ('sandbox', 'production')");
+
+                            t.HasCheckConstraint("ck_subscriptions_grace_anchor", "first_unpaid_renewal_at IS NULL OR (paid_through IS NOT NULL AND first_unpaid_renewal_at = paid_through)");
+
+                            t.HasCheckConstraint("ck_subscriptions_paid_period", "paid_through IS NULL OR paid_through > created_at");
+
+                            t.HasCheckConstraint("ck_subscriptions_paid_status", "status NOT IN ('Active', 'PastDue') OR paid_through IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_subscriptions_status", "status IN ('Pending', 'Active', 'PastDue', 'Canceled', 'Revoked')");
+                        });
+                });
+
             modelBuilder.Entity("Averio.Domain.Categories.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3126,6 +3260,40 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasForeignKey("HouseholdId", "HouseholdMemberId", "ActivityId")
                         .HasPrincipalKey("HouseholdId", "HouseholdMemberId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Averio.Domain.Billing.HouseholdBillingManager", b =>
+                {
+                    b.HasOne("Averio.Domain.Households.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Averio.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ManagerUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Averio.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("NomineeUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Averio.Domain.Billing.HouseholdSubscription", b =>
+                {
+                    b.HasOne("Averio.Domain.Households.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Averio.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("PayerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Averio.Domain.Categories.Category", b =>

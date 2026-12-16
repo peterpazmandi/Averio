@@ -50,3 +50,29 @@ Upload size and daily per-member rate limits remain operational safeguards.
 
 Future billing work must replace operator grants with verified persistent subscription state.
 Do not treat these configuration grants as paid customer records.
+
+## Persistent subscription foundation (PR2)
+
+Apply the `HouseholdSubscriptionLifecycle` migration before deploying this version. API and Worker
+read the same database projection through asynchronous entitlement resolution. Set
+`Billing__Environment=sandbox` on integration and `Billing__Environment=production` on production.
+The default is sandbox; mismatched environments never share subscription access. Keep API and
+Worker configuration identical. Continue to separate their integration and production databases.
+
+`household_subscriptions` stores provider identity, original payer, lifecycle and cancellation
+intent. `household_billing_managers` stores owner nomination and member acceptance. No payment
+state mutation API is exposed. The current-record and provider-ID indexes prevent duplicate records.
+
+Authenticated APIs:
+
+- `GET /api/v1/households/{householdId}/billing`: sanitized subscription/authority summary.
+- `PUT .../billing/manager-nomination`: owner nominates an active member with expected version.
+- `PUT .../billing/manager`: nominated member accepts with expected version.
+- `POST .../billing/cancellation-requests`: owner/original payer records cancellation intent.
+- `GET /api/v1/billing/purchases?skip=0`: self-only purchase administration, including after departure.
+- `POST /api/v1/billing/purchases/{id}/cancellation-requests`: original payer records intent for their purchase.
+
+All mutation endpoints retain normal cookie/CSRF protection. A new nomination is not payment
+consent, and changing managers never transfers payment instruments or invoices. No external billing
+configuration is required yet. Pending cancellation is distinct from confirmed cancellation.
+See [ADR-068](decisions/ADR-068-subscription-lifecycle-and-billing-authority.md).

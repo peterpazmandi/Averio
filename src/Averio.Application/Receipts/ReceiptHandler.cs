@@ -21,7 +21,7 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
         _ = await Authorize(household, ct);
         var now = clock.GetUtcNow();
         var start = ReceiptOptions.MonthStart(now);
-        return new(options.Enabled, ReceiptOptions.MaxUploadBytes, access.Get(household).ReceiptMonthlyLimit,
+        return new(options.Enabled, ReceiptOptions.MaxUploadBytes, (await access.GetAsync(household, ct)).ReceiptMonthlyLimit,
             await receipts.CountMonthlyQuotaUsageAsync(household, start, start.AddMonths(1), now, ct), start.AddMonths(1),
             options.RetainPostedImages ? options.PostedImageRetentionDays : 0);
     }
@@ -76,7 +76,7 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
             }
             var now = clock.GetUtcNow();
             var start = ReceiptOptions.MonthStart(now);
-            var limit = access.Get(household).ReceiptMonthlyLimit;
+            var limit = (await access.GetAsync(household, ct)).ReceiptMonthlyLimit;
             if (limit is { } monthlyLimit && await receipts.CountMonthlyQuotaUsageAsync(household, start, start.AddMonths(1), now, ct) >= monthlyLimit)
             {
                 ReceiptMetrics.Uploads.Add(1, new KeyValuePair<string, object?>("outcome", "monthly_limit"));

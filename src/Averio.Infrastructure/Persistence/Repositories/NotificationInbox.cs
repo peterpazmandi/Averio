@@ -84,7 +84,7 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
                 else if (!rule.Automatic && rule.NextDueOn is DateOnly next && next <= today)
                     current.Add((Confirmation, rule.Id, next.ToString("yyyy-MM-dd")));
             }
-            if (entitlements.Get(membership.HouseholdId).Allows(Averio.Application.Entitlements.HouseholdCapabilities.ReviewReminder) && ReviewMonth(clock.GetUtcNow(), membership.ReviewReminderEnabledAt) is string reviewMonth)
+            if ((await entitlements.GetAsync(membership.HouseholdId, ct)).Allows(Averio.Application.Entitlements.HouseholdCapabilities.ReviewReminder) && ReviewMonth(clock.GetUtcNow(), membership.ReviewReminderEnabledAt) is string reviewMonth)
                 current.Add((MonthlyReview, membership.MemberId, reviewMonth));
             result.Add(new(membership.HouseholdId, membership.MemberId, current,
                 visibleTransactions.ToHashSet(), visibleTransfers.ToHashSet()));
@@ -112,7 +112,7 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
         var due = new List<UserNotification>();
         foreach (var scope in memberships)
         {
-            if (entitlements.Get(scope.HouseholdId).Allows(Averio.Application.Entitlements.HouseholdCapabilities.ReviewReminder) && ReviewMonth(now, scope.ReviewReminderEnabledAt) is string reviewMonth)
+            if ((await entitlements.GetAsync(scope.HouseholdId, ct)).Allows(Averio.Application.Entitlements.HouseholdCapabilities.ReviewReminder) && ReviewMonth(now, scope.ReviewReminderEnabledAt) is string reviewMonth)
                 due.Add(UserNotification.Create(userId, scope.HouseholdId, scope.MemberId, MonthlyReview, scope.MemberId, reviewMonth, now));
             var claims = await ReimbursementRepository.Visible(db, scope.HouseholdId, scope.MemberId)
                 .AsNoTracking().Include(c => c.Payments).Where(c =>

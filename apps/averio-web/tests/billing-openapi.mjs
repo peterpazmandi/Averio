@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+
+const response = await fetch('http://localhost:5180/openapi/v1.json');
+assert.equal(response.status, 200);
+const document = await response.json();
+const resolve = schema => schema.$ref
+    ? schema.$ref.slice(2).split('/').reduce((value, key) => value[key], document)
+    : schema;
+const root = '/api/v1/households/{householdId}/billing';
+const nomination = document.paths[root + '/manager-nomination'].put;
+const consent = document.paths[root + '/manager'].put;
+const fields = operation => resolve(operation.requestBody.content['application/json'].schema);
+assert.ok(fields(nomination).required.includes('memberId'));
+assert.ok(fields(nomination).required.includes('expectedVersion'));
+assert.ok(fields(consent).required.includes('expectedVersion'));
+assert.ok(document.paths[root + '/cancellation-requests'].post.responses['202']);
+assert.ok(document.paths['/api/v1/billing/purchases/{id}/cancellation-requests'].post.responses['202']);
+const summary = resolve(document.paths[root].get.responses['200'].content['application/json'].schema);
+assert.ok(summary.properties.canManageBilling);
+assert.ok(summary.properties.cancellationConfirmed);
+const purchases = resolve(document.paths['/api/v1/billing/purchases'].get.responses['200'].content['application/json'].schema);
+const purchase = resolve(purchases.items);
+for (const schema of [summary, purchase]) {
+    assert.equal(schema.properties.providerCustomerId, undefined);
+    assert.equal(schema.properties.providerSubscriptionId, undefined);
+    assert.equal(schema.properties.paymentMethod, undefined);
+    assert.equal(schema.properties.card, undefined);
+}
+console.log('PASS billing consent, pending cancellation and private purchase contract');

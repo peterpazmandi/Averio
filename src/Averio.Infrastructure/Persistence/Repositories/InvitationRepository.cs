@@ -114,6 +114,14 @@ internal sealed class InvitationRepository(AverioDbContext db, IAccountBalanceRe
         if (source.Name is not null || visibleAccounts.Count > 0 || visibleTransactions.Count > 0 || transfers.Count > 0)
             db.Add(HouseholdHistory.Create(source.Id, userId, source.Name ?? "Averio", now, plan.WillArchive, JsonSerializer.Serialize(snapshot)));
         foreach (var old in visibleAccounts.Where(x => Eligible(x, member.Id))) old.CloseForDeparture(now);
+        // The household lock also serializes billing changes. No provider I/O in this transaction.
+        var billingManager = await db.Set<Averio.Domain.Billing.HouseholdBillingManager>()
+            .SingleOrDefaultAsync(x => x.HouseholdId == source.Id, ct);
+        billingManager?.Depart(userId, now);
+        var subscriptions = await db.Set<Averio.Domain.Billing.HouseholdSubscription>()
+            .Where(x => x.HouseholdId == source.Id && x.IsCurrent).ToListAsync(ct);
+        foreach (var subscription in subscriptions)
+            if (subscription.PayerUserId == userId || plan.WillArchive) subscription.RequestCancellation(now);
         source.Depart(userId, input.SuccessorMemberId, now);
         // Flush departure first, releasing the filtered active-user/owner unique indexes.
         // Both flushes and the snapshot/copies are inside the caller's transaction.

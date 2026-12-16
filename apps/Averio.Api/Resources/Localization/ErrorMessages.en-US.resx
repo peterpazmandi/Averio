@@ -377,6 +377,7 @@
   <data name="Error_GoalAllocationExceedsBalance" xml:space="preserve"><value>This account does not have enough unallocated money for the goal.</value></data>
   <data name="Error_GoalAllocationUsed" xml:space="preserve"><value>This allocation has been used for a linked purchase. Unlink the purchase first.</value></data>
   <data name="Error_GoalPurchaseUnfunded" xml:space="preserve"><value>Fully fund the goal and use a purchase from an account with enough reserved money.</value></data>
+  <data name="Error_BillingChanged" xml:space="preserve"><value>Billing settings changed. Refresh and try again.</value></data>
 </root>
 
 

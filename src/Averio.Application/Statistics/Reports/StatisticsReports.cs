@@ -63,7 +63,7 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         var household = await HouseholdAsync(id, ct);
         if (!CurrencyCode.IsSupported(currency)) throw new BusinessRuleException("unsupported_currency", "Validation_CurrencyInvalid");
         var member = household.Members.Single(m => m.UserId == actor.UserId && m.LeftAtUtc == null);
-        if (capability is not null && !entitlements.Get(id).Allows(capability)) throw new ForbiddenException();
+        if (capability is not null && !(await entitlements.GetAsync(id, ct)).Allows(capability)) throw new ForbiddenException();
         return (new(id, member.Id, CurrencyCode.From(currency), personal), member);
     }
     private static void Range(DateOnly from, DateOnly to)
@@ -111,7 +111,7 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
             return Total(rows, first, n == 0 ? to : first.AddMonths(1).AddDays(-1));
         }).ToList();
         var recoveries = await reader.RecoveriesAsync(scope, start, to, ct);
-        var access = entitlements.Get(id);
+        var access = (await entitlements.GetAsync(id, ct));
         return new(access.Premium, member.ReviewReminderEnabledAt.HasValue, Total(rows, start, to),
             Total(rows, start.AddMonths(-1), ComparableEnd(to, -1)), trend,
             await reader.GoalsAsync(scope, member, start, to, ct),

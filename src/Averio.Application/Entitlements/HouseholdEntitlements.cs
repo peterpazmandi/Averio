@@ -31,12 +31,15 @@ public sealed record HouseholdAccessState(bool Premium, DateTimeOffset? PremiumU
 // The Worker calls the same policy after selecting active recipients.
 public interface IHouseholdEntitlements
 {
-    HouseholdAccessState Get(Guid householdId);
+    Task<HouseholdAccessState> GetAsync(Guid householdId, CancellationToken ct = default);
 }
 
 public sealed class HouseholdEntitlements(HouseholdEntitlementOptions options,
     ReceiptOptions receipts, TimeProvider clock) : IHouseholdEntitlements
 {
+    public Task<HouseholdAccessState> GetAsync(Guid householdId, CancellationToken ct = default)
+        => Task.FromResult(Get(householdId));
+
     public HouseholdAccessState Get(Guid householdId)
     {
         var now = clock.GetUtcNow();

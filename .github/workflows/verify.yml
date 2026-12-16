@@ -2,7 +2,8 @@ name: Verify
 
 on:
   pull_request:
-    branches: [develop]
+    # Stacked PRs receive the same checks before their dependency merges.
+    branches: [develop, "feat/**"]
   push:
     branches: [develop]
 
@@ -410,6 +411,7 @@ jobs:
           fi
 
           node tests/receipt-openapi.mjs
+          node tests/billing-openapi.mjs
           for attempt in 1 2 3; do
             if npm run api:generate; then
               break
