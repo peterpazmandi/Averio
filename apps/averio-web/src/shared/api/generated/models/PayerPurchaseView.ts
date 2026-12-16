@@ -24,7 +24,7 @@ export interface PayerPurchaseView {
      */
     id: string;
     /**
-     *
+     * 
      */
     householdLabel: string;
     /**
@@ -40,7 +40,7 @@ export interface PayerPurchaseView {
      */
     paidThrough: string | null;
     /**
-     *
+     * 
      */
     accessUntil: string | null;
     /**
@@ -52,7 +52,7 @@ export interface PayerPurchaseView {
      */
     cancellationConfirmed: boolean;
     /**
-     *
+     * 
      */
     canRequestCancellation: boolean;
 }

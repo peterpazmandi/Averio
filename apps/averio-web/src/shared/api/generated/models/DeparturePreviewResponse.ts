@@ -67,11 +67,11 @@ export interface DeparturePreviewResponse {
      */
     successors: Array<DepartureMemberResponse>;
     /**
-     *
+     * 
      */
     willRequestSubscriptionCancellation: boolean;
     /**
-     *
+     * 
      */
     subscriptionAccessUntil: string | null;
 }

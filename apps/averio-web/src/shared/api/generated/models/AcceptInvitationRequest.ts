@@ -52,7 +52,7 @@ export interface AcceptInvitationRequest {
      */
     accounts: Array<AccountCutoverRequest>;
     /**
-     *
+     * 
      */
     billingCancellationAcknowledged?: boolean;
 }
