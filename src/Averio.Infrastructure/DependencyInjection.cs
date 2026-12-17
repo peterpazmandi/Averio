@@ -130,6 +130,15 @@ public static class DependencyInjection
             .Validate(x => x.Environment is "sandbox" or "production", "Billing environment must be sandbox or production.")
             .ValidateOnStart();
         services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Averio.Application.Billing.BillingOptions>>().Value);
+        services.AddOptions<Averio.Application.Billing.StripeOptions>()
+            .Bind(configuration.GetSection("Billing:Stripe"))
+            .PostConfigure(x => x.FrontendBaseUrl = configuration["Email:FrontendBaseUrl"] ?? "")
+            .Validate(x => Billing.StripeClient.ValidConfiguration(x, configuration["Billing:Environment"] ?? "sandbox"),
+                "Stripe billing requires sandbox environment, test-mode credentials, webhook secret, price and portal configuration.")
+            .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Averio.Application.Billing.StripeOptions>>().Value);
+        services.AddHttpClient<Billing.StripeClient>(http => http.Timeout = TimeSpan.FromSeconds(15));
+        services.AddScoped<Averio.Application.Billing.IStripeBilling, Billing.StripeBilling>();
         services.AddScoped<Averio.Application.Billing.IHouseholdBillingRepository, Billing.HouseholdBillingRepository>();
         services.AddScoped<Averio.Application.Entitlements.IHouseholdEntitlements, Billing.SubscriptionEntitlements>();
         services.AddScoped<Averio.Application.Statistics.Reports.IStatisticsReportReader, StatisticsReportReader>();

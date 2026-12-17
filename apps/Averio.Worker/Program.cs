@@ -22,6 +22,7 @@ builder.Services.AddSingleton<GoalAutoAllocationBatch>();
 builder.Services.AddHostedService<NightlyMaintenanceWorker>();
 builder.Services.AddHostedService<MorningNotificationEmailWorker>();
 builder.Services.AddHostedService<WebPushDeliveryWorker>();
+builder.Services.AddHostedService<StripeBillingWorker>();
 builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true }));
 using var host = builder.Build();
 if (args.Contains("--verify-services"))
@@ -32,6 +33,7 @@ if (args.Contains("--verify-services"))
     _ = scope.ServiceProvider.GetRequiredService<Averio.Application.Receipts.ReceiptProcessor>();
     _ = scope.ServiceProvider.GetRequiredService<Averio.Application.Notifications.INotificationEmailDelivery>();
     _ = scope.ServiceProvider.GetRequiredService<Averio.Application.Notifications.IWebPushDelivery>();
+    _ = scope.ServiceProvider.GetRequiredService<Averio.Application.Billing.IStripeBilling>();
     Console.WriteLine("PASS worker dependency graph");
     return;
 }

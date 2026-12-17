@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
 
         services.AddScoped<Billing.BillingHandler>();
+        services.AddScoped<Billing.StripeCheckoutHandler>();
         services.AddScoped<Billing.PayerBillingHandler>();
         services.AddScoped<Receipts.ReceiptHandler>();
         services.AddScoped<Receipts.PostReceiptHandler>();

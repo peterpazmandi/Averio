@@ -378,6 +378,7 @@
   <data name="Error_GoalAllocationUsed" xml:space="preserve"><value>Ezt az összeget már felhasználtad egy kapcsolt vásárláshoz. Előbb válaszd le a vásárlást.</value></data>
   <data name="Error_GoalPurchaseUnfunded" xml:space="preserve"><value>Előbb érd el a célösszeget, majd olyan számláról származó vásárlást válassz, amin van elég félretett pénz.</value></data>
   <data name="Error_BillingChanged" xml:space="preserve"><value>Megváltoztak a számlázási beállítások. Frissítsd az oldalt, és próbáld újra.</value></data>
+  <data name="Error_BillingUnavailable" xml:space="preserve"><value>A számlázás most nem érhető el. Próbáld újra később.</value></data>
 </root>
 
 
