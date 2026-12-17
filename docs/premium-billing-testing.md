@@ -50,9 +50,23 @@ You need an existing working local PostgreSQL database, .NET 10 SDK, Node/npm, a
    ```
 
 8. Copy the printed **webhook signing secret** (`whsec_...`) privately. This is the local listener secret; do not use integration's Dashboard secret.
-9. Inspect the listener's API version/startup output. If it is not **2025-02-24.acacia**, the current adapter will reject the events. Do not invent a CLI version flag: `stripe listen` documents `--latest`, but no arbitrary event-version selector. Use a sandbox with the required default version, or test a version-pinned public integration destination as described below. Changing a request header does not rewrite an event's original API version.
+9. Inspect the listener's API version/startup output. If it is not **2025-02-24.acacia**, the current adapter will reject the events. Do not invent a CLI version flag: `stripe listen` documents `--latest`, but no arbitrary event-version selector. Use the local tunnel alternative below if your sandbox cannot use the required default. Changing a request header does not rewrite an event's original API version.
 
 **Check:** the terminal says it is ready. `stripe trigger` sample events are useful for connectivity, but cannot create a purchase bound to an Averio checkout. Start the actual purchase from Averio.
+
+### Alternative: local tunnel when the CLI event version does not match
+
+This keeps the app/database on your PC while using a version-pinned Dashboard destination. Choose this **instead of** the listener above, not in addition to it.
+
+1. Stop `stripe listen` with **Ctrl+C**.
+2. If you already have `cloudflared`, open a terminal for it. Otherwise open [Cloudflare's Windows downloads](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/#windows), click the **64-bit MSI** link, run that installer, then open a fresh PowerShell tab.
+3. Run `cloudflared tunnel --url http://localhost:5180`. Copy its generated `https://...trycloudflare.com` hostname and leave the terminal open. This temporary URL exposes your local API while the process runs; use synthetic development data and stop the tunnel when finished. Do not enable interactive email access protection: Stripe cannot complete a browser login challenge.
+4. In Stripe choose **Averio Local → Workbench → Webhooks → Create destination**. Follow [setup steps 7–8](stripe-billing.md#step-7---create-the-integration-webhook-destination), but replace the integration URL with **your temporary hostname + `/api/v1/billing/stripe/events`**. Select the same ten events and **2025-02-24.acacia**; use that guide's Workbench Shell fallback if the version selector does not offer it.
+5. Reveal this destination's `whsec_...`. Use **this secret** in both local API and Worker settings below, replacing the CLI listener secret. Keep `FrontendBaseUrl=http://localhost:5173`; only webhook traffic goes through the tunnel.
+6. Continue with section 3 and the same purchase clicks. Check **Event deliveries** in the Dashboard for delivery responses instead of the CLI output.
+7. After testing, disable/delete this temporary destination and stop `cloudflared`. A new Quick Tunnel hostname requires updating the destination URL before the next test.
+
+See [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) for the temporary hostname and lifecycle behavior.
 
 ## 3. Start the local app with matching configuration
 
@@ -94,7 +108,7 @@ Check that EF finishes successfully. Do not substitute integration or production
    $env:Billing__Stripe__PortalConfigurationId = Read-Host 'Averio Local bpc_ ID'
    $billingApiKey = Read-Host 'Averio Local sk_test_ secret' -AsSecureString
    $env:Billing__Stripe__ApiKey = [System.Net.NetworkCredential]::new('', $billingApiKey).Password
-   $billingHookKey = Read-Host 'Local stripe listen whsec_ secret' -AsSecureString
+   $billingHookKey = Read-Host 'Local listener or local tunnel destination whsec_ secret' -AsSecureString
    $env:Billing__Stripe__WebhookSecret = [System.Net.NetworkCredential]::new('', $billingHookKey).Password
    dotnet run --project apps/Averio.Api --launch-profile http
    ```
