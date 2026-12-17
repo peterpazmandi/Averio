@@ -1,4 +1,5 @@
 using Averio.Application.Identity;
+using Averio.Application.Receipts;
 using Averio.Application.Entitlements;
 using Averio.Application.Common.Abstractions;
 using Averio.Application.Common.Exceptions;
@@ -17,7 +18,8 @@ public sealed record HouseholdBillingView(string Status, DateTimeOffset? AccessU
     bool Premium, DateTimeOffset? PremiumUntil, int? ReceiptMonthlyLimit, bool CheckoutEnabled, string BillingEnvironment,
     bool CanNominate, bool CanAccept, bool IsBillingManager, bool CanStartCheckout, bool CanOpenPortal,
     string? ManagerDisplayName, string? NomineeDisplayName, DateTimeOffset? PaidThrough,
-    Guid? CurrentCheckoutId, string? CurrentCheckoutStatus);
+    Guid? CurrentCheckoutId, string? CurrentCheckoutStatus, int SuccessfulReceiptScans,
+    DateTimeOffset ReceiptUsageMonth, int ReceiptDailyUploadLimit, bool ReceiptScanningEnabled);
 
 public interface IHouseholdBillingRepository
 {
@@ -31,7 +33,8 @@ public interface IHouseholdBillingRepository
 }
 
 public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository households,
-    IHouseholdBillingRepository billing, BillingOptions options, IUnitOfWork unit, TimeProvider clock, IHouseholdEntitlements entitlements, StripeOptions stripe, IIdentityService identity)
+    IHouseholdBillingRepository billing, BillingOptions options, IUnitOfWork unit, TimeProvider clock, IHouseholdEntitlements entitlements, StripeOptions stripe, IIdentityService identity,
+    IBillingUsageReader usage, ReceiptOptions receipts)
 {
     private async Task<(Household Household, HouseholdMember Member)> MemberAsync(Guid id, CancellationToken ct)
     {
@@ -55,6 +58,7 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
         var activeManager = manager?.ManagerUserId == actor.UserId;
         var access = await entitlements.GetAsync(householdId, ct);
         var checkout = await billing.OpenCheckoutAsync(householdId, options.Environment, ct);
+        var month = ReceiptOptions.MonthStart(clock.GetUtcNow());
         async Task<string?> NameAsync(Guid? user) => user.HasValue && household.Members.Any(x => x.UserId == user && x.LeftAtUtc is null)
             ? (await identity.FindByIdAsync(user.Value, ct))?.DisplayName : null;
         var canReplace = subscription is null || subscription.CancellationConfirmedAt.HasValue
@@ -78,11 +82,19 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
             stripe.Enabled && activeManager && canReplace && (checkout is null
                 || checkout.PayerUserId == actor.UserId && !checkout.CancellationRequested && !checkout.RequiresReview),
             stripe.Enabled && payer && subscription?.Provider == "stripe",
-            administrator ? await NameAsync(manager?.ManagerUserId) : null,
+            await NameAsync(manager?.ManagerUserId),
             administrator || manager?.NomineeUserId == actor.UserId ? await NameAsync(manager?.NomineeUserId) : null,
             subscription?.PaidThrough,
             checkout is not null && checkout.PayerUserId == actor.UserId ? checkout.Id : null,
-            checkout is not null && checkout.PayerUserId == actor.UserId ? checkout.Status : null);
+            checkout is not null && checkout.PayerUserId == actor.UserId ? checkout.Status : null,
+            await usage.SuccessfulScansAsync(householdId, month, month.AddMonths(1), ct), month, receipts.DailyUploadLimit, receipts.Enabled);
+    }
+
+    public async Task RecordEngagementAsync(Guid householdId, string stage, CancellationToken ct)
+    {
+        await MemberAsync(householdId, ct);
+        if (stage is not ("upgrade_viewed" or "benefit_preview")) throw new NotFoundException("billing-event", stage);
+        BillingMetrics.Record(stage, options.Environment);
     }
 
     public async Task NominateAsync(Guid householdId, Guid memberId, Guid expectedVersion, CancellationToken ct)
@@ -98,6 +110,7 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
         manager.Nominate(nominee.UserId, clock.GetUtcNow());
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        BillingMetrics.Record("manager_nominated", options.Environment);
     }
 
     public async Task AcceptAsync(Guid householdId, Guid expectedVersion, CancellationToken ct)
@@ -110,6 +123,7 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
         manager.Accept(actor.UserId!.Value, clock.GetUtcNow());
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        BillingMetrics.Record("manager_accepted", options.Environment);
     }
 
     public async Task RequestCancellationAsync(Guid householdId, Guid subscriptionId, CancellationToken ct)
@@ -120,8 +134,10 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
             ?? throw new NotFoundException("subscription", householdId);
         if (subscription.PayerUserId != actor.UserId && member.Role != HouseholdRole.Owner) throw new ForbiddenException();
         if (subscription.Id != subscriptionId) throw Changed();
-        subscription.RequestCancellation(clock.GetUtcNow());
+        var firstRequest = subscription.CancellationRequestedAt is null;
+        subscription.RequestCancellation(clock.GetUtcNow(), allowResume: subscription.PayerUserId == actor.UserId);
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        if (firstRequest) BillingMetrics.Record("cancellation_requested", options.Environment);
     }
 }

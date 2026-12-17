@@ -260,6 +260,7 @@ jobs:
           node tests/helper-pages.browser.mjs
           node tests/statistics.browser.mjs
           node tests/billing.browser.mjs
+          node tests/billing-recovery.browser.mjs
 
       - name: Verify XLSX import browser flows
         timeout-minutes: 10

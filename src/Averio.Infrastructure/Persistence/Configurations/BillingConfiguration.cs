@@ -33,6 +33,7 @@ internal sealed class HouseholdSubscriptionConfiguration : IEntityTypeConfigurat
         b.Property(x => x.FirstUnpaidRenewalAt).HasColumnName("first_unpaid_renewal_at");
         b.Property(x => x.CancellationRequestedAt).HasColumnName("cancellation_requested_at");
         b.Property(x => x.CancellationConfirmedAt).HasColumnName("cancellation_confirmed_at");
+        b.Property(x => x.CancellationMayBeResumed).HasColumnName("cancellation_may_be_resumed").HasDefaultValue(false);
         b.Property(x => x.CreatedAt).HasColumnName("created_at");
         b.Property(x => x.NextSyncAt).HasColumnName("next_sync_at");
         b.HasIndex(x => new { x.Environment, x.NextSyncAt }).HasFilter("is_current AND provider = 'stripe'");

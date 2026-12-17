@@ -22,7 +22,8 @@ assert.ok(summary.properties.canRequestCancellation);
 assert.ok(summary.properties.cancellationConfirmed);
 for (const name of ['premium', 'premiumUntil', 'paidThrough', 'receiptMonthlyLimit', 'checkoutEnabled',
     'billingEnvironment', 'canNominate', 'canAccept', 'isBillingManager', 'canStartCheckout', 'canOpenPortal',
-    'managerDisplayName', 'nomineeDisplayName', 'currentCheckoutId', 'currentCheckoutStatus'])
+    'managerDisplayName', 'nomineeDisplayName', 'currentCheckoutId', 'currentCheckoutStatus',
+    'successfulReceiptScans', 'receiptUsageMonth', 'receiptDailyUploadLimit', 'receiptScanningEnabled'])
     assert.ok(summary.properties[name], `Missing household billing field: ${name}`);
 const purchases = resolve(document.paths['/api/v1/billing/purchases'].get.responses['200'].content['application/json'].schema);
 const purchase = resolve(purchases.items);
@@ -35,6 +36,7 @@ for (const schema of [summary, purchase]) {
     assert.equal(schema.properties.providerSubscriptionId, undefined);
     assert.equal(schema.properties.paymentMethod, undefined);
     assert.equal(schema.properties.card, undefined);
+    assert.equal(schema.properties.cancellationMayBeResumed, undefined);
 }
 const acceptance = fields(document.paths['/api/v1/invitations/acceptances'].post);
 assert.ok(acceptance.properties.billingCancellationAcknowledged);

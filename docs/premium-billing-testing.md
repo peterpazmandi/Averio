@@ -1,6 +1,6 @@
 # Premium billing UI: local and integration testing
 
-PR4 adds **Premium** in Averio's navigation and **My purchases** in Premium, Profile and onboarding. It uses PR3's sandbox backend. The offer is **USD 9.90 per household per month, tax included**. This implementation deliberately supports test payments only.
+PR4 adds **Premium** in Averio's navigation and **My purchases** in Premium, Profile and onboarding. It uses PR3's sandbox backend. The offer is **USD 9.90 per household per month, tax included**. This implementation deliberately supports test payments only. The review update requires migration **20261217132553_BillingCancellationRecovery** on API and Worker before startup; the standard explicit migration deployment applies it.
 
 Use the English interface while following the button names below: open the language selector and choose **English**. Repeat the layout checks in German and Hungarian afterwards.
 
@@ -84,7 +84,7 @@ git switch feat/premium-billing-ui
 
 If the branch is not local yet, use `git switch --track origin/feat/premium-billing-ui`. After this PR is merged, switch to `develop` and pull instead. These commands do not discard your changes.
 
-Apply the normal local EF migration workflow before starting the services. PR4 adds no migration, but the database must already include PR3's **20261217065311_StripeBillingDelivery**. From the repository root, run this complete block. The design-time factory deliberately requires a connection explicitly and does not read API user secrets:
+Apply the normal local EF migration workflow before starting the services, including **20261217132553_BillingCancellationRecovery** and its predecessors. From the repository root, run this complete block. The design-time factory deliberately requires a connection explicitly and does not read API user secrets:
 
 ```powershell
 $billingMigrationDatabase = Read-Host 'Local development PostgreSQL connection string' -AsSecureString
@@ -229,7 +229,7 @@ For renewal failure, grace expiry, recovery, full/partial refund and dispute sce
 
 **Purpose:** repeat the same UI purchase against the deployed API/Worker, with public signed webhook delivery instead of the local CLI.
 
-1. Merge PR4 when its checks and review pass. In GitHub open **Averio → Actions → Create release → Run workflow**. Choose branch **develop**, set **kind** to **feature**, then click **Run workflow**. Open the completed run and copy its published release tag. Next click **Actions → Deploy release → Run workflow**, choose **develop**, paste that tag into **release**, choose **integration** for **environment**, leave **integration_run_id** empty, and run it. Wait for the deployment and smoke checks to pass. Deploy the API, Worker and frontend from the same release; PR4 adds no DB migration, but PR3's migration must be applied.
+1. Merge PR4 when its checks and review pass. In GitHub open **Averio → Actions → Create release → Run workflow**. Choose branch **develop**, set **kind** to **feature**, then click **Run workflow**. Open the completed run and copy its published release tag. Next click **Actions → Deploy release → Run workflow**, choose **develop**, paste that tag into **release**, choose **integration** for **environment**, leave **integration_run_id** empty, and run it. Wait for the deployment and smoke checks to pass. Deploy the API, Worker and frontend from the same release, applying **20261217132553_BillingCancellationRecovery** before API/Worker startup.
 2. Open the deployed integration frontend and confirm **Premium** appears. If it does not, check the deployed frontend release/cache before configuring Stripe again.
 3. In Stripe, choose **Averio Integration**. Follow [the complete Dashboard click guide](stripe-billing.md#configure-a-stripe-sandbox---click-by-click-guide), including **Workbench → Webhooks → Create destination**, the ten event types, snapshot format and version **2025-02-24.acacia**.
 4. Set the destination URL to **https://integration-api.averioapp.com/api/v1/billing/stripe/events**. The frontend address does not belong here.
@@ -266,6 +266,24 @@ For renewal failure, grace expiry, recovery, full/partial refund and dispute sce
 13. Repeat cancellation, member/owner isolation and mobile checks from sections 5–6 on integration. Record the release, synthetic household, expected/actual result and any sanitized error details.
 
 ## 8. Troubleshooting and finishing
+
+### Review-update acceptance clicks (local and integration)
+
+Use a new unpaid synthetic household for the guided setup:
+
+1. Open **Premium → Billing manager → I will pay for our household**.
+2. Click **Confirm** on the nomination. The acceptance dialog should open automatically, without accepting on your behalf.
+3. Read **Accept billing responsibility? → Confirm**. The monthly-price dialog should open automatically.
+4. Read the recurring USD 9.90 offer and click **Continue to Stripe**. Only this final action starts hosted checkout. Back/Escape at an idle dialog stops the guided flow without an automatic payment.
+5. After verified payment, check the successful monthly receipt count and **Open your Premium statistics**. Expand **Explore the Premium benefits**; its sample values must be labelled as illustrative, not your actual finances.
+6. Open the information control beside **Unlimited monthly receipt scans**. Check the configured rolling 24-hour upload protection is explained. A disabled scanner must have an explicit unavailable message.
+7. Cancel a new paid purchase as its original payer and wait for confirmation. Open **Manage in Stripe**, renew the subscription before the paid period ends, then return and **Refresh status**. Averio should clear the voluntary cancellation and preserve the verified paid boundary; no second purchase should be created.
+8. For a required cancellation (another owner's cancellation, departure or revocation), check that portal renewal cannot restore the purchase. Existing cancellation records migrated without known origin deliberately remain non-resumable.
+9. In a failed-renewal fixture/sandbox scenario, check the exact recovery deadline and original payer's prominent **Update payment method** action. Other members get a generic instruction and no card/portal authority.
+10. With a slow provider response, navigate to another app page using browser Back, or expire the originating session, before the response returns. It must not redirect your later page/session to Stripe.
+11. Open an expired checkout URL while a newer own checkout exists. The current attempt and its cancellation control should be shown. An old URL must not override it.
+12. Expire the session while on **My purchases**, then trigger the normal session refresh. Expect login with a return to My purchases. A recoverable authentication failure must offer **Try again**, not an endless loading message.
+13. See [conversion and scanning-cost measurement](premium-billing-measurement.md) for private local counters and the read-only operator report. No collector or third-party analytics deployment is assumed.
 
 | Symptom | Where to click/check | Meaning/action |
 | --- | --- | --- |

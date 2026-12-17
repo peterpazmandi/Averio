@@ -29,8 +29,10 @@ public sealed class PayerBillingHandler(ICurrentUser actor, IHouseholdBillingRep
         if (purchase is null || purchase.Environment != options.Environment) throw new NotFoundException("purchase", id);
         await billing.LockHouseholdAsync(purchase.HouseholdId, ct);
         purchase = await billing.PurchaseAsync(id, User, ct) ?? throw new NotFoundException("purchase", id);
-        purchase.RequestCancellation(clock.GetUtcNow());
+        var firstRequest = purchase.CancellationRequestedAt is null;
+        purchase.RequestCancellation(clock.GetUtcNow(), allowResume: true);
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        if (firstRequest) BillingMetrics.Record("cancellation_requested", options.Environment);
     }
 }

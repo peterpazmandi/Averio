@@ -36,6 +36,9 @@ EN/DE/HU screens use the shared cards, controls, info popovers and responsive co
 Free goal functionality stays Free; paid UI promotes unlimited scanning and advanced reports.
 Billing is still default-off and sandbox-only. This PR adds no migration or live-payment support.
 
+The subsequent review update in ADR-071 extends this original boundary with a cancellation-recovery
+migration and the approved product/measurement improvements. Live payments remain unsupported.
+
 ## Verification
 
 Browser regressions cover explicit consent, stale versions, failed load/retry, unsafe redirect rejection,

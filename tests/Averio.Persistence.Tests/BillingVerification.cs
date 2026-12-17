@@ -21,6 +21,11 @@ internal static class BillingVerification
         {
             user.UserId = f.OwnerUserId;
             var initial = await Read();
+            using (var scope = provider.CreateScope())
+                await Reject<NotFoundException>(() => scope.ServiceProvider.GetRequiredService<BillingHandler>()
+                    .RecordEngagementAsync(f.HouseholdId, "arbitrary-user-data", ct));
+            Check(initial.SuccessfulReceiptScans >= 0 && initial.ReceiptUsageMonth == Averio.Application.Receipts.ReceiptOptions.MonthStart(now),
+                "Billing usage is a UTC-month successful-scan observation");
             Check(!initial.CanManageBilling && initial.CanNominate && !initial.CanAccept && !initial.CanStartCheckout
                 && !initial.CheckoutEnabled && initial.BillingEnvironment == "sandbox" && initial.CurrentCheckoutId is null,
                 "Owner sees safe default-off billing actions without implied consent or a checkout");

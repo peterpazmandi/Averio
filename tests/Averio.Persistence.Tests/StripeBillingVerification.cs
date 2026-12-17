@@ -85,6 +85,15 @@ internal static class StripeBillingVerification
             Check(notices == 2, "Activation notice reaches active household members exactly once");
             await Event("evt_Paid", "invoice.paid", "in_Initial");
             Check((await Purchase()).CancellationRequestedAt is null, "Payment replay must not cancel active purchase");
+            remote.Scheduled = true;
+            await Event("evt_PortalCancel", "customer.subscription.updated", "sub_Fixture");
+            Check((await Purchase()).CancellationMayBeResumed && (await Purchase()).CancellationConfirmedAt.HasValue,
+                "A provider-observed voluntary cancellation may be renewed by the active original payer");
+            remote.Scheduled = false;
+            await Event("evt_PortalRenew", "customer.subscription.updated", "sub_Fixture");
+            Check((await Purchase()).CancellationRequestedAt is null && (await Purchase()).Status == SubscriptionStatus.Active
+                && !remote.Scheduled && (await Purchase()).PaidThrough == now.AddMonths(1),
+                "Verified portal renewal clears voluntary intent without extending paid access or recanceling");
             Check(await Run((_, db) => db.UserNotifications.CountAsync(x => x.Type == "PremiumActivated" && x.TargetId == paid.Id)) == notices, "Payment replay cannot duplicate activation");
             await Reject<ConflictException>(() => Run((s, _) => s.CreateAsync(f.HouseholdId, f.OwnerUserId, default)));
             await Reject<NotFoundException>(() => Run((s, _) => s.PortalAsync(paid.Id, f.MemberUserId, default)));
@@ -114,6 +123,10 @@ internal static class StripeBillingVerification
             Check((await Purchase()).CancellationRequestedAt.HasValue && (await Purchase()).CancellationConfirmedAt is null, "Cancellation outage preserves intent without false confirmation");
             remote.FailCancellation = false; clock.Advance(TimeSpan.FromMinutes(6)); await Pass();
             Check((await Purchase()).CancellationConfirmedAt.HasValue && (await Purchase()).PaidThrough == now.AddMonths(2), "Verified cancellation preserves paid-through access");
+            remote.Scheduled = false;
+            await Event("evt_ForcedRenew", "customer.subscription.updated", "sub_Fixture");
+            Check((await Purchase()).CancellationRequestedAt.HasValue && !(await Purchase()).CancellationMayBeResumed && remote.Scheduled,
+                "Portal renewal cannot bypass a required checkout/household cancellation");
             remote.Refunded = true; remote.FailCancellation = true;
             await Event("evt_Refunded", "charge.refunded", "ch_Renewal");
             Check((await Purchase()).Status == SubscriptionStatus.Revoked && (await Purchase()).AccessUntil() is null, "Refund revokes access even when cancellation is unavailable");
@@ -157,7 +170,7 @@ internal static class StripeBillingVerification
         public bool PartialRefund { get; set; }
         public bool FailCancellation { get; set; }
         public bool Canceled { get; private set; }
-        private bool scheduled;
+        public bool Scheduled { get; set; }
         private string checkoutId = "";
         private JsonNode Price => JsonNode.Parse("""
             {"id":"price_Fixture","object":"price","livemode":false,"active":true,"unit_amount":990,"currency":"usd",
@@ -169,7 +182,7 @@ internal static class StripeBillingVerification
             customer = "cus_Fixture", subscription = Complete ? "sub_Fixture" : null, url = "https://checkout.stripe.com/c/pay/fixture" })!;
         private JsonNode Subscription => new JsonObject { ["id"] = "sub_Fixture", ["livemode"] = false, ["customer"] = "cus_Fixture", ["currency"] = "usd",
             ["metadata"] = new JsonObject { ["averio_checkout_id"] = checkoutId }, ["trial_start"] = null,
-            ["status"] = Canceled ? "canceled" : Renewal && !RenewalPaid ? "past_due" : "active", ["cancel_at_period_end"] = scheduled,
+            ["status"] = Canceled ? "canceled" : Renewal && !RenewalPaid ? "past_due" : "active", ["cancel_at_period_end"] = Scheduled,
             ["current_period_end"] = created.AddMonths(Renewal ? 2 : 1).ToUnixTimeSeconds(), ["latest_invoice"] = Renewal ? "in_Renewal" : "in_Initial",
             ["items"] = new JsonObject { ["has_more"] = false, ["data"] = new JsonArray(new JsonObject { ["quantity"] = 1, ["price"] = Price }) } };
         private JsonNode Invoice(string id)
@@ -205,7 +218,7 @@ internal static class StripeBillingVerification
                 if (request.Method != HttpMethod.Get)
                 {
                     if (FailCancellation) throw new HttpRequestException("synthetic cancellation outage");
-                    if (request.Method == HttpMethod.Delete) Canceled = true; else scheduled = true;
+                    if (request.Method == HttpMethod.Delete) Canceled = true; else Scheduled = true;
                 }
                 result = Subscription;
             }

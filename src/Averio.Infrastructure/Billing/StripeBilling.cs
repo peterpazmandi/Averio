@@ -49,6 +49,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
                 attempt = BillingCheckout.Create(household, payer, h.Name ?? "Averio", billing.Environment, options.MonthlyPriceId, Now);
                 db.Add(attempt);
                 await db.SaveChangesAsync(ct); // durable reservation exists BEFORE contacting Stripe
+                BillingMetrics.Record("checkout_reserved", billing.Environment);
             }
             id = attempt.Id;
             await tx.CommitAsync(ct);
@@ -371,7 +372,11 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         var remote = fetched ?? await client.GetAsync("subscriptions", row.ProviderSubscriptionId, ct);
         VerifySubscription(remote, row, a);
         if (revoke) row.Revoke(Now);
-        if (!await ConsentForPurchaseAsync(row, ct)) row.RequestCancellation(Now);
+        var consent = await ConsentForPurchaseAsync(row, ct);
+        if (!consent) row.RequestCancellation(Now);
+        if (consent && S(remote, "status") is "active" or "past_due"
+            && !remote.GetProperty("cancel_at_period_end").GetBoolean() && row.ObserveRenewalResumed())
+            BillingMetrics.Record("renewal_resumed", billing.Environment);
         var latest = S(remote, "latest_invoice");
         if (row.Status != SubscriptionStatus.Revoked)
         {
@@ -381,7 +386,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         var state = S(remote, "status");
         if (state is "canceled" or "incomplete_expired" || remote.GetProperty("cancel_at_period_end").GetBoolean())
         {
-            row.RequestCancellation(Now); row.ConfirmCancellation(Now);
+            row.RequestCancellation(Now, allowResume: true); row.ConfirmCancellation(Now);
         }
         if (row.CancellationRequestedAt.HasValue && state is not ("canceled" or "incomplete_expired"))
         {
@@ -435,6 +440,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
                 row.RecordPayment(end);
                 if (activate)
                 {
+                    BillingMetrics.Record("payment_verified", billing.Environment);
                     var recipients = await db.HouseholdMembers.Where(x => x.HouseholdId == row.HouseholdId && x.LeftAtUtc == null).ToArrayAsync(ct);
                     foreach (var member in recipients)
                     {
@@ -446,7 +452,11 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
             }
         }
         else if (latest && S(invoice, "status") is "open" or "uncollectible" && invoice.GetProperty("attempted").GetBoolean())
+        {
+            var wasPastDue = row.Status == SubscriptionStatus.PastDue;
             row.RecordRenewalFailure(start);
+            if (!wasPastDue && row.Status == SubscriptionStatus.PastDue) BillingMetrics.Record("renewal_payment_failed", billing.Environment);
+        }
     }
     private static void VerifySubscription(JsonElement remote, HouseholdSubscription row, BillingCheckout a)
     {

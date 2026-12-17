@@ -27,6 +27,7 @@ export const billingQueries = {
     }),
 };
 export const billingActions = {
+    engagement: (householdId: string, stage: 'upgrade_viewed' | 'benefit_preview') => household.apiV1HouseholdsHouseholdIdBillingEngagementPost({ householdId, billingEngagementRequest: { stage } }),
     nominate: (householdId: string, memberId: string, expectedVersion: string) => household.apiV1HouseholdsHouseholdIdBillingManagerNominationPut({ householdId, billingNominationRequest: { memberId, expectedVersion } }),
     accept: (householdId: string, expectedVersion: string) => household.apiV1HouseholdsHouseholdIdBillingManagerPut({ householdId, billingAcceptanceRequest: { expectedVersion } }),
     create: (householdId: string) => checkout.apiV1HouseholdsHouseholdIdBillingCheckoutsPost({ householdId }),

@@ -10,10 +10,11 @@ import { AverioField, AverioSelect } from '../../shared/components/ui/AverioForm
 import { InfoPopover } from '../../shared/components/ui/InfoPopover';
 import { ConceptIcon } from '../../shared/components/concept/ConceptIcon';
 import { householdQueries } from '../household/householdQueries';
+import { useBillingSession } from './useBillingSession';
 import { billingActions, billingKeys, billingQueries, hostedBillingUrl, rememberCheckout, type billingSearch } from './billingApi';
 
-type Choice = { kind: 'nominate'; id: string; version: string; name: string }
-    | { kind: 'accept'; version: string }
+type Choice = { kind: 'nominate'; id: string; version: string; name: string; guided?: boolean }
+    | { kind: 'accept'; version: string; guided?: boolean }
     | { kind: 'checkout' }
     | { kind: 'cancel' | 'cancelCheckout'; id: string };
 type Action = Choice | { kind: 'portal'; id: string };
@@ -22,6 +23,14 @@ const buttonLink = 'inline-flex min-h-11 items-center gap-2 rounded-xl px-3 py-2
 export function PremiumPage({ userId, householdId, search }: { userId: string; householdId: string; search: ReturnType<typeof billingSearch> }) {
     const { t, i18n } = useTranslation();
     const cache = useQueryClient();
+    const isCurrentSession = useBillingSession();
+    const viewed = useRef(false);
+    const [preview, setPreview] = useState(false);
+    useEffect(() => {
+        if (viewed.current) return;
+        viewed.current = true;
+        void billingActions.engagement(householdId, 'upgrade_viewed').catch(() => undefined);
+    }, [householdId]);
     const [choice, setChoice] = useState<Choice>();
     const [memberId, setMemberId] = useState('');
     const [localCheckoutId, setLocalCheckoutId] = useState<string>();
@@ -39,12 +48,12 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
         refetchInterval: query => {
             if (pollExpired || query.state.error) return false;
             const v = query.state.data;
-            return v && (v.currentCheckoutId || v.status === 'Pending' || v.cancellationRequested && !v.cancellationConfirmed
+            return v && (v.currentCheckoutId || v.nomineeDisplayName || v.status === 'Pending' || v.cancellationRequested && !v.cancellationConfirmed
                 || search.billing === 'success' && v.status === 'Free') ? 5_000 : false;
         },
     });
     const household = useQuery(householdQueries.detail(userId, householdId));
-    const checkoutId = search.checkout ?? localCheckoutId ?? summary.data?.currentCheckoutId ?? '';
+    const checkoutId = summary.data?.currentCheckoutId ?? localCheckoutId ?? search.checkout ?? '';
     const checkout = useQuery({
         ...billingQueries.checkout(userId, checkoutId), enabled: !!checkoutId && !!summary.data?.checkoutEnabled,
         refetchInterval: query => !pollExpired && !query.state.error && query.state.data
@@ -75,11 +84,13 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                 case 'cancelCheckout': return billingActions.cancelCheckout(target.id);
                 case 'portal': {
                     const result = await billingActions.portal(target.id);
+                    if (!isCurrentSession()) return;
                     window.location.assign(hostedBillingUrl(result.url, 'portal'));
                     return;
                 }
                 case 'checkout': {
                     const result = await billingActions.create(householdId);
+                    if (!isCurrentSession()) return;
                     if (result.householdId !== householdId) throw new Error('Unrelated checkout');
                     setLocalCheckoutId(result.id);
                     rememberCheckout(userId, result.id);
@@ -90,11 +101,19 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
         },
         onMutate: () => { setError(''); setNotice(''); },
         onSuccess: async (_, target) => {
+            if (!isCurrentSession()) return;
             setChoice(undefined);
             setNotice(t(target.kind === 'checkout' ? 'billing.confirming' : target.kind === 'cancel' || target.kind === 'cancelCheckout' ? 'billing.cancelled' : 'billing.saved'));
             await refresh();
+            if (!isCurrentSession()) return;
+            const fresh = cache.getQueryData(billingQueries.household(userId, householdId).queryKey);
+            if (target.kind === 'nominate' && target.guided && fresh?.canAccept)
+                setChoice({ kind: 'accept', version: fresh.version, guided: true });
+            if (target.kind === 'accept' && target.guided && fresh?.canStartCheckout)
+                setChoice({ kind: 'checkout' });
         },
         onError: async failure => {
+            if (!isCurrentSession()) return;
             setChoice(undefined);
             setError(t(failure instanceof ApiError && failure.code === 'billing_changed' ? 'billing.changed' : 'billing.error'));
             await cache.invalidateQueries({ queryKey: billingKeys.all(userId) });
@@ -147,12 +166,18 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                 <p className="text-sm font-semibold">{view.status === 'Active' && !view.premium ? t('billing.renewalPending') : t('billing.status.' + view.status, { defaultValue: t('billing.statusUnknown') })}</p>
                 {view.premium && !view.paidThrough && <div className="flex items-center gap-1"><p className="text-sm">{t('billing.grant')}</p><InfoPopover label={t('billing.plan')}>{t('billing.grantHelp')}</InfoPopover></div>}
                 {view.status === 'PastDue' && <p role="status" className="text-sm text-amber-800 dark:text-amber-200">{t('billing.paymentIssue')}</p>}
+                {view.status === 'PastDue' && <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">{t(view.accessUntil && new Date(view.accessUntil).getTime() > summary.dataUpdatedAt ? 'billing.graceDeadline' : 'billing.graceEnded', { date: date(view.accessUntil) })}</p>}
                 {view.cancellationRequested && <p role="status" className="text-sm">{t(view.cancellationConfirmed ? 'billing.cancelConfirmed' : 'billing.cancelPending')}</p>}
                 <div className="flex flex-wrap gap-2">
                     {view.canStartCheckout && <AverioButton variant="primary" disabled={!writable} onClick={() => setChoice({ kind: 'checkout' })}><ConceptIcon name="crown" />{t(view.currentCheckoutId ? 'billing.continueCheckout' : 'billing.upgrade')}</AverioButton>}
-                    {view.canOpenPortal && view.subscriptionId && <AverioButton disabled={!writable} onClick={() => action.mutate({ kind: 'portal', id: view.subscriptionId! })}>{t('billing.portal')}</AverioButton>}
+                    {view.canOpenPortal && view.subscriptionId && <AverioButton variant={view.status === 'PastDue' ? 'primary' : 'secondary'} disabled={!writable} onClick={() => action.mutate({ kind: 'portal', id: view.subscriptionId! })}>{t(view.status === 'PastDue' ? 'billing.updatePayment' : 'billing.portal')}</AverioButton>}
                     {view.canRequestCancellation && view.subscriptionId && <AverioButton disabled={!writable} onClick={() => setChoice({ kind: 'cancel', id: view.subscriptionId! })}>{t('billing.cancel')}</AverioButton>}
                 </div>
+                {view.status === 'PastDue' && !view.canOpenPortal && <p className="text-sm">{t('billing.payerRecovery')}</p>}
+                {view.receiptScanningEnabled && <div className="rounded-xl bg-emerald-50 p-4 dark:bg-emerald-950"><p className="font-semibold">{t('billing.receiptValue', { count: view.successfulReceiptScans ?? 0 })}</p><p className="mt-1 text-xs">{t('billing.usagePeriod', { date: date(view.receiptUsageMonth) })}</p></div>}
+                {view.receiptMonthlyLimit === null && <div className="flex items-center gap-1 text-sm"><span>{t('billing.unlimited')}</span><InfoPopover label={t('billing.unlimited')}>{t('billing.dailyHelp', { count: view.receiptDailyUploadLimit ?? 20 })}</InfoPopover></div>}
+                {!view.receiptScanningEnabled && <p className="text-sm">{t('billing.scanningUnavailable')}</p>}
+                {view.premium && <Link to="/app/statistics" className={buttonLink}>{t('billing.useInsights')}</Link>}
             </AverioCard>
             {!!checkoutId && !unrelated && <AverioCard className="space-y-3 p-5">
                 <h3 className="font-bold">{t('billing.checkout')}</h3>
@@ -165,9 +190,17 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
             <div className="grid items-start gap-5 lg:grid-cols-2">
                 <AverioCard className="space-y-4 p-5 sm:p-6">
                     <h3 className="text-lg font-bold" aria-label={t('billing.manager')}>{t('billing.manager')} <InfoPopover label={t('billing.manager')}>{t('billing.managerHelp')}</InfoPopover></h3>
+                    {(view.status === 'Free' || view.status === 'Pending' || view.canStartCheckout || view.canAccept) && <ol className="grid gap-2 text-sm" aria-label={t('billing.setupTitle')}>{['setupChoose', 'setupAccept', 'setupPay'].map((key, index) => {
+                        const step = view.isBillingManager ? 2 : view.canAccept ? 1 : 0;
+                        return <li key={key} aria-current={index === step ? 'step' : undefined} className={index === step ? 'rounded-xl border-l-4 border-emerald-500 bg-emerald-50 p-3 font-semibold dark:bg-emerald-950' : 'p-3 text-slate-600 dark:text-slate-300'}>{index + 1}. {t('billing.' + key)}</li>;
+                    })}</ol>}
                     <dl className="space-y-3 text-sm"><div><dt className="text-slate-600 dark:text-slate-300">{t('billing.managerName')}</dt><dd className="mt-1 font-semibold">{view.isBillingManager ? t('billing.youManage') : view.managerDisplayName ?? t('billing.unset')}</dd></div>
                         {view.nomineeDisplayName && <div><dt className="text-slate-600 dark:text-slate-300">{t('billing.nominee')}</dt><dd className="mt-1 font-semibold">{view.nomineeDisplayName}</dd></div>}</dl>
                     {view.canAccept && <AverioButton variant="primary" disabled={!writable} onClick={() => setChoice({ kind: 'accept', version: view.version })}>{t('billing.accept')}</AverioButton>}
+                    {view.status === 'Free' && view.canNominate && !view.isBillingManager && household.data?.members.some(member => member.isCurrentUser) && <AverioButton variant="primary" disabled={!writable || household.isError} onClick={() => {
+                        const self = household.data?.members.find(member => member.isCurrentUser);
+                        if (self) setChoice({ kind: 'nominate', id: self.id, version: view.version, name: self.displayName ?? t('householdSettings.you'), guided: true });
+                    }}>{t('billing.payMyself')}</AverioButton>}
                     {view.canNominate && household.data && <form className="space-y-3" onSubmit={event => { event.preventDefault(); if (selected) setChoice({ kind: 'nominate', id: selected.id, version: view.version, name: selected.displayName ?? t('householdSettings.unnamedMember') }); }}>
                         <AverioField>{t('billing.choose')}<AverioSelect value={memberId} required disabled={!writable || household.isError} onChange={event => setMemberId(event.target.value)}><option value="">{t('billing.choose')}</option>
                             {household.data.members.map(member => <option value={member.id} key={member.id}>{member.displayName ?? t('householdSettings.unnamedMember')}{member.isCurrentUser ? ` (${t('householdSettings.you')})` : ''}</option>)}</AverioSelect></AverioField>
@@ -181,7 +214,12 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                     <div className="grid gap-5 sm:grid-cols-2"><section className="space-y-3"><h4 className="font-bold">{t('billing.free')}</h4><ul className="space-y-2 text-sm">{['basic', 'goals', 'sharing', 'allowance'].map(key => <li key={key} className="flex items-start gap-2"><ConceptIcon name="check" />{t('billing.' + key)}</li>)}</ul></section>
                         <section className="space-y-3"><h4 className="flex items-center gap-2 font-bold"><span className="text-amber-600 dark:text-amber-300"><ConceptIcon name="crown" /></span>{t('billing.premium')}</h4>
                             <p className="text-xl font-bold">{t('billing.monthly', { price })}</p><p className="text-xs text-slate-600 dark:text-slate-300">{t('billing.taxes')}</p>
-                            <ul className="space-y-2 text-sm">{['unlimited', 'insights', 'exports'].map(key => <li className="flex items-start gap-2" key={key}><ConceptIcon name="check" />{t('billing.' + key)}</li>)}</ul></section></div>
+                            <ul className="space-y-2 text-sm">{['unlimited', 'insights', 'exports'].map(key => <li className="flex items-start gap-2" key={key}><ConceptIcon name="check" /><span>{t('billing.' + key)}</span>{key === 'unlimited' && <InfoPopover label={t('billing.unlimited')}>{t('billing.dailyHelp', { count: view.receiptDailyUploadLimit ?? 20 })}</InfoPopover>}</li>)}</ul></section></div>
+                    <AverioButton aria-expanded={preview} onClick={() => { setPreview(value => !value); if (!preview) void billingActions.engagement(householdId, 'benefit_preview').catch(() => undefined); }}>{t('billing.preview')}</AverioButton>
+                    {preview && <div className="space-y-4 rounded-xl border border-emerald-200 p-4 dark:border-emerald-800"><p className="text-xs font-semibold">{t('billing.previewExample')}</p>
+                        {['previewCompare', 'previewForecast', 'previewExport'].map(key => <section key={key}><h4 className="flex items-center gap-1 font-bold" aria-label={t('billing.' + key)}>{t('billing.' + key)}<InfoPopover label={t('billing.' + key)}>{t('billing.' + key + 'Help')}</InfoPopover></h4></section>)}
+                        <div className="space-y-2 text-sm"><div className="flex justify-between gap-2"><span>{t('billing.previousMonth')}</span><span>{new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(600)}</span></div><div className="h-3 w-full rounded bg-slate-300 dark:bg-slate-600" /><div className="flex justify-between gap-2"><span>{t('billing.currentMonth')}</span><span>{new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(480)}</span></div><div className="h-3 w-4/5 rounded bg-emerald-500" /></div>
+                    </div>}
                 </AverioCard>
             </div>
         </>}

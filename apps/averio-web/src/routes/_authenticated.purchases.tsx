@@ -1,4 +1,6 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Navigate } from '@tanstack/react-router';
+import { useMutation } from '@tanstack/react-query';
+import { AverioButton } from '../shared/components/ui/AverioButton';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../features/authentication/context/AuthProvider';
 import { getAuthenticatedUser } from '../features/authentication/api/authGuard';
@@ -13,6 +15,9 @@ function PurchasesRoute() {
     const auth = useAuth();
     const { t } = useTranslation();
     const search = Route.useSearch();
+    const retry = useMutation({ mutationFn: auth.refresh });
+    if (auth.status === 'anonymous') return <Navigate to="/login" search={{ redirect: '/purchases' }} replace />;
+    if (auth.status === 'error') return <main className="mx-auto max-w-lg space-y-4 p-6"><p role="alert">{t('billing.loadError')}</p><AverioButton disabled={retry.isPending} onClick={() => retry.mutate()}>{t('billing.retry')}</AverioButton></main>;
     if (auth.status !== 'authenticated' || !auth.user) return <p role="status">{t('billing.loading')}</p>;
     return <PurchasesPage key={auth.user.userId} userId={auth.user.userId} onboardingRequired={auth.user.onboardingRequired} returned={search.billing === 'return'} />;
 }

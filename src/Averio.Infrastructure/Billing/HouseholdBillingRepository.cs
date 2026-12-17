@@ -7,6 +7,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Averio.Infrastructure.Billing;
 
+internal sealed class BillingUsageReader(AverioDbContext db) : IBillingUsageReader
+{
+    public Task<int> SuccessfulScansAsync(Guid household, DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
+        => db.Set<Averio.Domain.Receipts.ReceiptScan>().AsNoTracking().CountAsync(x => x.HouseholdId == household
+            && x.CreatedAt >= start && x.CreatedAt < end && (x.Status == Averio.Domain.Receipts.ReceiptScanStatus.Ready
+                || x.Status == Averio.Domain.Receipts.ReceiptScanStatus.Posted
+                || x.Status == Averio.Domain.Receipts.ReceiptScanStatus.Discarded && x.Attempts > 0 && x.FailureCode == null), ct);
+}
+
 internal sealed class HouseholdBillingRepository(AverioDbContext db) : IHouseholdBillingRepository
 {
     public Task<HouseholdBillingManager?> ManagerAsync(Guid household, CancellationToken ct)

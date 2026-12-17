@@ -39,6 +39,7 @@ try {
         await page.route('**/api/v1/**', async route => {
             const request = route.request(), pathname = new URL(request.url()).pathname;
             const json = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
+            if (pathname.endsWith('/engagement')) return route.fulfill({ status: 204 });
             if (request.method() !== 'GET') {
                 writes.push({ pathname, body: request.postDataJSON() });
                 await pause(120);

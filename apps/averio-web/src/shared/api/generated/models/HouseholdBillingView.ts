@@ -123,6 +123,22 @@ export interface HouseholdBillingView {
      * 
      */
     currentCheckoutStatus: string | null;
+    /**
+     * 
+     */
+    successfulReceiptScans: number;
+    /**
+     * 
+     */
+    receiptUsageMonth: string;
+    /**
+     * 
+     */
+    receiptDailyUploadLimit: number;
+    /**
+     * 
+     */
+    receiptScanningEnabled: boolean;
 }
 
 /**
@@ -155,6 +171,10 @@ export function instanceOfHouseholdBillingView(value: object): value is Househol
     if (!('paidThrough' in value) || value['paidThrough'] === undefined) return false;
     if (!('currentCheckoutId' in value) || value['currentCheckoutId'] === undefined) return false;
     if (!('currentCheckoutStatus' in value) || value['currentCheckoutStatus'] === undefined) return false;
+    if (!('successfulReceiptScans' in value) || value['successfulReceiptScans'] === undefined) return false;
+    if (!('receiptUsageMonth' in value) || value['receiptUsageMonth'] === undefined) return false;
+    if (!('receiptDailyUploadLimit' in value) || value['receiptDailyUploadLimit'] === undefined) return false;
+    if (!('receiptScanningEnabled' in value) || value['receiptScanningEnabled'] === undefined) return false;
     return true;
 }
 
@@ -194,6 +214,10 @@ export function HouseholdBillingViewFromJSONTyped(json: any, ignoreDiscriminator
         'paidThrough': json['paidThrough'],
         'currentCheckoutId': json['currentCheckoutId'],
         'currentCheckoutStatus': json['currentCheckoutStatus'],
+        'successfulReceiptScans': json['successfulReceiptScans'],
+        'receiptUsageMonth': json['receiptUsageMonth'],
+        'receiptDailyUploadLimit': json['receiptDailyUploadLimit'],
+        'receiptScanningEnabled': json['receiptScanningEnabled'],
     };
 }
 
@@ -234,6 +258,10 @@ export function HouseholdBillingViewToJSONTyped(value?: HouseholdBillingView | n
         'paidThrough': value['paidThrough'],
         'currentCheckoutId': value['currentCheckoutId'],
         'currentCheckoutStatus': value['currentCheckoutStatus'],
+        'successfulReceiptScans': value['successfulReceiptScans'],
+        'receiptUsageMonth': value['receiptUsageMonth'],
+        'receiptDailyUploadLimit': value['receiptDailyUploadLimit'],
+        'receiptScanningEnabled': value['receiptScanningEnabled'],
     };
 }
 

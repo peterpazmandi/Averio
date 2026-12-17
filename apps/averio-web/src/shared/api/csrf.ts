@@ -4,6 +4,7 @@ import type { CsrfTokenResponse } from './generated';
 let cachedToken: string | null = null;
 let tokenPromise: Promise<string> | null = null;
 let identityGeneration = 0;
+export const getIdentityGeneration = () => identityGeneration;
 
 export async function getCsrfToken(): Promise<string> {
     if (cachedToken) return cachedToken;
