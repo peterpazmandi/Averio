@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import { getIdentityGeneration } from '../../shared/api/csrf';
 
 /** Async billing results belong to the view and identity that started them. */
 export function useBillingSession() {
     const mounted = useRef(true);
     const generation = useRef(getIdentityGeneration());
-    useEffect(() => {
+    useLayoutEffect(() => {
         mounted.current = true;
         return () => { mounted.current = false; };
     }, []);

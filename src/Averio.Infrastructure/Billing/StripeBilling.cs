@@ -386,7 +386,9 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         var state = S(remote, "status");
         if (state is "canceled" or "incomplete_expired" || remote.GetProperty("cancel_at_period_end").GetBoolean())
         {
+            var firstProviderCancellation = row.CancellationRequestedAt is null;
             row.RequestCancellation(Now, allowResume: true); row.ConfirmCancellation(Now);
+            if (firstProviderCancellation) BillingMetrics.Record("cancellation_requested", billing.Environment);
         }
         if (row.CancellationRequestedAt.HasValue && state is not ("canceled" or "incomplete_expired"))
         {

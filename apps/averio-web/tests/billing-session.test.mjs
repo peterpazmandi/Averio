@@ -16,7 +16,7 @@ function load(file, imports) {
 test('billing navigation capability expires on unmount or identity change', () => {
     let generation = 0, cleanup;
     const module = load('src/features/billing/useBillingSession.ts', {
-        react: { useRef: current => ({ current }), useEffect: effect => cleanup = effect(), useCallback: fn => fn },
+        react: { useRef: current => ({ current }), useLayoutEffect: effect => cleanup = effect(), useCallback: fn => fn },
         '../../shared/api/csrf': { getIdentityGeneration: () => generation },
     });
     const first = module.useBillingSession(); assert.equal(first(), true);
