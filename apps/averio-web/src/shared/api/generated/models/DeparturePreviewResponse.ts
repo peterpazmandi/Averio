@@ -66,6 +66,14 @@ export interface DeparturePreviewResponse {
      * 
      */
     successors: Array<DepartureMemberResponse>;
+    /**
+     * 
+     */
+    willRequestSubscriptionCancellation: boolean;
+    /**
+     * 
+     */
+    subscriptionAccessUntil: string | null;
 }
 
 /**
@@ -80,6 +88,8 @@ export function instanceOfDeparturePreviewResponse(value: object): value is Depa
     if (!('accountsStaying' in value) || value['accountsStaying'] === undefined) return false;
     if (!('accounts' in value) || value['accounts'] === undefined) return false;
     if (!('successors' in value) || value['successors'] === undefined) return false;
+    if (!('willRequestSubscriptionCancellation' in value) || value['willRequestSubscriptionCancellation'] === undefined) return false;
+    if (!('subscriptionAccessUntil' in value) || value['subscriptionAccessUntil'] === undefined) return false;
     return true;
 }
 
@@ -101,6 +111,8 @@ export function DeparturePreviewResponseFromJSONTyped(json: any, ignoreDiscrimin
         'accountsStaying': json['accountsStaying'],
         'accounts': ((json['accounts'] as Array<any>).map(DepartureAccountResponseFromJSON)),
         'successors': ((json['successors'] as Array<any>).map(DepartureMemberResponseFromJSON)),
+        'willRequestSubscriptionCancellation': json['willRequestSubscriptionCancellation'],
+        'subscriptionAccessUntil': json['subscriptionAccessUntil'],
     };
 }
 
@@ -123,6 +135,8 @@ export function DeparturePreviewResponseToJSONTyped(value?: DeparturePreviewResp
         'accountsStaying': value['accountsStaying'],
         'accounts': ((value['accounts'] as Array<any>).map(DepartureAccountResponseToJSON)),
         'successors': ((value['successors'] as Array<any>).map(DepartureMemberResponseToJSON)),
+        'willRequestSubscriptionCancellation': value['willRequestSubscriptionCancellation'],
+        'subscriptionAccessUntil': value['subscriptionAccessUntil'],
     };
 }
 

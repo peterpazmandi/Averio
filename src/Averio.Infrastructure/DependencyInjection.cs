@@ -124,7 +124,14 @@ public static class DependencyInjection
                 "Entitlement grants require non-empty household IDs.")
             .ValidateOnStart();
         services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Averio.Application.Entitlements.HouseholdEntitlementOptions>>().Value);
-        services.AddScoped<Averio.Application.Entitlements.IHouseholdEntitlements, Averio.Application.Entitlements.HouseholdEntitlements>();
+        services.AddScoped<Averio.Application.Entitlements.HouseholdEntitlements>();
+        services.AddOptions<Averio.Application.Billing.BillingOptions>()
+            .Bind(configuration.GetSection("Billing"))
+            .Validate(x => x.Environment is "sandbox" or "production", "Billing environment must be sandbox or production.")
+            .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Averio.Application.Billing.BillingOptions>>().Value);
+        services.AddScoped<Averio.Application.Billing.IHouseholdBillingRepository, Billing.HouseholdBillingRepository>();
+        services.AddScoped<Averio.Application.Entitlements.IHouseholdEntitlements, Billing.SubscriptionEntitlements>();
         services.AddScoped<Averio.Application.Statistics.Reports.IStatisticsReportReader, StatisticsReportReader>();
         services.AddScoped<Averio.Application.Goals.IGoalRepository, GoalRepository>();
         services.AddScoped<Averio.Application.Statistics.GetBoundaryCashFlow.IBoundaryFlowRepository, BoundaryFlowRepository>();

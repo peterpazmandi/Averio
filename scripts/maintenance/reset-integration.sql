@@ -14,9 +14,17 @@ DECLARE actual text[]; expected text[] := ARRAY[
       'categories',
       'category_pins',
       'data_protection_keys',
+      'goal_activities',
+      'goal_allocations',
+      'goal_auto_allocation_rules',
+      'goal_contributions',
+      'goal_purchases',
+      'goals',
+      'household_billing_managers',
       'household_history',
       'household_invitations',
       'household_members',
+      'household_subscriptions',
       'households',
       'icons',
       'import_batches',
@@ -59,7 +67,7 @@ BEGIN
     RAISE EXCEPTION 'Unexpected public table inventory; review reset script before use';
   END IF;
   IF (SELECT max("MigrationId") FROM public."__EFMigrationsHistory")
-       IS DISTINCT FROM '20261204233000_AddNotificationActor' THEN
+       IS DISTINCT FROM '20261216161608_HouseholdSubscriptionLifecycle' THEN
     RAISE EXCEPTION 'Unexpected migration version; review reset script before use';
   END IF;
 END
@@ -71,6 +79,14 @@ TRUNCATE TABLE
     public.activities,
     public.activity_assignments,
     public.category_pins,
+    public.household_billing_managers,
+    public.household_subscriptions,
+    public.goal_activities,
+    public.goal_allocations,
+    public.goal_auto_allocation_rules,
+    public.goal_contributions,
+    public.goal_purchases,
+    public.goals,
     public.household_history,
     public.household_invitations,
     public.household_members,

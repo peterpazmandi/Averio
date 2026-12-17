@@ -164,6 +164,7 @@ static async Task RunVerificationAsync(string connectionString)
         await ReimbursementPaymentVerification.RunAsync(provider, currentUser, fixture, clock);
         return;
     }
+    await BillingVerification.RunAsync(provider, currentUser, fixture, clock.GetUtcNow());
     await ReceiptVerification.RunAsync(provider, currentUser, fixture, clock.GetUtcNow());
 
     await SchemaConstraintVerification.RunAsync(provider, fixture, clock.GetUtcNow());

@@ -11,7 +11,7 @@ internal static class HouseholdEntitlementChecks
         var clock = new Clock(now);
         var grants = new HouseholdEntitlementOptions();
         var receipts = new ReceiptOptions { FreeMonthlyLimit = 10, PaidMonthlyLimit = 1 };
-        IHouseholdEntitlements access = new HouseholdEntitlements(grants, receipts, clock);
+        var access = new HouseholdEntitlements(grants, receipts, clock);
         Check(!access.Get(household).Premium && access.Get(household).ReceiptMonthlyLimit == 10, "Free by default");
         grants.PremiumHouseholds[household] = now.AddHours(1);
         var premium = access.Get(household);

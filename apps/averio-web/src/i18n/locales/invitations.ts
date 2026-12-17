@@ -19,7 +19,11 @@ export const invitationsEN = {
         "sharedHelp": "Other members can see shared entries and reporting amounts. Your private entries stay private. You remain its sole holder.",
         "householdHelp": "The account becomes shared household money. Members can view and manage it, and it contributes to household reports.",
         "staying": "Visible accounts staying behind: {{count}}. Household-owned, jointly held and archived accounts are not copied.",
-        "successor": "Choose the next owner of your current household"
+        "successor": "Choose the next owner of your current household",
+        "billingCancellation": "A household subscription will be cancelled",
+        "billingCancellationUntil": "Accepting will request cancellation of the old household subscription. Premium access remains available until {{date}}, unless the provider has already ended it.",
+        "billingCancellationNoAccess": "Accepting will request cancellation of the old household subscription. No paid access remains after this change.",
+        "billingCancellationAcknowledge": "I understand that accepting this invitation starts cancellation of the old household subscription."
     },
     "history": {
         "formerMember": "Former member",
@@ -104,7 +108,11 @@ export const invitationsDE = {
         "sharedHelp": "Andere Mitglieder sehen geteilte Einträge und Berichtsbeiträge. Private Einträge bleiben privat. Du bleibst alleiniger Kontoinhaber.",
         "householdHelp": "Das Konto wird gemeinsames Haushaltsvermögen. Mitglieder können es sehen und verwalten; es zählt zu Haushaltsberichten.",
         "staying": "Sichtbare Konten, die zurückbleiben: {{count}}. Haushaltskonten, gemeinsam gehaltene und archivierte Konten werden nicht kopiert.",
-        "successor": "Nächsten Eigentümer des bisherigen Haushalts auswählen"
+        "successor": "Nächsten Eigentümer des bisherigen Haushalts auswählen",
+        "billingCancellation": "Ein Haushaltsabonnement wird gekündigt",
+        "billingCancellationUntil": "Mit der Annahme wird die Kündigung des Abonnements des bisherigen Haushalts angefordert. Der Premium-Zugang bleibt bis {{date}} verfügbar, sofern der Anbieter ihn nicht bereits beendet hat.",
+        "billingCancellationNoAccess": "Mit der Annahme wird die Kündigung des Abonnements des bisherigen Haushalts angefordert. Danach besteht kein bezahlter Zugang mehr.",
+        "billingCancellationAcknowledge": "Ich verstehe, dass die Annahme dieser Einladung die Kündigung des Abonnements des bisherigen Haushalts auslöst."
     },
     "history": {
         "formerMember": "Ehemaliges Mitglied",
@@ -189,7 +197,11 @@ export const invitationsHU = {
         "sharedHelp": "A többi tag látja a megosztott bejegyzéseket és a kimutatási összegeket. A privát bejegyzések privátak maradnak. Egyedül te maradsz a számlatulajdonos.",
         "householdHelp": "A számla közös háztartási pénzzé válik. A tagok láthatják és kezelhetik, és beleszámít a háztartási kimutatásokba.",
         "staying": "Látható, helyben maradó számlák: {{count}}. A háztartás tulajdonában lévő, közös tulajdonú és archivált számlákat nem másoljuk át.",
-        "successor": "Válaszd ki a jelenlegi háztartás következő tulajdonosát"
+        "successor": "Válaszd ki a jelenlegi háztartás következő tulajdonosát",
+        "billingCancellation": "A háztartási előfizetés lemondásra kerül",
+        "billingCancellationUntil": "Az elfogadás elindítja a régi háztartás előfizetésének lemondását. A Premium-hozzáférés {{date}} időpontig megmarad, kivéve, ha a szolgáltató már megszüntette.",
+        "billingCancellationNoAccess": "Az elfogadás elindítja a régi háztartás előfizetésének lemondását. Ezután nincs fennmaradó fizetett hozzáférés.",
+        "billingCancellationAcknowledge": "Tudomásul veszem, hogy a meghívás elfogadása elindítja a régi háztartás előfizetésének lemondását."
     },
     "history": {
         "formerMember": "Korábbi tag",

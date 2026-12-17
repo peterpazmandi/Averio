@@ -48,6 +48,11 @@ internal static class DepartureVerification
             AccountVisibility.Household, true, CurrencyCode.From("EUR"), 0, today, now);
         var hidden = Account.Create(source.Id, [successor], "Other member private", AccountType.Cash, AccountScope.Personal,
             AccountVisibility.Private, false, CurrencyCode.From("EUR"), 999, today, now);
+        var paidSubscription = Averio.Domain.Billing.HouseholdSubscription.Create(source.Id, leaving, source.Name!, "sandbox",
+            "departure_" + Guid.NewGuid(), "customer_" + Guid.NewGuid(), now);
+        paidSubscription.RecordPayment(now.AddMonths(1));
+        var billingManager = Averio.Domain.Billing.HouseholdBillingManager.Create(source.Id, now);
+        billingManager.Nominate(leaving, now); billingManager.Accept(leaving, now);
         Guid category;
         var customCategory = Category.Create(source.Id, "income-salary", CategoryKind.Both, "cash", "#10B981", null, now);
         await Run(leaving, async sp => {
@@ -59,7 +64,7 @@ internal static class DepartureVerification
                     UserName = address, NormalizedUserName = address.ToUpperInvariant(), DisplayName = user == leaving ? "Former person" : "Successor",
                     EmailConfirmed = true, CreatedAtUtc = now, SecurityStamp = Guid.NewGuid().ToString() });
             }
-            db.Add(source); db.Add(customCategory); db.Accounts.AddRange(personal, privateAccount, householdAccount, joint, hidden);
+            db.Add(source); db.Add(paidSubscription); db.Add(billingManager); db.Add(customCategory); db.Accounts.AddRange(personal, privateAccount, householdAccount, joint, hidden);
             await db.SaveChangesAsync(); return true;
         });
         category = await Run(leaving, async sp => await sp.GetRequiredService<AverioDbContext>().Categories.Where(x => x.IsBase && x.SystemKey == "income-salary").Select(x => x.Id).SingleAsync());
@@ -90,13 +95,33 @@ internal static class DepartureVerification
         var plan = preview.Departure!;
         Check(plan.RequiresSuccessor && !plan.WillArchive && plan.Accounts.Count == 2 && plan.AccountsStaying == 2,
             "Only sole-holder active personal accounts are eligible; private accounts of others are not revealed");
+        Check(plan.WillRequestSubscriptionCancellation && plan.SubscriptionAccessUntil == now.AddMonths(1),
+            "Departure preview exposes the billing cancellation consequence and remaining access");
         Check(plan.Accounts.Single(x => x.Id == personal.Id).Balance == 213.0123m, "Cutover includes income, private expense and transfer at exact precision");
         var choices = plan.Accounts.Select(x => new AccountCutoverChoice(x.Id, x.Version, x.Balance, x.Id == privateAccount.Id ? "private" : "shared")).ToArray();
-        var input = new InvitationAcceptance(token, null, plan.Version, true, successor, choices);
+        var input = new InvitationAcceptance(token, null, plan.Version, true, successor, choices, true);
         await Throws<ConflictException>(() => Run(leaving, sp => Handler(sp, leaving).AcceptAsync(input with { SuccessorMemberId = Guid.NewGuid() }, Ct)));
         await Throws<ConflictException>(() => Run(leaving, sp => Handler(sp, leaving).AcceptAsync(input with { Confirmed = false }, Ct)));
+        await Throws<ConflictException>(() => Run(leaving, sp => Handler(sp, leaving).AcceptAsync(input with { BillingCancellationAcknowledged = false }, Ct)));
         await Throws<ConflictException>(() => Run(leaving, sp => Handler(sp, leaving).AcceptAsync(input with { Accounts = [choices[0]] }, Ct)));
         await Run(leaving, async sp => { await Handler(sp, leaving).AcceptAsync(input, Ct); return true; });
+        await Run(leaving, async sp => {
+            var db = sp.GetRequiredService<AverioDbContext>();
+            var subscription = await db.Set<Averio.Domain.Billing.HouseholdSubscription>().SingleAsync(x => x.Id == paidSubscription.Id);
+            Check(subscription.CancellationRequestedAt == now && subscription.CancellationConfirmedAt is null
+                && subscription.AccessUntil() == now.AddMonths(1), "Payer departure durably requests cancellation while preserving paid period");
+            var manager = await db.Set<Averio.Domain.Billing.HouseholdBillingManager>().SingleAsync(x => x.HouseholdId == source.Id);
+            Check(manager.ManagerUserId is null && subscription.PayerUserId == leaving, "Departure clears authority without transferring payer");
+            var payer = ActivatorUtilities.CreateInstance<Averio.Application.Billing.PayerBillingHandler>(sp,
+                new MutableCurrentUser { UserId = leaving });
+            Check((await payer.ListAsync(0, Ct)).Any(x => x.Id == paidSubscription.Id), "Former payer retains their own purchase record");
+            await payer.RequestCancellationAsync(paidSubscription.Id, Ct);
+            var other = ActivatorUtilities.CreateInstance<Averio.Application.Billing.PayerBillingHandler>(sp,
+                new MutableCurrentUser { UserId = remaining });
+            Check(!(await other.ListAsync(0, Ct)).Any(x => x.Id == paidSubscription.Id), "Successor cannot inherit former payer billing records");
+            return true;
+        });
+
         await Run(leaving, async sp => { await Handler(sp, leaving).AcceptAsync(input, Ct); return true; });
         var current = await Run(leaving, sp => ActivatorUtilities.CreateInstance<GetCurrentUserHandler>(sp,
             new MutableCurrentUser { UserId = leaving }).HandleAsync(Ct));

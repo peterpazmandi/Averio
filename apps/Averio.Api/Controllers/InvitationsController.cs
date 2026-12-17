@@ -52,11 +52,13 @@ public sealed class InvitationsController(InvitationHandler handler, HouseholdHi
         return Ok(new InvitationPreviewResponse(r.HouseholdName, r.AlreadyJoined, r.CanJoin, d is null ? null : new(
             d.HouseholdId, d.HouseholdName, d.Version, d.WillArchive, d.RequiresSuccessor, d.AccountsStaying,
             d.Accounts.Select(x => new DepartureAccountResponse(x.Id, x.Name, x.Currency, x.Type, x.Version, DecimalAmountMapper.Format(x.Balance))).ToArray(),
-            d.Successors.Select(x => new DepartureMemberResponse(x.Id, x.DisplayName)).ToArray())));
+            d.Successors.Select(x => new DepartureMemberResponse(x.Id, x.DisplayName)).ToArray(),
+            d.WillRequestSubscriptionCancellation, d.SubscriptionAccessUntil)));
     }
     [HttpPost("invitations/acceptances")]
     public async Task<ActionResult<AcceptInvitationResponse>> Accept(AcceptInvitationRequest input, CancellationToken ct)
         => Ok(new AcceptInvitationResponse(await handler.AcceptAsync(new InvitationAcceptance(input.Token, input.InvitationId,
             input.ExpectedSourceVersion, input.Confirmed, input.SuccessorMemberId,
-            input.Accounts?.Select(x => new AccountCutoverChoice(x.AccountId, x.ExpectedVersion, DecimalAmountMapper.ParseBalance(x.OpeningBalance), x.Handling)).ToArray() ?? []), ct)));
+            input.Accounts?.Select(x => new AccountCutoverChoice(x.AccountId, x.ExpectedVersion, DecimalAmountMapper.ParseBalance(x.OpeningBalance), x.Handling)).ToArray() ?? [],
+            input.BillingCancellationAcknowledged), ct)));
 }
