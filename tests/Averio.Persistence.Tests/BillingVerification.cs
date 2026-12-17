@@ -20,14 +20,48 @@ internal static class BillingVerification
         try
         {
             user.UserId = f.OwnerUserId;
-            Check(!(await Read()).CanManageBilling, "Ownership alone is not consent to pay");
+            var initial = await Read();
+            Check(!initial.CanManageBilling && initial.CanNominate && !initial.CanAccept && !initial.CanStartCheckout
+                && !initial.CheckoutEnabled && initial.BillingEnvironment == "sandbox" && initial.CurrentCheckoutId is null,
+                "Owner sees safe default-off billing actions without implied consent or a checkout");
             using (var scope = provider.CreateScope())
                 await scope.ServiceProvider.GetRequiredService<BillingHandler>().NominateAsync(f.HouseholdId, f.MemberId, Guid.Empty, ct);
             user.UserId = f.MemberUserId;
             var nomination = await Read();
+            Check(nomination.CanAccept && !nomination.CanNominate && !nomination.CanStartCheckout,
+                "Only the nominee receives acceptance and never inherits owner nomination rights");
             using (var scope = provider.CreateScope())
                 await scope.ServiceProvider.GetRequiredService<BillingHandler>().AcceptAsync(f.HouseholdId, nomination.Version, ct);
             Check((await Read()).CanManageBilling, "Active nominee explicitly accepts billing authority");
+            var stripe = provider.GetRequiredService<StripeOptions>();
+            stripe.Enabled = true;
+            try
+            {
+                var accepted = await Read();
+                Check(accepted.IsBillingManager && accepted.CanStartCheckout && !accepted.CanOpenPortal,
+                    "Accepted manager may start sandbox checkout but has no portal before a purchase");
+                user.UserId = f.OwnerUserId;
+                Check(!(await Read()).CanStartCheckout, "Ownership cannot substitute for accepted payment authority");
+                using (var scope = provider.CreateScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+                    db.Add(BillingCheckout.Create(f.HouseholdId, f.OwnerUserId, "Test household", "sandbox", "price_fixture", now));
+                    await db.SaveChangesAsync(ct);
+                }
+                user.UserId = f.MemberUserId;
+                var reserved = await Read();
+                Check(!reserved.CanStartCheckout && reserved.CurrentCheckoutId is null && reserved.CurrentCheckoutStatus is null,
+                    "Another payer's open checkout blocks replacement without exposing its identifier");
+                user.UserId = f.OwnerUserId;
+                Check((await Read()).CurrentCheckoutId.HasValue, "Original payer can recover their own open attempt");
+            }
+            finally
+            {
+                stripe.Enabled = false; user.UserId = f.MemberUserId;
+                using var scope = provider.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<AverioDbContext>().Set<BillingCheckout>()
+                    .Where(x => x.HouseholdId == f.HouseholdId).ExecuteDeleteAsync(ct);
+            }
             var acceptedVersion = (await Read()).Version;
             using (var scope = provider.CreateScope())
                 await Reject<ForbiddenException>(() => scope.ServiceProvider.GetRequiredService<BillingHandler>()
@@ -43,6 +77,10 @@ internal static class BillingVerification
             var replacementManagerView = await Read();
             Check(!replacementManagerView.CanManageBilling && replacementManagerView.PayerUserId is null,
                 "Replacement manager never inherits another payer's purchase or identity");
+            Check(replacementManagerView.Premium && replacementManagerView.ReceiptMonthlyLimit is null
+                && replacementManagerView.PaidThrough == now.AddMonths(1) && !replacementManagerView.CanOpenPortal
+                && !replacementManagerView.CanStartCheckout,
+                "Household entitlement and paid boundary do not expose another payer's portal or duplicate checkout");
             using (var scope = provider.CreateScope())
             {
                 var access = await scope.ServiceProvider.GetRequiredService<IHouseholdEntitlements>().GetAsync(f.HouseholdId, ct);
@@ -77,7 +115,8 @@ internal static class BillingVerification
                 var purchases = await scope.ServiceProvider.GetRequiredService<PayerBillingHandler>().ListAsync(0, ct);
                 var purchase = purchases.Single(x => x.Id == paid.Id);
                 Check(purchase.HouseholdLabel == "Test household" && purchase.AccessUntil == now.AddMonths(1)
-                    && !purchase.CanRequestCancellation, "Former-payer view identifies purchases and reflects cancellation state");
+                    && !purchase.CanRequestCancellation && purchase.IsCurrent && !purchase.CanOpenPortal,
+                    "Self-only purchase flags reflect currentness, cancellation and disabled provider access");
             }
             using (var scope = provider.CreateScope())
             {

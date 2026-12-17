@@ -1,5 +1,13 @@
 # Averio Current State
 
+## Premium billing UI - 2026-12-17
+
+PR4 adds household Premium settings and a self-only My purchases page, including manager
+nomination/acceptance, sandbox hosted checkout, verified return states, renewal cancellation and
+original-payer portal access after departure. EN/DE/HU screens follow the shared responsive UI.
+Billing remains default-off and test-only. No new migration is required beyond PR3.
+See [local and integration testing](premium-billing-testing.md) and [ADR-070](decisions/ADR-070-premium-billing-ui.md).
+
 ## Deployment pipeline — 2026-11-11
 
 Release creation, per-component versioning, AMD64/ARM64 image publication, explicit

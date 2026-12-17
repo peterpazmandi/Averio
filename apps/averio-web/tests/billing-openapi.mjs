@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-const response = await fetch('http://localhost:5180/openapi/v1.json');
+const response = await fetch(`${process.env.OPENAPI_BASE_URL ?? 'http://localhost:5180'}/openapi/v1.json`);
 assert.equal(response.status, 200);
 const document = await response.json();
 const resolve = schema => schema.$ref
@@ -20,11 +20,16 @@ const summary = resolve(document.paths[root].get.responses['200'].content['appli
 assert.ok(summary.properties.canManageBilling);
 assert.ok(summary.properties.canRequestCancellation);
 assert.ok(summary.properties.cancellationConfirmed);
+for (const name of ['premium', 'premiumUntil', 'paidThrough', 'receiptMonthlyLimit', 'checkoutEnabled',
+    'billingEnvironment', 'canNominate', 'canAccept', 'isBillingManager', 'canStartCheckout', 'canOpenPortal',
+    'managerDisplayName', 'nomineeDisplayName', 'currentCheckoutId', 'currentCheckoutStatus'])
+    assert.ok(summary.properties[name], `Missing household billing field: ${name}`);
 const purchases = resolve(document.paths['/api/v1/billing/purchases'].get.responses['200'].content['application/json'].schema);
 const purchase = resolve(purchases.items);
 assert.ok(purchase.properties.householdLabel);
 assert.ok(purchase.properties.accessUntil);
 assert.ok(purchase.properties.canRequestCancellation);
+assert.ok(purchase.properties.canOpenPortal && purchase.properties.isCurrent);
 for (const schema of [summary, purchase]) {
     assert.equal(schema.properties.providerCustomerId, undefined);
     assert.equal(schema.properties.providerSubscriptionId, undefined);
@@ -45,6 +50,7 @@ assert.ok(checkout.responses['200']);
 assert.equal(checkout.requestBody, undefined);
 const checkoutView = resolve(checkout.responses['200'].content['application/json'].schema);
 assert.ok(checkoutView.properties.id && checkoutView.properties.status && checkoutView.properties.checkoutUrl);
+assert.ok(checkoutView.properties.householdId, 'Return is bound to the authoritative household');
 assert.equal(checkoutView.properties.providerCustomerId, undefined);
 assert.ok(document.paths['/api/v1/billing/checkouts/{id}'].get);
 assert.ok(document.paths['/api/v1/billing/checkouts/{id}/cancellation-requests'].post.responses['202']);

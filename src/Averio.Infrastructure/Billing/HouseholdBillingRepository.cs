@@ -14,6 +14,8 @@ internal sealed class HouseholdBillingRepository(AverioDbContext db) : IHousehol
     public Task<HouseholdSubscription?> CurrentAsync(Guid household, string environment, CancellationToken ct)
         => db.Set<HouseholdSubscription>().SingleOrDefaultAsync(x => x.HouseholdId == household
             && x.Environment == environment && x.IsCurrent, ct);
+    public Task<BillingCheckout?> OpenCheckoutAsync(Guid household, string environment, CancellationToken ct)
+        => db.Set<BillingCheckout>().AsNoTracking().SingleOrDefaultAsync(x => x.HouseholdId == household && x.Environment == environment && x.Open, ct);
     public void Add(HouseholdBillingManager manager) => db.Add(manager);
     public async Task<IReadOnlyList<HouseholdSubscription>> PurchasesAsync(Guid payer, string environment, int skip, CancellationToken ct)
         => await db.Set<HouseholdSubscription>().AsNoTracking().Where(x => x.PayerUserId == payer && x.Environment == environment)

@@ -31,6 +31,10 @@ export interface BillingCheckoutView {
      * 
      */
     checkoutUrl: string | null;
+    /**
+     * 
+     */
+    householdId: string;
 }
 
 /**
@@ -40,6 +44,7 @@ export function instanceOfBillingCheckoutView(value: object): value is BillingCh
     if (!('id' in value) || value['id'] === undefined) return false;
     if (!('status' in value) || value['status'] === undefined) return false;
     if (!('checkoutUrl' in value) || value['checkoutUrl'] === undefined) return false;
+    if (!('householdId' in value) || value['householdId'] === undefined) return false;
     return true;
 }
 
@@ -56,6 +61,7 @@ export function BillingCheckoutViewFromJSONTyped(json: any, ignoreDiscriminator:
         'id': json['id'],
         'status': json['status'],
         'checkoutUrl': json['checkoutUrl'],
+        'householdId': json['householdId'],
     };
 }
 
@@ -73,6 +79,7 @@ export function BillingCheckoutViewToJSONTyped(value?: BillingCheckoutView | nul
         'id': value['id'],
         'status': value['status'],
         'checkoutUrl': value['checkoutUrl'],
+        'householdId': value['householdId'],
     };
 }
 

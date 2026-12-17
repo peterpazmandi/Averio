@@ -81,7 +81,7 @@ export function AppShell({ children }: PropsWithChildren) {
     const household = statusQuery.data?.household;
     const householdName = household?.name || t('concept.household');
     const isTransactionsPage = pathname.replace(/\/+$/, '') === '/app/transactions';
-    const title = pathname.startsWith('/app/notifications') ? t('inbox.title') : pathname.startsWith('/app/profile') ? t('profile.title') : pathname.startsWith('/app/receipts') ? t('receipts.title') : pathname.startsWith('/app/recurring') ? t('recurring.title') : pathname.startsWith('/app/household')
+    const title = pathname.startsWith('/app/premium') ? t('billing.title') : pathname.startsWith('/app/notifications') ? t('inbox.title') : pathname.startsWith('/app/profile') ? t('profile.title') : pathname.startsWith('/app/receipts') ? t('receipts.title') : pathname.startsWith('/app/recurring') ? t('recurring.title') : pathname.startsWith('/app/household')
         ? t('householdSettings.title')
         : pathname.startsWith('/app/accounts')
         ? t('app.navigation.accounts')

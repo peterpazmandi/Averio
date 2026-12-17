@@ -4,7 +4,8 @@
 
 Backend-only test-mode Checkout Sessions, durable signed webhook delivery, paid subscription
 projection, renewal grace/recovery, cancellation reconciliation, refunds/disputes and self-only
-Billing Portal access. The customer upgrade/settings UI comes later. The launch offer remains
+Billing Portal access. PR4 adds the customer Premium and My purchases screens; see the
+[local and integration click-by-click testing guide](premium-billing-testing.md). The launch offer remains
 USD 9.90 per household/month, including unlimited monthly receipt scans.
 
 Apply `20261217065311_StripeBillingDelivery` before deploying API and Worker. Migrations remain
@@ -252,7 +253,7 @@ Then:
 3. `200` means Averio durably accepted the signed event; the Worker processes it asynchronously. Wait for its next pass before checking the household billing summary.
 4. A Stripe-generated sample/test event can help test connectivity, but it does not represent a known Averio checkout and must not grant Premium.
 
-PR3 contains the backend; it does **not** add an Upgrade button yet. A real integration acceptance test must start through Averio's checkout API, using an accepted billing manager. Creating a Product, Payment Link, or subscription manually in Stripe does not create Averio's checkout binding.
+PR3 contains the backend; PR4 adds **Premium → Start monthly subscription** after manager nomination and acceptance. A real integration acceptance test must start through this Averio flow (or its checkout API), using an accepted billing manager. Creating a Product, Payment Link, or subscription manually in Stripe does not create Averio's checkout binding.
 
 When that Averio-created hosted checkout opens, use Stripe test card **4242 4242 4242 4242**, any future expiry and a three-digit CVC. Use a test billing address in the registration location from step 2. Confirm USD 9.90/month before submitting. Verify payment/subscription details in Stripe and verified Premium status in Averio; the success redirect alone is not proof of activation.
 

@@ -54,19 +54,19 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
             await tx.CommitAsync(ct);
         }
         db.ChangeTracker.Clear();
-        return await TryCheckoutAsync(id, ct) ?? new(id, "Pending", null);
+        return await TryCheckoutAsync(id, ct) ?? new(id, "Pending", null, household);
     }
     public async Task<BillingCheckoutView> GetAsync(Guid id, Guid payer, CancellationToken ct)
     {
         Enabled();
         var attempt = await OwnCheckoutAsync(id, payer, ct);
-        if (!attempt.Open || attempt.RequiresReview) return new(id, attempt.Status, null);
-        if (attempt.SessionId is null) return new(id, "Pending", null);
+        if (!attempt.Open || attempt.RequiresReview) return new(id, attempt.Status, null, attempt.HouseholdId);
+        if (attempt.SessionId is null) return new(id, "Pending", null, attempt.HouseholdId);
         var session = await client.GetAsync("checkout/sessions", attempt.SessionId, ct);
         VerifySession(session, attempt);
         var url = S(session, "status") == "open" && !attempt.CancellationRequested && await ConsentAsync(attempt, ct)
             ? HostedUrl(S(session, "url"), "checkout.stripe.com") : null;
-        return new(id, url is null ? "Pending" : "Open", url);
+        return new(id, url is null ? "Pending" : "Open", url, attempt.HouseholdId);
     }
     public async Task CancelAsync(Guid id, Guid payer, CancellationToken ct)
     {
@@ -201,9 +201,9 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
             purchase?.RequestCancellation(Now);
             a.Close("CancellationRequested");
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
-            return new(id, a.Status, null);
+            return new(id, a.Status, null, h);
         }
-        if (!a.Open || a.RequiresReview) { await tx.CommitAsync(ct); return new(id, a.Status, null); }
+        if (!a.Open || a.RequiresReview) { await tx.CommitAsync(ct); return new(id, a.Status, null, h); }
         var consent = await ConsentAsync(a, ct);
         if (!consent) a.Cancel(Now);
         JsonElement session;
@@ -215,7 +215,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
                 a.Review();
                 logger.LogWarning("Stripe checkout {CheckoutId} requires manual recovery after the idempotency window", a.Id);
                 await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
-                return new(id, a.Status, null);
+                return new(id, a.Status, null, h);
             }
             StripeClient.ValidatePrice(await client.GetAsync("prices", a.PriceId, ct), a.PriceId);
             session = await client.SendAsync(HttpMethod.Post, "checkout/sessions", new Dictionary<string, string>
@@ -262,7 +262,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         await PublishAsync(ct);
         var url = state == "open" && consent && !a.CancellationRequested ? HostedUrl(S(session, "url"), "checkout.stripe.com") : null;
-        return new(id, a.Open ? "Open" : a.Status, url);
+        return new(id, a.Open ? "Open" : a.Status, url, h);
     }
     private async Task EventAsync(string id, CancellationToken ct)
     {

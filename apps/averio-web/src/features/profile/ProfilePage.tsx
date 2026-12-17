@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocation, useNavigate } from '@tanstack/react-router';
+import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { QRCodeSVG } from 'qrcode.react';
 import { useAuth } from '../authentication/context/AuthProvider';
@@ -112,7 +112,7 @@ function ProfileSettingsPage({ userId, profile }: { userId: string; profile: Use
     const initials = displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 
     return <div className="mx-auto max-w-6xl space-y-5 text-[#152033] dark:text-[#F3F6FA]">
-        <header><h2 className="text-2xl font-bold tracking-tight">{t('profile.title')}</h2><p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t('profile.description')}</p></header>
+        <header><Link to="/purchases" className="float-right inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-emerald-700 underline dark:text-emerald-300">{t('billing.purchases')}</Link><h2 className="text-2xl font-bold tracking-tight">{t('profile.title')}</h2><p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t('profile.description')}</p></header>
         <div className="grid items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
         <AverioCard role="navigation" aria-label={t('profile.sections')} className="p-3 lg:sticky lg:top-24">
             <div className="flex items-center gap-3 border-b border-slate-200 px-2 pb-4 dark:border-slate-700">

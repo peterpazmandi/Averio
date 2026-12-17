@@ -1,3 +1,5 @@
+using Averio.Application.Identity;
+using Averio.Application.Entitlements;
 using Averio.Application.Common.Abstractions;
 using Averio.Application.Common.Exceptions;
 using Averio.Domain.Billing;
@@ -11,20 +13,25 @@ public sealed class BillingOptions
 }
 public sealed record HouseholdBillingView(string Status, DateTimeOffset? AccessUntil,
     bool CancellationRequested, bool CancellationConfirmed, bool CanManageBilling,
-    bool CanRequestCancellation, Guid? ManagerUserId, Guid? NomineeUserId, Guid Version, Guid? PayerUserId, Guid? SubscriptionId);
+    bool CanRequestCancellation, Guid? ManagerUserId, Guid? NomineeUserId, Guid Version, Guid? PayerUserId, Guid? SubscriptionId,
+    bool Premium, DateTimeOffset? PremiumUntil, int? ReceiptMonthlyLimit, bool CheckoutEnabled, string BillingEnvironment,
+    bool CanNominate, bool CanAccept, bool IsBillingManager, bool CanStartCheckout, bool CanOpenPortal,
+    string? ManagerDisplayName, string? NomineeDisplayName, DateTimeOffset? PaidThrough,
+    Guid? CurrentCheckoutId, string? CurrentCheckoutStatus);
 
 public interface IHouseholdBillingRepository
 {
     Task<HouseholdBillingManager?> ManagerAsync(Guid household, CancellationToken ct);
     Task<HouseholdSubscription?> CurrentAsync(Guid household, string environment, CancellationToken ct);
     void Add(HouseholdBillingManager manager);
+    Task<BillingCheckout?> OpenCheckoutAsync(Guid household, string environment, CancellationToken ct);
     Task<IReadOnlyList<HouseholdSubscription>> PurchasesAsync(Guid payer, string environment, int skip, CancellationToken ct);
     Task<HouseholdSubscription?> PurchaseAsync(Guid id, Guid payer, CancellationToken ct);
     Task LockHouseholdAsync(Guid household, CancellationToken ct);
 }
 
 public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository households,
-    IHouseholdBillingRepository billing, BillingOptions options, IUnitOfWork unit, TimeProvider clock)
+    IHouseholdBillingRepository billing, BillingOptions options, IUnitOfWork unit, TimeProvider clock, IHouseholdEntitlements entitlements, StripeOptions stripe, IIdentityService identity)
 {
     private async Task<(Household Household, HouseholdMember Member)> MemberAsync(Guid id, CancellationToken ct)
     {
@@ -41,11 +48,17 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
 
     public async Task<HouseholdBillingView> GetAsync(Guid householdId, CancellationToken ct)
     {
-        var (_, member) = await MemberAsync(householdId, ct);
+        var (household, member) = await MemberAsync(householdId, ct);
         var manager = await billing.ManagerAsync(householdId, ct);
         var subscription = await billing.CurrentAsync(householdId, options.Environment, ct);
         var payer = subscription?.PayerUserId == actor.UserId;
         var activeManager = manager?.ManagerUserId == actor.UserId;
+        var access = await entitlements.GetAsync(householdId, ct);
+        var checkout = await billing.OpenCheckoutAsync(householdId, options.Environment, ct);
+        async Task<string?> NameAsync(Guid? user) => user.HasValue && household.Members.Any(x => x.UserId == user && x.LeftAtUtc is null)
+            ? (await identity.FindByIdAsync(user.Value, ct))?.DisplayName : null;
+        var canReplace = subscription is null || subscription.CancellationConfirmedAt.HasValue
+            && (subscription.AccessUntil() is null || subscription.AccessUntil() <= clock.GetUtcNow());
         // A new manager never receives an old payer's customer, invoices or card rights.
         var canManage = subscription is null ? activeManager : payer;
         var administrator = member.Role == HouseholdRole.Owner || payer || activeManager;
@@ -59,7 +72,17 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
             administrator ? manager?.ManagerUserId : null,
             administrator || manager?.NomineeUserId == actor.UserId ? manager?.NomineeUserId : null,
             manager?.Version ?? Guid.Empty, payer ? subscription?.PayerUserId : null,
-            administrator ? subscription?.Id : null);
+            administrator ? subscription?.Id : null,
+            access.Premium, access.PremiumUntil, access.ReceiptMonthlyLimit, stripe.Enabled, options.Environment,
+            member.Role == HouseholdRole.Owner, manager?.NomineeUserId == actor.UserId, activeManager,
+            stripe.Enabled && activeManager && canReplace && (checkout is null
+                || checkout.PayerUserId == actor.UserId && !checkout.CancellationRequested && !checkout.RequiresReview),
+            stripe.Enabled && payer && subscription?.Provider == "stripe",
+            administrator ? await NameAsync(manager?.ManagerUserId) : null,
+            administrator || manager?.NomineeUserId == actor.UserId ? await NameAsync(manager?.NomineeUserId) : null,
+            subscription?.PaidThrough,
+            checkout is not null && checkout.PayerUserId == actor.UserId ? checkout.Id : null,
+            checkout is not null && checkout.PayerUserId == actor.UserId ? checkout.Status : null);
     }
 
     public async Task NominateAsync(Guid householdId, Guid memberId, Guid expectedVersion, CancellationToken ct)

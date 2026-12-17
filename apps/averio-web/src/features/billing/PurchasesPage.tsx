@@ -1,0 +1,81 @@
+import { useState } from 'react';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
+import { ApiError } from '../../shared/api/ApiError';
+import { AverioBrand } from '../../shared/components/branding/AverioBrand';
+import { ConceptPreferences } from '../../shared/components/concept/ConceptPreferences';
+import { ConceptIcon } from '../../shared/components/concept/ConceptIcon';
+import { AverioCard } from '../../shared/components/ui/AverioCard';
+import { AverioButton } from '../../shared/components/ui/AverioButton';
+import { AverioDialog } from '../../shared/components/ui/AverioDialog';
+import { InfoPopover } from '../../shared/components/ui/InfoPopover';
+import { billingActions, billingKeys, hostedBillingUrl } from './billingApi';
+
+export function PurchasesPage({ userId, onboardingRequired, returned }: { userId: string; onboardingRequired: boolean; returned: boolean }) {
+    const { t, i18n } = useTranslation();
+    const cache = useQueryClient();
+    const [target, setTarget] = useState<{ id: string; label: string }>();
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const purchases = useInfiniteQuery({
+        queryKey: billingKeys.purchases(userId), initialPageParam: 0,
+        queryFn: ({ pageParam, signal }) => billingActions.purchases(pageParam, signal),
+        getNextPageParam: (last, pages) => last.length === 100 && pages.length * 100 <= 10_000 ? pages.length * 100 : undefined,
+        staleTime: 0, retry: false,
+    });
+    const action = useMutation({
+        retry: false, gcTime: 0,
+        mutationFn: async ({ kind, id }: { kind: 'portal' | 'cancel'; id: string }) => {
+            if (kind === 'cancel') return billingActions.cancelPurchase(id);
+            const result = await billingActions.portal(id);
+            window.location.assign(hostedBillingUrl(result.url, 'portal'));
+        },
+        onMutate: () => { setError(''); setNotice(''); },
+        onSuccess: async (_, intent) => {
+            setTarget(undefined);
+            if (intent.kind === 'cancel') setNotice(t('billing.cancelled'));
+            await cache.invalidateQueries({ queryKey: billingKeys.all(userId) });
+        },
+        onError: failure => {
+            setTarget(undefined);
+            setError(t(failure instanceof ApiError && failure.code === 'billing_changed' ? 'billing.changed' : 'billing.error'));
+        },
+    });
+    const locale = i18n.resolvedLanguage ?? i18n.language;
+    const date = (value: string | null) => value ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : t('billing.dateUnknown');
+    const rows = purchases.data?.pages.flat() ?? [];
+    const busy = action.isPending;
+    return <div className="min-h-dvh bg-[#F5F7FA] px-4 py-6 text-[#152033] dark:bg-[#07111F] dark:text-[#F3F6FA] sm:px-6">
+        <div className="mx-auto max-w-4xl space-y-5">
+            <header className="flex flex-wrap items-center justify-between gap-3"><AverioBrand /><ConceptPreferences /></header>
+            <div className="flex flex-wrap items-center justify-between gap-3"><Link to={onboardingRequired ? '/onboarding' : '/app/premium'} className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-emerald-700 underline focus-visible:outline-2 dark:text-emerald-300">{t('billing.backApp')}</Link>
+                <AverioButton disabled={purchases.isFetching || busy} onClick={() => void purchases.refetch()}>{t('billing.refresh')}</AverioButton></div>
+            <h1 className="text-2xl font-bold" aria-label={t('billing.purchases')}>{t('billing.purchases')} <InfoPopover label={t('billing.purchases')}>{t('billing.purchasesHelp')}</InfoPopover></h1>
+            {returned && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm dark:bg-emerald-950">{t('billing.returned')}</p>}
+            {purchases.isPending && <p role="status">{t('billing.loading')}</p>}
+            {purchases.isError && <AverioCard className="space-y-3 p-5"><p role="alert">{t('billing.loadError')}</p><AverioButton disabled={purchases.isFetching || busy} onClick={() => void purchases.refetch()}>{t('billing.retry')}</AverioButton></AverioCard>}
+            {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+            {notice && <p role="status" className="text-sm text-emerald-800 dark:text-emerald-200">{notice}</p>}
+            {purchases.isSuccess && rows.length === 0 && <AverioCard className="space-y-3 p-8 text-center">
+                <svg aria-hidden="true" focusable="false" viewBox="0 0 120 90" className="mx-auto h-24 w-32 text-emerald-500"><rect x="20" y="12" width="80" height="65" rx="13" fill="currentColor" opacity=".1" /><path d="M38 52h44M38 62h26M40 25l10 9 10-17 10 17 10-9-5 20H45Z" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" /></svg>
+                <h2 className="text-xl font-bold">{t('billing.noPurchases')}</h2><p className="mx-auto max-w-md text-sm">{t('billing.noPurchasesHelp')}</p>
+                <Link to={onboardingRequired ? '/onboarding' : '/app/premium'} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2">{t('billing.backApp')}</Link>
+            </AverioCard>}
+            {rows.map(row => <AverioCard key={row.id} className="space-y-4 p-5 sm:p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3"><h2 className="break-words text-lg font-bold">{row.householdLabel}</h2><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-slate-800">{t(row.isCurrent ? 'billing.current' : 'billing.history')}</span></div>
+                {row.environment === 'sandbox' && <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">{t('billing.sandbox')}</p>}
+                <p className="font-semibold">{t('billing.status.' + row.status, { defaultValue: t('billing.statusUnknown') })}</p>
+                <dl className="grid gap-4 text-sm sm:grid-cols-2"><div><dt className="text-slate-600 dark:text-slate-300">{t('billing.paidThrough')}</dt><dd className="mt-1 font-semibold">{date(row.paidThrough)}</dd></div><div><dt className="text-slate-600 dark:text-slate-300">{t('billing.until')}</dt><dd className="mt-1 font-semibold">{date(row.accessUntil)}</dd></div></dl>
+                {row.cancellationRequested && <p role="status" className="text-sm">{t(row.cancellationConfirmed ? 'billing.cancelConfirmed' : 'billing.cancelPending')}</p>}
+                <div className="flex flex-wrap gap-2">{row.canOpenPortal && <AverioButton disabled={busy || purchases.isError} onClick={() => action.mutate({ kind: 'portal', id: row.id })}><ConceptIcon name="accounts" />{t('billing.portal')}</AverioButton>}
+                    {row.canRequestCancellation && <AverioButton disabled={busy || purchases.isError} onClick={() => setTarget({ id: row.id, label: row.householdLabel })}>{t('billing.cancel')}</AverioButton>}</div>
+            </AverioCard>)}
+            {purchases.hasNextPage && <AverioButton disabled={purchases.isFetching || busy} onClick={() => void purchases.fetchNextPage()}>{t('billing.more')}</AverioButton>}
+            {target && <AverioDialog open animated title={t('billing.cancelConfirm')} closeLabel={t('billing.close')} busy={busy} onDismiss={() => setTarget(undefined)}
+                actions={<><AverioButton disabled={busy} onClick={() => setTarget(undefined)}>{t('billing.close')}</AverioButton><AverioButton variant="danger" disabled={busy} onClick={() => action.mutate({ kind: 'cancel', id: target.id })}>{t(busy ? 'billing.busy' : 'billing.confirm')}</AverioButton></>}>
+                <p className="mb-3 break-words font-semibold">{target.label}</p><p>{t('billing.cancelConsent')}</p>
+            </AverioDialog>}
+        </div>
+    </div>;
+}

@@ -1,6 +1,6 @@
 import { InfoPopover } from '../../shared/components/ui/InfoPopover';
 import { Activity, useState } from 'react';
-import { useLocation, useNavigate } from '@tanstack/react-router';
+import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { HouseholdResponse } from '../../shared/api/generated';
@@ -70,8 +70,8 @@ export function HouseholdPage({ userId, householdId }: { userId: string; househo
         : t('householdSettings.notSet');
 
     return <div className="space-y-6 text-[#152033] dark:text-[#F3F6FA]">
-        <header className="space-y-2">
-            <h2 className="text-2xl font-bold tracking-tight" aria-label={t('householdSettings.title')}>{t('householdSettings.title')} <InfoPopover label={t('householdSettings.title')}>{t('householdSettings.description')}</InfoPopover></h2>
+        <header className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-2xl font-bold tracking-tight" aria-label={t('householdSettings.title')}>{t('householdSettings.title')} <InfoPopover label={t('householdSettings.title')}>{t('householdSettings.description')}</InfoPopover></h2><Link to="/app/premium" className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-emerald-700 underline dark:text-emerald-300"><ConceptIcon name="crown" />{t('billing.title')}</Link>
         </header>
         {query.isError && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-700 dark:text-red-300">
             <p>{t('householdSettings.loadError')}</p>

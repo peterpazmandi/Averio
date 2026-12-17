@@ -55,6 +55,14 @@ export interface PayerPurchaseView {
      * 
      */
     canRequestCancellation: boolean;
+    /**
+     * 
+     */
+    canOpenPortal: boolean;
+    /**
+     * 
+     */
+    isCurrent: boolean;
 }
 
 /**
@@ -70,6 +78,8 @@ export function instanceOfPayerPurchaseView(value: object): value is PayerPurcha
     if (!('cancellationRequested' in value) || value['cancellationRequested'] === undefined) return false;
     if (!('cancellationConfirmed' in value) || value['cancellationConfirmed'] === undefined) return false;
     if (!('canRequestCancellation' in value) || value['canRequestCancellation'] === undefined) return false;
+    if (!('canOpenPortal' in value) || value['canOpenPortal'] === undefined) return false;
+    if (!('isCurrent' in value) || value['isCurrent'] === undefined) return false;
     return true;
 }
 
@@ -92,6 +102,8 @@ export function PayerPurchaseViewFromJSONTyped(json: any, ignoreDiscriminator: b
         'cancellationRequested': json['cancellationRequested'],
         'cancellationConfirmed': json['cancellationConfirmed'],
         'canRequestCancellation': json['canRequestCancellation'],
+        'canOpenPortal': json['canOpenPortal'],
+        'isCurrent': json['isCurrent'],
     };
 }
 
@@ -115,6 +127,8 @@ export function PayerPurchaseViewToJSONTyped(value?: PayerPurchaseView | null, i
         'cancellationRequested': value['cancellationRequested'],
         'cancellationConfirmed': value['cancellationConfirmed'],
         'canRequestCancellation': value['canRequestCancellation'],
+        'canOpenPortal': value['canOpenPortal'],
+        'isCurrent': value['isCurrent'],
     };
 }
 

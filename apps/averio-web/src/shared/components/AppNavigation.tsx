@@ -64,6 +64,9 @@ export function AppNavigation({ onNavigate }: { onNavigate?: () => void }) {
                 activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
                 <ConceptIcon name="household" />{t('householdSettings.title')}
             </Link>
+            <Link to="/app/premium" className="av-nav-item" activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
+                <span className="text-amber-400"><ConceptIcon name="crown" /></span>{t('billing.title')}
+            </Link>
             <Link to="/app/profile" className="av-nav-item"
                 activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
                 <ConceptIcon name="profile" />{t('concept.nav.profile')}
