@@ -61,8 +61,8 @@ This keeps the app/database on your PC while using a version-pinned Dashboard de
 1. Stop `stripe listen` with **Ctrl+C**.
 2. If you already have `cloudflared`, open a terminal for it. Otherwise open [Cloudflare's Windows downloads](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/#windows), click the **64-bit MSI** link, run that installer, then open a fresh PowerShell tab.
 3. Run `cloudflared tunnel --url http://localhost:5180`. Copy its generated `https://...trycloudflare.com` hostname and leave the terminal open. This temporary URL exposes your local API while the process runs; use synthetic development data and stop the tunnel when finished. Do not enable interactive email access protection: Stripe cannot complete a browser login challenge.
-4. In Stripe choose **Averio Local → Workbench → Webhooks → Create destination**. Follow [setup steps 7–8](stripe-billing.md#step-7---create-the-integration-webhook-destination), but replace the integration URL with **your temporary hostname + `/api/v1/billing/stripe/events`**. Select the same ten events and **2025-02-24.acacia**; use that guide's Workbench Shell fallback if the version selector does not offer it.
-5. Reveal this destination's `whsec_...`. Use **this secret** in both local API and Worker settings below, replacing the CLI listener secret. Keep `FrontendBaseUrl=http://localhost:5173`; only webhook traffic goes through the tunnel.
+4. In Stripe choose **Averio Local → Workbench → Webhooks → Create destination**. Follow [setup steps 7–8](stripe-billing.md#step-7---create-the-webhook-destination), but replace the integration URL with **your temporary hostname + `/api/v1/billing/stripe/events`**. Select the same ten events and **2025-02-24.acacia**; use that guide's Workbench Shell fallback if the version selector does not offer it.
+5. Reveal this destination's `whsec_...`. Use **this secret** in both local API and Worker settings below, replacing the CLI listener secret. Keep `Email__FrontendBaseUrl=http://localhost:5173`; only webhook traffic goes through the tunnel.
 6. Continue with section 3 and the same purchase clicks. Check **Event deliveries** in the Dashboard for delivery responses instead of the CLI output.
 7. After testing, disable/delete this temporary destination and stop `cloudflared`. A new Quick Tunnel hostname requires updating the destination URL before the next test.
 
@@ -103,7 +103,7 @@ Check that EF finishes successfully. Do not substitute integration or production
    ```powershell
    $env:Billing__Environment = 'sandbox'
    $env:Billing__Stripe__Enabled = 'true'
-   $env:Billing__Stripe__FrontendBaseUrl = 'http://localhost:5173'
+   $env:Email__FrontendBaseUrl = 'http://localhost:5173'
    $env:Billing__Stripe__MonthlyPriceId = Read-Host 'Averio Local price_ ID'
    $env:Billing__Stripe__PortalConfigurationId = Read-Host 'Averio Local bpc_ ID'
    $billingApiKey = Read-Host 'Averio Local sk_test_ secret' -AsSecureString
@@ -116,6 +116,8 @@ Check that EF finishes successfully. Do not substitute integration or production
 3. Leave the tab running. Confirm the API listens on **http://localhost:5180**.
 
 Environment variables take precedence over appsettings/user secrets. They apply to processes launched from this tab; they do not automatically appear in the Worker tab.
+
+Stripe return URLs intentionally use the existing **`Email:FrontendBaseUrl`** configuration. A separate `Billing:Stripe:FrontendBaseUrl` setting is overwritten by the infrastructure registration, so use the exact environment variable above.
 
 ### Worker terminal
 
@@ -241,7 +243,7 @@ For renewal failure, grace expiry, recovery, full/partial refund and dispute sce
    Billing__Stripe__WebhookSecret=whsec_REPLACE_WITH_DESTINATION_SECRET
    Billing__Stripe__MonthlyPriceId=price_REPLACE_WITH_INTEGRATION_PRICE
    Billing__Stripe__PortalConfigurationId=bpc_REPLACE_WITH_INTEGRATION_CONFIGURATION
-   Billing__Stripe__FrontendBaseUrl=https://REPLACE_WITH_YOUR_INTEGRATION_FRONTEND_HOST
+   Email__FrontendBaseUrl=https://REPLACE_WITH_YOUR_INTEGRATION_FRONTEND_HOST
    ```
 
    Replace the frontend value with your actual integration frontend origin, without a path. API and Worker require **all seven values**. These are EC2 runtime settings, not automatically GitHub Environment secrets. If your deployment explicitly injects secrets from GitHub, follow that existing mechanism instead of maintaining two sources.
