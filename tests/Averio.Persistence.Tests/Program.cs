@@ -164,6 +164,12 @@ static async Task RunVerificationAsync(string connectionString)
         await ReimbursementPaymentVerification.RunAsync(provider, currentUser, fixture, clock);
         return;
     }
+    if (Environment.GetEnvironmentVariable("AVERIO_PERSISTENCE_SUITE") == "stripe")
+    {
+        await StripeBillingVerification.RunAsync(provider, currentUser, fixture, clock);
+        return;
+    }
+    await StripeBillingVerification.RunAsync(provider, currentUser, fixture, clock);
     await BillingVerification.RunAsync(provider, currentUser, fixture, clock.GetUtcNow());
     await ReceiptVerification.RunAsync(provider, currentUser, fixture, clock.GetUtcNow());
 

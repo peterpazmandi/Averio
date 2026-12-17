@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Averio.Infrastructure.Persistence.Repositories;
 
-public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, INotificationChangePublisher changes, Averio.Application.Entitlements.IHouseholdEntitlements entitlements) : INotificationInbox
+public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, INotificationChangePublisher changes, Averio.Application.Entitlements.IHouseholdEntitlements entitlements, Averio.Application.Billing.BillingOptions billing) : INotificationInbox
 {
     private const string MonthlyReview = "MonthlyStatisticsReview";
     private static string? ReviewMonth(DateTimeOffset now, DateTimeOffset? enabled)
@@ -68,6 +68,16 @@ public sealed class NotificationInbox(AverioDbContext db, TimeProvider clock, IN
                         || visibleAccounts.Any(a => a.Id == t.DestinationAccountId)))
                 .Select(t => t.Id).ToArrayAsync(ct);
             var current = new HashSet<(string Type, Guid TargetId, string OccurrenceKey)>();
+            var activationIds = relevant.Where(n => n.Type == "PremiumActivated").Select(n => n.TargetId).ToArray();
+            if (activationIds.Length > 0)
+            {
+                var now = clock.GetUtcNow();
+                var liveIds = await db.Set<Averio.Domain.Billing.HouseholdSubscription>().AsNoTracking()
+                    .Where(s => s.HouseholdId == membership.HouseholdId && activationIds.Contains(s.Id)
+                        && s.Environment == billing.Environment && s.IsCurrent && s.PaidThrough > now && s.Status != Averio.Domain.Billing.SubscriptionStatus.Revoked)
+                    .Select(s => s.Id).ToArrayAsync(ct);
+                foreach (var id in liveIds) current.Add(("PremiumActivated", id, "activation"));
+            }
             foreach (var claim in claims)
             {
                 if (claim.Status == ReimbursementStatus.NeedsSubmission

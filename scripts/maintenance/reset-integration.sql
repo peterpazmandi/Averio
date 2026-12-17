@@ -11,6 +11,8 @@ DECLARE actual text[]; expected text[] := ARRAY[
       'accounts',
       'activities',
       'activity_assignments',
+      'billing_checkouts',
+      'billing_webhooks',
       'categories',
       'category_pins',
       'data_protection_keys',
@@ -67,13 +69,15 @@ BEGIN
     RAISE EXCEPTION 'Unexpected public table inventory; review reset script before use';
   END IF;
   IF (SELECT max("MigrationId") FROM public."__EFMigrationsHistory")
-       IS DISTINCT FROM '20261216161608_HouseholdSubscriptionLifecycle' THEN
+       IS DISTINCT FROM '20261217065311_StripeBillingDelivery' THEN
     RAISE EXCEPTION 'Unexpected migration version; review reset script before use';
   END IF;
 END
 $guard$;
 
 TRUNCATE TABLE
+    public.billing_checkouts,
+    public.billing_webhooks,
     public.account_owners,
     public.accounts,
     public.activities,

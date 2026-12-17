@@ -34,6 +34,8 @@ internal sealed class HouseholdSubscriptionConfiguration : IEntityTypeConfigurat
         b.Property(x => x.CancellationRequestedAt).HasColumnName("cancellation_requested_at");
         b.Property(x => x.CancellationConfirmedAt).HasColumnName("cancellation_confirmed_at");
         b.Property(x => x.CreatedAt).HasColumnName("created_at");
+        b.Property(x => x.NextSyncAt).HasColumnName("next_sync_at");
+        b.HasIndex(x => new { x.Environment, x.NextSyncAt }).HasFilter("is_current AND provider = 'stripe'");
         b.Property(x => x.Version).HasColumnName("version").IsConcurrencyToken();
         b.HasOne<Household>().WithMany().HasForeignKey(x => x.HouseholdId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.PayerUserId).OnDelete(DeleteBehavior.Restrict);

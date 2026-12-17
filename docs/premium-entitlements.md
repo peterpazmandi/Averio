@@ -85,3 +85,9 @@ All mutation endpoints retain normal cookie/CSRF protection. A new nomination is
 consent, and changing managers never transfers payment instruments or invoices. No external billing
 configuration is required yet. Pending cancellation is distinct from confirmed cancellation.
 See [ADR-068](decisions/ADR-068-subscription-lifecycle-and-billing-authority.md).
+
+## Stripe delivery (PR3)
+
+Stripe test billing extends this foundation. Apply `20261217065311_StripeBillingDelivery` first.
+The adapter is off by default; see [Stripe configuration and acceptance](stripe-billing.md) and
+[ADR-069](decisions/ADR-069-stripe-billing-delivery.md). Live charging remains disabled.

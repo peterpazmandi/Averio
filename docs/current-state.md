@@ -384,3 +384,11 @@ Existing recorded/imported credits now restore as independent posted Income when
 ## Reimbursement payment reconciliation — 2026-11-20
 
 Submitted claims can match whole existing Income credits in their destination account/currency, with multiple receipts, partial/full statuses, remaining totals and retained unlink history. Bank transactions, income/expense statistics, activities and Personal Money stay unchanged. Privacy, import dependencies, late/concurrent retries and active transaction protection apply. AddReimbursementPayments requires compatibility epoch 2; see ADR-052 and mortgage-reimbursements.md. Pooled credits, currency conversion and automatic matching remain deferred.
+
+## Stripe billing delivery (PR3)
+
+The Stripe test-mode backend extends household subscription persistence with durable checkout
+reservations, signed webhook IDs, payment verification, renewal recovery/grace, provider cancellation
+retries, full refund/dispute revocation and original-payer portal sessions. Generic in-app activation
+notices are localized in EN/DE/HU. Checkout/settings UI remains separate. Live charging is disabled;
+see `docs/stripe-billing.md` for migration, configuration, sandbox acceptance and ambiguity recovery.

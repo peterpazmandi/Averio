@@ -89,7 +89,9 @@ export function NotificationsPage({ userId, householdId, focusedNotificationId, 
                 </time>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-                {row.type === 'MonthlyStatisticsReview'
+                {row.type === 'PremiumActivated'
+                    ? <Link to="/app/statistics" onClick={() => { if (!row.readAt) read.mutate(row.id); }} className="inline-flex min-h-11 items-center rounded-xl px-3 font-semibold text-emerald-700 focus-visible:outline-2 dark:text-emerald-300">{t('inbox.review')}</Link>
+                    : row.type === 'MonthlyStatisticsReview'
                     ? <Link to="/app/statistics" search={{ month: previousReviewMonth(row.createdAt) }} onClick={() => { if (!row.readAt) read.mutate(row.id); }} className="font-semibold text-primary-700 underline dark:text-primary-300">{t('stats.review')}</Link>
                     : row.type.startsWith('Reimbursement')
                     ? <Link to="/app/money-back" search={{ claim: row.targetId }} onClick={() => { if (!row.readAt) read.mutate(row.id); }}

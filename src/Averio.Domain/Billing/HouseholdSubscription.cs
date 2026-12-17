@@ -11,7 +11,7 @@ public sealed class HouseholdSubscription
     public Guid PayerUserId { get; private set; }
     public string HouseholdLabel { get; private set; } = "";
     public string Environment { get; private set; } = "sandbox";
-    public string Provider { get; private set; } = "paddle";
+    public string Provider { get; private set; } = "stripe";
     public string ProviderSubscriptionId { get; private set; } = "";
     public string ProviderCustomerId { get; private set; } = "";
     public SubscriptionStatus Status { get; private set; }
@@ -21,6 +21,8 @@ public sealed class HouseholdSubscription
     public DateTimeOffset? CancellationRequestedAt { get; private set; }
     public DateTimeOffset? CancellationConfirmedAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset NextSyncAt { get; private set; }
+    public void ScheduleSync(DateTimeOffset next) => NextSyncAt = next;
     public Guid Version { get; private set; } = Guid.NewGuid();
 
     public static HouseholdSubscription Create(Guid household, Guid payer, string householdLabel, string environment,
@@ -35,7 +37,7 @@ public sealed class HouseholdSubscription
         if (subscriptionId.Length > 100 || customerId.Length > 100) throw new ArgumentOutOfRangeException(nameof(subscriptionId));
         return new() { Id = Guid.NewGuid(), HouseholdId = household, PayerUserId = payer,
             HouseholdLabel = householdLabel, Environment = environment, ProviderSubscriptionId = subscriptionId,
-            ProviderCustomerId = customerId, CreatedAt = now };
+            ProviderCustomerId = customerId, CreatedAt = now, NextSyncAt = now };
     }
 
     public DateTimeOffset? AccessUntil()
@@ -70,6 +72,7 @@ public sealed class HouseholdSubscription
     {
         if (!IsCurrent || Status == SubscriptionStatus.Revoked || CancellationRequestedAt.HasValue) return;
         CancellationRequestedAt = now;
+        NextSyncAt = now;
         Version = Guid.NewGuid();
     }
     public void ConfirmCancellation(DateTimeOffset now)
@@ -83,6 +86,7 @@ public sealed class HouseholdSubscription
     {
         CancellationRequestedAt ??= now;
         Status = SubscriptionStatus.Revoked;
+        NextSyncAt = now;
         Version = Guid.NewGuid();
     }
     public void Retire(DateTimeOffset now)

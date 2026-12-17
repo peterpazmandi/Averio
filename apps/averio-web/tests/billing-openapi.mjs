@@ -39,3 +39,15 @@ const departure = resolve(preview.properties.departure.oneOf[0]);
 assert.ok(departure.properties.willRequestSubscriptionCancellation);
 assert.ok(departure.properties.subscriptionAccessUntil);
 console.log('PASS billing consent, pending cancellation and private purchase contract');
+
+const checkout = document.paths[root + '/checkouts'].post;
+assert.ok(checkout.responses['200']);
+assert.equal(checkout.requestBody, undefined);
+const checkoutView = resolve(checkout.responses['200'].content['application/json'].schema);
+assert.ok(checkoutView.properties.id && checkoutView.properties.status && checkoutView.properties.checkoutUrl);
+assert.equal(checkoutView.properties.providerCustomerId, undefined);
+assert.ok(document.paths['/api/v1/billing/checkouts/{id}'].get);
+assert.ok(document.paths['/api/v1/billing/checkouts/{id}/cancellation-requests'].post.responses['202']);
+assert.ok(document.paths['/api/v1/billing/purchases/{id}/portal-sessions'].post.responses['200']);
+assert.equal(document.paths['/api/v1/billing/stripe/events'], undefined, 'Provider webhook is excluded from browser client generation');
+console.log('PASS Stripe checkout and self-only portal API contract');

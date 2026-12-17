@@ -8,7 +8,10 @@ public sealed class CsrfProtectionMiddleware(RequestDelegate next)
     {
         var requiresValidation =
             context.Request.Path.StartsWithSegments("/api/v1")
-                && IsUnsafeMethod(context.Request.Method);
+                && IsUnsafeMethod(context.Request.Method)
+                // Only this server-to-server POST is authenticated by a raw-body Stripe signature.
+                && !(HttpMethods.IsPost(context.Request.Method)
+                    && context.Request.Path.Equals("/api/v1/billing/stripe/events", StringComparison.OrdinalIgnoreCase));
 
         if (requiresValidation)
         {
