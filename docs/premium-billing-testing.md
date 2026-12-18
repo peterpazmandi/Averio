@@ -1,6 +1,6 @@
 # Premium billing UI: local and integration testing
 
-PR4 adds **Premium** in Averio's navigation and **My purchases** in Premium, Profile and onboarding. It uses PR3's sandbox backend. The offer is **USD 9.90 per household per month, tax included**. This implementation deliberately supports test payments only. The review update requires migration **20261217132553_BillingCancellationRecovery** on API and Worker before startup; the standard explicit migration deployment applies it.
+PR4 adds **Premium** in Averio's navigation and **My purchases** in Premium, Profile and onboarding. It uses PR3's sandbox backend. The offer is **USD 9.90 per household per month, tax included**. This implementation deliberately supports test payments only. The review update requires migration **20261218135910_StripeEndiveCheckoutContract** on API and Worker before startup; the standard explicit migration deployment applies it.
 
 Use the English interface while following the button names below: open the language selector and choose **English**. Repeat the layout checks in German and Hungarian afterwards.
 
@@ -23,7 +23,7 @@ You need an existing working local PostgreSQL database, .NET 10 SDK, Node/npm, a
 1. Open [Stripe Dashboard](https://dashboard.stripe.com/).
 2. Click the **account name picker → Switch to sandbox → Create sandbox**.
 3. Name it **Averio Local**; leave **Copy live account to sandbox** off.
-4. Open **Show options → API version** and select **2025-02-24.acacia**, if offered. The local listener forwards account-default snapshot events; Averio requires this version. Do not select `--latest` later.
+4. Open **Show options → API version** and choose **2026-12-16.endive**, the tested stable version. An existing sandbox named **Averio** is fine; if it already has this default, leave it unchanged. Names below are examples. Keep local and integration keys/destinations separate even if you reuse a sandbox; separate sandboxes make that isolation clearer.
 5. Click **Create sandbox**, then open it. Check the sandbox name before every following step.
 6. Follow [Configure a Stripe sandbox, steps 2–6](stripe-billing.md#step-2---set-up-stripe-tax-inside-that-sandbox), substituting **Averio Local** for **Averio Integration**. Those steps walk through **Settings → Tax**, test tax registration, **Product catalog → Add product**, **Settings → Billing → Customer portal**, and **API keys**.
 7. Collect this sandbox's **inclusive USD 9.90 monthly `price_...`**, active **`bpc_...`**, and server **`sk_test_...`**. A publishable `pk_test_...` is not used by React.
@@ -50,7 +50,7 @@ You need an existing working local PostgreSQL database, .NET 10 SDK, Node/npm, a
    ```
 
 8. Copy the printed **webhook signing secret** (`whsec_...`) privately. This is the local listener secret; do not use integration's Dashboard secret.
-9. Inspect the listener's API version/startup output. If it is not **2025-02-24.acacia**, the current adapter will reject the events. Do not invent a CLI version flag: `stripe listen` documents `--latest`, but no arbitrary event-version selector. Use the local tunnel alternative below if your sandbox cannot use the required default. Changing a request header does not rewrite an event's original API version.
+9. Inspect the listener's API version/startup output. It should show **2026-12-16.endive**. Avoid the floating `--latest` option: it could select an untested release later. If the listener uses a different delivery version, use the pinned tunnel destination below. The adapter also accepts signed **2025-02-24.acacia** deliveries for migration recovery. A retrieved historic Event can retain a different original version; the worker uses its IDs/type and fetches financial resources again with the Endive header rather than reading old snapshot payment fields.
 
 **Check:** the terminal says it is ready. `stripe trigger` sample events are useful for connectivity, but cannot create a purchase bound to an Averio checkout. Start the actual purchase from Averio.
 
@@ -61,7 +61,7 @@ This keeps the app/database on your PC while using a version-pinned Dashboard de
 1. Stop `stripe listen` with **Ctrl+C**.
 2. If you already have `cloudflared`, open a terminal for it. Otherwise open [Cloudflare's Windows downloads](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/#windows), click the **64-bit MSI** link, run that installer, then open a fresh PowerShell tab.
 3. Run `cloudflared tunnel --url http://localhost:5180`. Copy its generated `https://...trycloudflare.com` hostname and leave the terminal open. This temporary URL exposes your local API while the process runs; use synthetic development data and stop the tunnel when finished. Do not enable interactive email access protection: Stripe cannot complete a browser login challenge.
-4. In Stripe choose **Averio Local → Workbench → Webhooks → Create destination**. Follow [setup steps 7–8](stripe-billing.md#step-7---create-the-webhook-destination), but replace the integration URL with **your temporary hostname + `/api/v1/billing/stripe/events`**. Select the same ten events and **2025-02-24.acacia**; use that guide's Workbench Shell fallback if the version selector does not offer it.
+4. In Stripe choose **Averio Local → Workbench → Webhooks → Create destination**. Follow [setup steps 7–8](stripe-billing.md#step-7---create-the-webhook-destination), but replace the integration URL with **your temporary hostname + `/api/v1/billing/stripe/events`**. Select the same ten events and **2026-12-16.endive**; use that guide's Workbench Shell fallback if the version selector does not offer it.
 5. Reveal this destination's `whsec_...`. Use **this secret** in both local API and Worker settings below, replacing the CLI listener secret. Keep `Email__FrontendBaseUrl=http://localhost:5173`; only webhook traffic goes through the tunnel.
 6. Continue with section 3 and the same purchase clicks. Check **Event deliveries** in the Dashboard for delivery responses instead of the CLI output.
 7. After testing, disable/delete this temporary destination and stop `cloudflared`. A new Quick Tunnel hostname requires updating the destination URL before the next test.
@@ -84,7 +84,7 @@ git switch feat/premium-billing-ui
 
 If the branch is not local yet, use `git switch --track origin/feat/premium-billing-ui`. After this PR is merged, switch to `develop` and pull instead. These commands do not discard your changes.
 
-Apply the normal local EF migration workflow before starting the services, including **20261217132553_BillingCancellationRecovery** and its predecessors. From the repository root, run this complete block. The design-time factory deliberately requires a connection explicitly and does not read API user secrets:
+Apply the normal local EF migration workflow before starting the services, including **20261218135910_StripeEndiveCheckoutContract** and its predecessors. From the repository root, run this complete block. The design-time factory deliberately requires a connection explicitly and does not read API user secrets:
 
 ```powershell
 $billingMigrationDatabase = Read-Host 'Local development PostgreSQL connection string' -AsSecureString
@@ -229,9 +229,9 @@ For renewal failure, grace expiry, recovery, full/partial refund and dispute sce
 
 **Purpose:** repeat the same UI purchase against the deployed API/Worker, with public signed webhook delivery instead of the local CLI.
 
-1. Merge PR4 when its checks and review pass. In GitHub open **Averio → Actions → Create release → Run workflow**. Choose branch **develop**, set **kind** to **feature**, then click **Run workflow**. Open the completed run and copy its published release tag. Next click **Actions → Deploy release → Run workflow**, choose **develop**, paste that tag into **release**, choose **integration** for **environment**, leave **integration_run_id** empty, and run it. Wait for the deployment and smoke checks to pass. Deploy the API, Worker and frontend from the same release, applying **20261217132553_BillingCancellationRecovery** before API/Worker startup.
+1. Merge PR4 when its checks and review pass. In GitHub open **Averio → Actions → Create release → Run workflow**. Choose branch **develop**, set **kind** to **feature**, then click **Run workflow**. Open the completed run and copy its published release tag. Next click **Actions → Deploy release → Run workflow**, choose **develop**, paste that tag into **release**, choose **integration** for **environment**, leave **integration_run_id** empty, and run it. Wait for the deployment and smoke checks to pass. Deploy the API, Worker and frontend from the same release, applying **20261218135910_StripeEndiveCheckoutContract** before API/Worker startup.
 2. Open the deployed integration frontend and confirm **Premium** appears. If it does not, check the deployed frontend release/cache before configuring Stripe again.
-3. In Stripe, choose **Averio Integration**. Follow [the complete Dashboard click guide](stripe-billing.md#configure-a-stripe-sandbox---click-by-click-guide), including **Workbench → Webhooks → Create destination**, the ten event types, snapshot format and version **2025-02-24.acacia**.
+3. In Stripe, choose **Averio Integration**. Follow [the complete Dashboard click guide](stripe-billing.md#configure-a-stripe-sandbox---click-by-click-guide), including **Workbench → Webhooks → Create destination**, the ten event types, snapshot format and version **2026-12-16.endive**.
 4. Set the destination URL to **https://integration-api.averioapp.com/api/v1/billing/stripe/events**. The frontend address does not belong here.
 5. Open that destination's details, reveal its signing secret, and privately collect `whsec_...`. Do not reuse the CLI secret.
 6. SSH to integration EC2. Edit the existing `/etc/averio/.env.integration` with your usual privileged editor. Insert/update these values, keeping the other settings:
@@ -266,6 +266,8 @@ For renewal failure, grace expiry, recovery, full/partial refund and dispute sce
 13. Repeat cancellation, member/owner isolation and mobile checks from sections 5–6 on integration. Record the release, synthetic household, expected/actual result and any sanitized error details.
 
 ## 8. Troubleshooting and finishing
+
+For the API upgrade, also follow [Endive upgrade checks](stripe-billing.md#endive-upgrade-checks): confirm the request and destination pin, restricted-key Invoice Payments/PaymentIntents permissions, and a fresh successful purchase. Known legacy Session IDs remain recoverable; an unknown legacy creation outcome becomes **NeedsReview** and keeps its reservation. Do not remove that row to force a purchase. Deployment adds one contract-version column and preserves existing cancellation recovery data.
 
 ### Review-update acceptance clicks (local and integration)
 

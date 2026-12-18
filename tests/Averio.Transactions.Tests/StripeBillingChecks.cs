@@ -12,6 +12,11 @@ internal static class StripeBillingChecks
 {
     public static void Run()
     {
+        Check(StripeClient.ApiVersion == "2026-12-16.endive", "Explicit tested stable Stripe API pin");
+        Check(StripeClient.SupportedEventVersion(StripeClient.ApiVersion)
+            && StripeClient.SupportedEventVersion(StripeClient.LegacyEventVersion)
+            && !StripeClient.SupportedEventVersion("2026-12-16.preview")
+            && !StripeClient.SupportedEventVersion("2024-06-20"), "Only tested webhook delivery versions");
         var now = new DateTimeOffset(2026, 12, 17, 0, 0, 0, TimeSpan.Zero);
         var raw = Encoding.UTF8.GetBytes("{\"id\":\"evt_Fixture\",\"text\":\"árvíz\"}");
         var t = now.ToUnixTimeSeconds();
@@ -58,6 +63,7 @@ internal static class StripeBillingChecks
             Check(rejected, "Unexpected offer cannot activate billing");
         }
         var attempt = BillingCheckout.Create(Guid.NewGuid(), Guid.NewGuid(), "Home", "sandbox", "price_Fixture", now);
+        Check(attempt.ContractVersion == 2, "New checkout uses the Endive request contract");
         attempt.Review(); attempt.Bind("cs_test_Recovery");
         Check(!attempt.RequiresReview, "A verified recovery event can release manual-review state");
         attempt.Cancel(now); attempt.Defer(now);

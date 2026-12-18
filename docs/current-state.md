@@ -2,6 +2,11 @@
 
 ## Premium billing UI - 2026-12-17
 
+2026-12-18 update: Stripe requests now pin `2026-12-16.endive`, with modern invoice/payment
+verification, paginated refund/dispute linkage and legacy checkout recovery protection.
+Apply `20261218135910_StripeEndiveCheckoutContract` and predecessors before updated API/Worker startup.
+Keep the sandbox's matching default; its display name can remain Averio. See [ADR-072](decisions/ADR-072-stripe-endive-upgrade.md).
+
 PR4 adds household Premium settings and a self-only My purchases page, including manager
 nomination/acceptance, sandbox hosted checkout, verified return states, renewal cancellation and
 original-payer portal access after departure. EN/DE/HU screens follow the shared responsive UI.

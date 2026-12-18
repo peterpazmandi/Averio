@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Runtime.CompilerServices;
 using Averio.Application.Billing;
 using Averio.Application.Common.Abstractions;
 using Averio.Application.Common.Exceptions;
@@ -118,7 +119,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
             var e = doc.RootElement;
             if (e.GetProperty("livemode").GetBoolean() || !StripeClient.ValidId(S(e, "id"), "evt")) return false;
             if (!EventTypes.Contains(S(e, "type"))) return true;
-            if (S(e, "api_version") != StripeClient.ApiVersion) return false;
+            if (!StripeClient.SupportedEventVersion(S(e, "api_version"))) return false;
             var id = S(e, "id");
             var now = Now;
             // Atomic deduplication also handles simultaneous Stripe deliveries.
@@ -211,17 +212,18 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         if (a.SessionId is null)
         {
             // Stripe may prune idempotency records after 24h. Never recreate an ambiguous attempt later.
-            if (Now - a.CreatedAt >= TimeSpan.FromHours(23))
+            if (a.ContractVersion != 2 || Now - a.CreatedAt >= TimeSpan.FromHours(23))
             {
                 a.Review();
-                logger.LogWarning("Stripe checkout {CheckoutId} requires manual recovery after the idempotency window", a.Id);
+                logger.LogWarning("Stripe checkout {CheckoutId} requires manual recovery: incompatible contract or expired idempotency window", a.Id);
                 await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
                 return new(id, a.Status, null, h);
             }
             StripeClient.ValidatePrice(await client.GetAsync("prices", a.PriceId, ct), a.PriceId);
             session = await client.SendAsync(HttpMethod.Post, "checkout/sessions", new Dictionary<string, string>
             {
-                ["mode"] = "subscription", ["currency"] = "usd", ["adaptive_pricing[enabled]"] = "false", ["payment_method_types[0]"] = "card",
+                ["mode"] = "subscription", ["currency"] = "usd", ["adaptive_pricing[enabled]"] = "false",
+                ["integration_identifier"] = "averio_household_premium_kqvrntaz",
                 ["line_items[0][price]"] = a.PriceId, ["line_items[0][quantity]"] = "1",
                 ["client_reference_id"] = a.Id.ToString("N"), ["metadata[averio_checkout_id]"] = a.Id.ToString("N"),
                 ["subscription_data[metadata][averio_checkout_id]"] = a.Id.ToString("N"),
@@ -269,8 +271,10 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
     {
         // Re-fetch the authenticated event and current resources; never apply stale webhook snapshots.
         var e = await client.GetAsync("events", id, ct);
-        if (S(e, "id") != id || e.GetProperty("livemode").GetBoolean() || S(e, "api_version") != StripeClient.ApiVersion)
-            throw new InvalidOperationException("Stripe event version or mode mismatch.");
+        // Retrieved event snapshots keep their original API version. Only stable envelope IDs/types
+        // are used here; every financial object is fetched again with the pinned Endive request version.
+        if (S(e, "id") != id || e.GetProperty("livemode").GetBoolean())
+            throw new InvalidOperationException("Stripe event identity or mode mismatch.");
         var type = S(e, "type");
         if (!EventTypes.Contains(type)) return;
         var resource = e.GetProperty("data").GetProperty("object");
@@ -290,39 +294,34 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
                 VerifySession(session, tracked); tracked.Bind(S(session, "id"));
                 await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
             }
-            db.ChangeTracker.Clear(); await CheckoutAsync(checkout, ct); return;
+            db.ChangeTracker.Clear(); await CheckoutAsync(checkout, ct);
+            if (type is "checkout.session.async_payment_succeeded" or "checkout.session.async_payment_failed")
+            {
+                db.ChangeTracker.Clear();
+                var purchaseId = await db.Set<HouseholdSubscription>().AsNoTracking().Where(x => x.Environment == billing.Environment
+                    && x.Provider == "stripe" && x.ProviderSubscriptionId == S(session, "subscription")
+                    && x.HouseholdId == known.HouseholdId && x.PayerUserId == known.PayerUserId && x.IsCurrent)
+                    .Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
+                if (purchaseId.HasValue) await SyncPurchaseAsync(purchaseId.Value, null, false, ct);
+            }
+            return;
         }
         string? invoiceId = null;
         string subId;
-        var revoke = false;
-        string? chargeCustomer = null;
         if (type.StartsWith("invoice.", StringComparison.Ordinal))
         {
             var invoice = await client.GetAsync("invoices", S(resource, "id"), ct);
-            invoiceId = S(invoice, "id"); subId = S(invoice, "subscription");
+            invoiceId = S(invoice, "id"); subId = InvoiceSubscription(invoice);
         }
         else if (type.StartsWith("customer.subscription.", StringComparison.Ordinal)) subId = S(resource, "id");
         else
         {
-            JsonElement charge;
-            if (type == "charge.dispute.created")
-            {
-                var dispute = await client.GetAsync("disputes", S(resource, "id"), ct);
-                if (S(dispute, "status") == "won") return;
-                charge = await client.GetAsync("charges", S(dispute, "charge"), ct); revoke = true;
-            }
-            else
-            {
-                charge = await client.GetAsync("charges", S(resource, "id"), ct);
-                revoke = charge.GetProperty("refunded").GetBoolean() && charge.GetProperty("amount_refunded").GetInt64() >= charge.GetProperty("amount").GetInt64();
-                if (!revoke) return; // partial refunds do not revoke the whole subscription
-            }
-            if (!StripeClient.ValidId(S(charge, "invoice"), "in")) return;
-            var invoice = await client.GetAsync("invoices", S(charge, "invoice"), ct);
-            subId = S(invoice, "subscription");
-            chargeCustomer = S(invoice, "customer");
-            if (S(charge, "customer") != S(invoice, "customer")) throw new InvalidOperationException("Unrelated charge.");
+            await ChargeRiskAsync(type, resource, ct); return;
         }
+        await RelatedSubscriptionAsync(subId, invoiceId, false, null, ct);
+    }
+    private async Task RelatedSubscriptionAsync(string subId, string? invoiceId, bool revoke, string? chargeCustomer, CancellationToken ct)
+    {
         if (!StripeClient.ValidId(subId, "sub")) return; // unrelated non-subscription account activity
         var row = await db.Set<HouseholdSubscription>().AsNoTracking().SingleOrDefaultAsync(x => x.Environment == billing.Environment && x.Provider == "stripe" && x.ProviderSubscriptionId == subId, ct);
         if (row is null)
@@ -347,6 +346,58 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
             db.ChangeTracker.Clear();
         }
         await SyncPurchaseAsync(row.Id, invoiceId, revoke, ct);
+    }
+    private async Task ChargeRiskAsync(string type, JsonElement resource, CancellationToken ct)
+    {
+        JsonElement charge;
+        if (type == "charge.dispute.created")
+        {
+            var dispute = await client.GetAsync("disputes", S(resource, "id"), ct);
+            if (S(dispute, "status") == "won") return;
+            charge = await client.GetAsync("charges", S(dispute, "charge"), ct);
+        }
+        else
+        {
+            charge = await client.GetAsync("charges", S(resource, "id"), ct);
+            if (!charge.GetProperty("refunded").GetBoolean() || charge.GetProperty("amount_refunded").GetInt64() < charge.GetProperty("amount").GetInt64()) return;
+        }
+        var intent = S(charge, "payment_intent");
+        if (!StripeClient.ValidId(intent, "pi")) return; // Non-invoice legacy/direct charges are outside this integration.
+        HashSet<string> invoices = [];
+        await foreach (var payment in PaidPaymentsAsync(null, intent, ct))
+        {
+            var invoiceId = S(payment, "invoice");
+            if (!invoices.Add(invoiceId)) continue;
+            var invoice = await client.GetAsync("invoices", invoiceId, ct);
+            if (S(invoice, "customer") != S(charge, "customer")) throw new InvalidOperationException("Unrelated charge customer.");
+            await RelatedSubscriptionAsync(InvoiceSubscription(invoice), invoiceId, true, S(charge, "customer"), ct);
+            db.ChangeTracker.Clear();
+        }
+    }
+    private async IAsyncEnumerable<JsonElement> PaidPaymentsAsync(string? invoice, string? intent, [EnumeratorCancellation] CancellationToken ct)
+    {
+        HashSet<string> seen = [];
+        string? cursor = null;
+        for (var page = 0; page < 100; page++)
+        {
+            var list = await client.InvoicePaymentsAsync(invoice, intent, cursor, ct);
+            string? next = null;
+            foreach (var payment in list.GetProperty("data").EnumerateArray())
+            {
+                if (payment.GetProperty("livemode").GetBoolean() || !StripeClient.ValidId(S(payment, "id"), "inpay")
+                    || !seen.Add(S(payment, "id")) || S(payment, "status") != "paid" || !StripeClient.ValidId(S(payment, "invoice"), "in")
+                    || invoice is not null && S(payment, "invoice") != invoice
+                    || intent is not null && (S(payment.GetProperty("payment"), "type") != "payment_intent"
+                        || S(payment.GetProperty("payment"), "payment_intent") != intent))
+                    throw new InvalidOperationException("Unrelated invoice payment.");
+                next = S(payment, "id");
+                yield return payment.Clone();
+            }
+            if (!list.GetProperty("has_more").GetBoolean()) yield break;
+            if (next is null || cursor == next) throw new InvalidOperationException("Invalid payment pagination.");
+            cursor = next;
+        }
+        throw new InvalidOperationException("Invoice payment pagination requires review.");
     }
     private async Task SyncPurchaseAsync(Guid id, string? invoice, bool revoke, CancellationToken ct)
     {
@@ -399,7 +450,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
                     remote = await client.SendAsync(HttpMethod.Delete, "subscriptions/" + row.ProviderSubscriptionId, null, ct);
                 else if (!remote.GetProperty("cancel_at_period_end").GetBoolean())
                     remote = await client.SendAsync(HttpMethod.Post, "subscriptions/" + row.ProviderSubscriptionId,
-                        new Dictionary<string, string> { ["cancel_at_period_end"] = "true" }, ct, "cancel-" + row.Id.ToString("N") + "-" + S(remote, "current_period_end"));
+                        new Dictionary<string, string> { ["cancel_at_period_end"] = "true" }, ct, "cancel-" + row.Id.ToString("N") + "-" + S(remote.GetProperty("items").GetProperty("data")[0], "current_period_end"));
                 VerifySubscription(remote, row, a);
                 if (S(remote, "status") == "canceled" || remote.GetProperty("cancel_at_period_end").GetBoolean()) row.ConfirmCancellation(Now);
             }
@@ -414,26 +465,38 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
     private async Task InvoiceAsync(HouseholdSubscription row, BillingCheckout a, string id, bool latest, CancellationToken ct)
     {
         var invoice = await client.GetAsync("invoices", id, ct);
-        if (S(invoice, "customer") != row.ProviderCustomerId || S(invoice, "subscription") != row.ProviderSubscriptionId
+        if (S(invoice, "customer") != row.ProviderCustomerId || InvoiceSubscription(invoice) != row.ProviderSubscriptionId
             || S(invoice, "currency") != "usd" || invoice.GetProperty("total").GetInt64() != 990
             || S(invoice, "collection_method") != "charge_automatically" || S(invoice, "billing_reason") is not ("subscription_create" or "subscription_cycle"))
             throw new InvalidOperationException("Unexpected Stripe invoice.");
         var lines = invoice.GetProperty("lines");
         if (lines.GetProperty("has_more").GetBoolean() || lines.GetProperty("data").GetArrayLength() != 1) throw new InvalidOperationException("Unexpected invoice lines.");
         var line = lines.GetProperty("data")[0];
-        if (S(line.GetProperty("price"), "id") != a.PriceId || line.GetProperty("quantity").GetInt32() != 1
-            || line.GetProperty("proration").GetBoolean() || line.GetProperty("amount").GetInt64() != 990)
+        if (S(line.GetProperty("pricing"), "type") != "price_details" || S(line.GetProperty("pricing").GetProperty("price_details"), "price") != a.PriceId
+            || line.GetProperty("quantity").GetInt32() != 1 || S(line.GetProperty("parent"), "type") != "subscription_item_details"
+            || line.GetProperty("parent").GetProperty("subscription_item_details").GetProperty("proration").GetBoolean()
+            || line.GetProperty("amount").GetInt64() != 990)
             throw new InvalidOperationException("Unexpected invoice price.");
         var end = DateTimeOffset.FromUnixTimeSeconds(line.GetProperty("period").GetProperty("end").GetInt64());
         var start = DateTimeOffset.FromUnixTimeSeconds(line.GetProperty("period").GetProperty("start").GetInt64());
         if (end - start < TimeSpan.FromDays(27) || end - start > TimeSpan.FromDays(32)) throw new InvalidOperationException("Unexpected service period.");
-        if (S(invoice, "status") == "paid" && invoice.GetProperty("paid").GetBoolean()
-            && !invoice.GetProperty("paid_out_of_band").GetBoolean() && invoice.GetProperty("amount_paid").GetInt64() == 990)
+        if (S(invoice, "status") == "paid" && invoice.GetProperty("amount_paid").GetInt64() == 990
+            && invoice.GetProperty("amount_due").GetInt64() == 990 && invoice.GetProperty("amount_remaining").GetInt64() == 0)
         {
-            var charge = await client.GetAsync("charges", S(invoice, "charge"), ct);
+            List<JsonElement> payments = [];
+            await foreach (var payment in PaidPaymentsAsync(id, null, ct)) payments.Add(payment);
+            if (payments.Count != 1 || payments[0].GetProperty("amount_paid").GetInt64() != 990
+                || payments[0].GetProperty("amount_requested").GetInt64() != 990 || S(payments[0], "currency") != "usd"
+                || S(payments[0].GetProperty("payment"), "type") != "payment_intent") throw new InvalidOperationException("Unverified invoice allocation.");
+            var intentId = S(payments[0].GetProperty("payment"), "payment_intent");
+            var intent = await client.GetAsync("payment_intents", intentId, ct);
+            if (S(intent, "id") != intentId || S(intent, "status") != "succeeded" || S(intent, "customer") != row.ProviderCustomerId
+                || S(intent, "currency") != "usd" || intent.GetProperty("amount").GetInt64() != 990
+                || intent.GetProperty("amount_received").GetInt64() != 990) throw new InvalidOperationException("Unverified payment intent.");
+            var charge = await client.GetAsync("charges", S(intent, "latest_charge"), ct);
             if (!charge.GetProperty("paid").GetBoolean() || !charge.GetProperty("captured").GetBoolean()
-                || charge.GetProperty("amount").GetInt64() != 990 || S(charge, "currency") != "usd"
-                || S(charge, "invoice") != id || S(charge, "customer") != row.ProviderCustomerId)
+                || charge.GetProperty("amount").GetInt64() != 990 || charge.GetProperty("amount_captured").GetInt64() != 990 || S(charge, "currency") != "usd"
+                || S(charge, "payment_intent") != intentId || S(charge, "customer") != row.ProviderCustomerId)
                 throw new InvalidOperationException("Unverified invoice payment.");
             if (charge.GetProperty("refunded").GetBoolean() || charge.GetProperty("disputed").GetBoolean()) row.Revoke(Now);
             if (row.Status != SubscriptionStatus.Revoked)
@@ -489,6 +552,9 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
     private static string S(JsonElement e, string name) => e.TryGetProperty(name, out var v)
         ? v.ValueKind == JsonValueKind.String ? v.GetString()! : v.ValueKind == JsonValueKind.Number ? v.GetRawText() : "" : "";
     private static string Metadata(JsonElement e) => e.TryGetProperty("metadata", out var m) ? S(m, "averio_checkout_id") : "";
+    private static string InvoiceSubscription(JsonElement invoice) => invoice.TryGetProperty("parent", out var parent)
+        && parent.ValueKind == JsonValueKind.Object && S(parent, "type") == "subscription_details"
+            ? S(parent.GetProperty("subscription_details"), "subscription") : "";
     private static string HostedUrl(string value, string host) => Uri.TryCreate(value, UriKind.Absolute, out var uri)
         && uri.Scheme == "https" && uri.Host == host && uri.UserInfo.Length == 0 ? value : throw new InvalidOperationException("Invalid hosted billing URL.");
     private static bool Recoverable(Exception ex, CancellationToken ct) => !ct.IsCancellationRequested && ex is not OutOfMemoryException;
