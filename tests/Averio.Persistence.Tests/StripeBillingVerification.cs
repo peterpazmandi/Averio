@@ -110,12 +110,13 @@ internal static class StripeBillingVerification
             foreach (var invalid in new[] { "payment_record", "wrong_customer", "partial_capture", "wrong_allocation" })
             {
                 remote.InvalidPayment = invalid;
-                clock.Advance(TimeSpan.FromMinutes(2)); await Pass();
+                // Verification failures retain exponential retry backoff; advance beyond its one-hour cap.
+                clock.Advance(TimeSpan.FromHours(1)); await Pass();
                 Check(await Run((_, db) => db.Set<HouseholdSubscription>().CountAsync(x => x.HouseholdId == f.HouseholdId)) == 0,
                     $"Unverified Endive payment ({invalid}) cannot create paid access");
             }
             remote.InvalidPayment = null;
-            clock.Advance(TimeSpan.FromMinutes(2)); await Pass();
+            clock.Advance(TimeSpan.FromHours(1)); await Pass();
             var paid = await Purchase();
             Check(paid.Status == SubscriptionStatus.Active && paid.Provider == "stripe" && paid.PaidThrough == now.AddMonths(1), "Verified invoice activates Premium");
             var notices = await Run((_, db) => db.UserNotifications.CountAsync(x => x.Type == "PremiumActivated" && x.TargetId == paid.Id));
