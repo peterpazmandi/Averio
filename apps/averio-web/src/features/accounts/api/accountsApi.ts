@@ -11,6 +11,15 @@ import { generatedApiConfiguration } from '../../../shared/api/generatedApiConfi
 
 export type AccountData = AccountResponse;
 
+export const getAccountHistory = (householdId: string, accountId: string, signal?: AbortSignal) =>
+    accounts.apiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGet({ householdId, accountId }, { signal });
+
+export const setAccountBalance = (householdId: string, accountId: string,
+    balance: string, expectedUpdatedAt: string) =>
+    accounts.apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePut({
+        householdId, accountId, setAccountBalanceRequest: { balance, expectedUpdatedAt },
+    });
+
 const accounts = new AccountsApi(generatedApiConfiguration);
 const owners = new AccountOwnerOptionsApi(generatedApiConfiguration);
 

@@ -23,6 +23,14 @@ public sealed record UpdateAccountRequest(
 
 public sealed record CreateAccountResponse(Guid Id);
 
+public sealed record SetAccountBalanceRequest(
+    [property: JsonRequired] string Balance,
+    [property: JsonRequired] DateTimeOffset ExpectedUpdatedAt);
+
+public sealed record AccountChangeResponse(Guid Id, string Kind, string? Field, string? Before,
+    string? After, string Delta, DateOnly EffectiveDate, DateTimeOffset CreatedAt,
+    Guid ActorMemberId, string? ActorName);
+
 public sealed record AccountOwnerResponse(
     Guid HouseholdMemberId,
     string? DisplayName, bool IsFormerMember = false);

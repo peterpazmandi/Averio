@@ -154,6 +154,8 @@ await Test("EF model configures concurrency and retains unchanged holder instanc
     using var db = new AverioDbContext(new DbContextOptionsBuilder<AverioDbContext>()
         .UseNpgsql("Host=localhost;Database=not_connected;Username=test;Password=test").Options);
     Check(db.Model.FindEntityType(typeof(Account))!.FindProperty(nameof(Account.UpdatedAt))!.IsConcurrencyToken);
+    var history = db.Model.FindEntityType(typeof(AccountChange))!;
+    Check(history.GetTableName() == "account_changes" && history.GetForeignKeys().Count() == 2);
     db.Attach(f.Account);
     var holder = f.Account.Owners.Single();
     f.Account.Update("Edited", f.Account.Type, [f.Member.Id], AccountVisibility.Private, false, f.Now.AddSeconds(2));
@@ -170,6 +172,40 @@ await Test("Repeated changes advance the version at PostgreSQL precision", () =>
     f.Account.Update("Second", f.Account.Type, [f.Member.Id], AccountVisibility.Private, false, f.Now);
     Check(f.Account.UpdatedAt > first && f.Account.UpdatedAt.UtcTicks % 10 == 0);
     return Task.CompletedTask;
+});
+await Test("Balance corrections preserve the starting balance and append auditable deltas", async () => {
+    var f = new Fixture();
+    var changes = new Changes();
+    var balance = new Balance(f.Account, changes);
+    var handler = new AccountChangeHandler(f.User, f.Households, f.Accounts, changes,
+        balance, f.Work, null!, f.Clock);
+    var version = f.Account.UpdatedAt;
+    await handler.SetBalanceAsync(f.Household.Id, f.Account.Id, 200m, version, default);
+    Check(f.Account.BalanceAnchorAmount == 123.4567m && changes.Items.Single().Delta == 76.5433m);
+    Check(balance.Current == 200m && changes.Items.Single().ActorMemberId == f.Member.Id);
+    await Throws<ConflictException>(() => handler.SetBalanceAsync(f.Household.Id, f.Account.Id, 300m, version, default));
+    await handler.SetBalanceAsync(f.Household.Id, f.Account.Id, 150m, f.Account.UpdatedAt, default);
+    Check(balance.Current == 150m && changes.Items.Count == 2 && changes.Items.Last().Delta == -50m);
+});
+await Test("Any member can correct a household account but a nonholder cannot correct personal money", async () => {
+    var f = new Fixture();
+    var guestId = Guid.NewGuid();
+    f.Household.AddMember(guestId, f.Now);
+    var guest = f.Household.Members.Single(x => x.UserId == guestId);
+    f.Accounts.Value = Account.Create(f.Household.Id, [f.Member.Id], "Household",
+        AccountType.Cash, AccountScope.Household, AccountVisibility.Household, true,
+        CurrencyCode.From("EUR"), 50m, new(2026, 9, 1), f.Now);
+    var changes = new Changes();
+    var handler = new AccountChangeHandler(new User(guestId), f.Households, f.Accounts,
+        changes, new Balance(f.Account, changes), f.Work, null!, f.Clock);
+    await handler.SetBalanceAsync(f.Household.Id, f.Account.Id, 60m, f.Account.UpdatedAt, default);
+    Check(changes.Items.Single().ActorMemberId == guest.Id);
+    f.Accounts.Value = Account.Create(f.Household.Id, [f.Member.Id], "Personal",
+        AccountType.Cash, AccountScope.Personal, AccountVisibility.Household, true,
+        CurrencyCode.From("EUR"), 50m, new(2026, 9, 1), f.Now);
+    await Throws<ForbiddenException>(() => handler.SetBalanceAsync(f.Household.Id, f.Account.Id,
+        60m, f.Account.UpdatedAt, default));
+    Check(changes.Items.Count == 1);
 });
 Console.WriteLine($"Passed {passed} account regression tests.");
 
@@ -209,6 +245,18 @@ sealed class Accounts(Account value) : IAccountRepository {
     public Task<Account?> GetVisibleByIdAsync(Guid householdId, Guid memberId, Guid accountId, CancellationToken ct) =>
         Task.FromResult(!Hide && Value.Id == accountId && Value.HouseholdId == householdId ? Value : null);
     public Task<IReadOnlyList<Account>> GetVisibleAsync(Guid householdId, Guid memberId, bool includeArchived, CancellationToken ct) => throw new NotSupportedException();
+}
+sealed class Changes : IAccountChangeRepository {
+    public List<AccountChange> Items { get; } = [];
+    public void Add(AccountChange change) => Items.Add(change);
+    public Task<IReadOnlyList<AccountChange>> ListAsync(Guid householdId, Guid accountId, CancellationToken ct)
+        => Task.FromResult<IReadOnlyList<AccountChange>>(Items.Where(x => x.HouseholdId == householdId && x.AccountId == accountId).ToArray());
+}
+sealed class Balance(Account account, Changes changes) : IAccountBalanceReader {
+    public decimal Current => account.BalanceAnchorAmount + changes.Items.Where(x => x.Kind == "Balance").Sum(x => x.Delta);
+    public Task<IReadOnlyDictionary<Guid, decimal>> GetCurrentBalancesAsync(Guid householdId, Guid householdMemberId,
+        IReadOnlyCollection<Guid> accountIds, DateOnly asOf, CancellationToken ct)
+        => Task.FromResult<IReadOnlyDictionary<Guid, decimal>>(new Dictionary<Guid, decimal> { [account.Id] = Current });
 }
 sealed class Fixture {
     public DateTimeOffset Now { get; } = new(2026, 9, 19, 10, 0, 0, TimeSpan.Zero);

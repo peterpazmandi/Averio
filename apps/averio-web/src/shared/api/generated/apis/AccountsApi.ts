@@ -14,6 +14,11 @@
 
 import * as runtime from '../runtime';
 import {
+    type AccountChangeResponse,
+    AccountChangeResponseFromJSON,
+    AccountChangeResponseToJSON,
+} from '../models/AccountChangeResponse';
+import {
     type AccountResponse,
     AccountResponseFromJSON,
     AccountResponseToJSON,
@@ -28,6 +33,11 @@ import {
     CreateAccountResponseFromJSON,
     CreateAccountResponseToJSON,
 } from '../models/CreateAccountResponse';
+import {
+    type SetAccountBalanceRequest,
+    SetAccountBalanceRequestFromJSON,
+    SetAccountBalanceRequestToJSON,
+} from '../models/SetAccountBalanceRequest';
 import {
     type UpdateAccountRequest,
     UpdateAccountRequestFromJSON,
@@ -56,7 +66,33 @@ export interface ApiV1HouseholdsHouseholdIdAccountsAccountIdArchivePutRequest {
     accountId: string;
 }
 
+export interface ApiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRequest {
+    /**
+     * 
+     */
+    householdId: string;
+    /**
+     * 
+     */
+    accountId: string;
+    /**
+     * 
+     */
+    setAccountBalanceRequest: SetAccountBalanceRequest;
+}
+
 export interface ApiV1HouseholdsHouseholdIdAccountsAccountIdGetRequest {
+    /**
+     * 
+     */
+    householdId: string;
+    /**
+     * 
+     */
+    accountId: string;
+}
+
+export interface ApiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGetRequest {
     /**
      * 
      */
@@ -210,6 +246,66 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
+     * Creates request options for apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePut without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePut().'
+            );
+        }
+
+        if (requestParameters['accountId'] == null) {
+            throw new runtime.RequiredError(
+                'accountId',
+                'Required parameter "accountId" was null or undefined when calling apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePut().'
+            );
+        }
+
+        if (requestParameters['setAccountBalanceRequest'] == null) {
+            throw new runtime.RequiredError(
+                'setAccountBalanceRequest',
+                'Required parameter "setAccountBalanceRequest" was null or undefined when calling apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePut().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/api/v1/households/{householdId}/accounts/{accountId}/balance`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
+
+        return {
+            path: urlPath,
+            method: 'PUT',
+            headers: headerParameters,
+            query: queryParameters,
+            body: SetAccountBalanceRequestToJSON(requestParameters['setAccountBalanceRequest']),
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRaw(requestParameters: ApiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePut(requestParameters: ApiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRaw(requestParameters, initOverrides);
+    }
+
+    /**
      * Creates request options for apiV1HouseholdsHouseholdIdAccountsAccountIdGet without sending the request
      */
     async apiV1HouseholdsHouseholdIdAccountsAccountIdGetRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdAccountsAccountIdGetRequest): Promise<runtime.RequestOpts> {
@@ -257,6 +353,57 @@ export class AccountsApi extends runtime.BaseAPI {
      */
     async apiV1HouseholdsHouseholdIdAccountsAccountIdGet(requestParameters: ApiV1HouseholdsHouseholdIdAccountsAccountIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AccountResponse> {
         const response = await this.apiV1HouseholdsHouseholdIdAccountsAccountIdGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for apiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGet without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGetRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGet().'
+            );
+        }
+
+        if (requestParameters['accountId'] == null) {
+            throw new runtime.RequiredError(
+                'accountId',
+                'Required parameter "accountId" was null or undefined when calling apiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/api/v1/households/{householdId}/accounts/{accountId}/history`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGetRaw(requestParameters: ApiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AccountChangeResponse>>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(AccountChangeResponseFromJSON));
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGet(requestParameters: ApiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AccountChangeResponse>> {
+        const response = await this.apiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGetRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

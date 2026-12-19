@@ -6,6 +6,7 @@ import { accountsQueries } from '../api/accountsQueries';
 import { useAccountMutations } from '../api/useAccountMutations';
 import { ApiError } from '../../../shared/api/ApiError';
 import { AccountForm } from './AccountForm';
+import { AccountBalanceHistory } from './AccountBalanceHistory';
 import '../accounts.css';
 
 export function AccountEditorPage({ accountId }: { accountId?: string }) {
@@ -38,10 +39,14 @@ function AccountEditor({ userId, householdId, accountId }: { userId: string; hou
             {pending ? <p role="status">{t('common.status.loading')}</p> : error ? <div className="av-card space-y-3">
                 <p role="alert" className="av-error">{error instanceof ApiError ? error.message : t('errors.genericDescription')}</p>
                 <button className="av-btn" disabled={owners.isFetching || detail.isFetching} onClick={() => { void owners.refetch(); if (accountId) void detail.refetch(); }}>{t('common.actions.retry')}</button>
-            </div> : !canEdit ? <p role="alert" className="av-card">{t(account?.status === 'Archived' ? 'accountManagement.restoreBeforeEdit' : 'accountManagement.readOnly')}</p>
-                : owners.data && (!accountId || account) && <AccountForm account={account} options={owners.data}
+            </div> : !canEdit ? <><p role="alert" className="av-card">{t(account?.status === 'Archived' ? 'accountManagement.restoreBeforeEdit' : 'accountManagement.readOnly')}</p>
+                {account && owners.data && (account.scope === 'Household' || account.owners.some(owner => owner.householdMemberId === owners.data.currentMemberId))
+                    && <AccountBalanceHistory account={account} options={owners.data} userId={userId} householdId={householdId} canEdit={false} />}</>
+                : owners.data && (!accountId || account) && <><AccountForm account={account} options={owners.data}
                     onCreate={request => mutations.create.mutateAsync(request)}
-                    onUpdate={(id, request) => mutations.update.mutateAsync({ id, request })} onClose={close} />}
+                    onUpdate={(id, request) => mutations.update.mutateAsync({ id, request })} onClose={close} />
+                    {account && <AccountBalanceHistory key={account.updatedAt} account={account} options={owners.data}
+                        userId={userId} householdId={householdId} canEdit={canEdit} />}</>}
         </section>
     );
 }

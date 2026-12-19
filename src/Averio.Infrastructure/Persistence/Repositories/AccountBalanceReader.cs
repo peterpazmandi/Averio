@@ -93,6 +93,17 @@ internal sealed class AccountBalanceReader(AverioDbContext dbContext)
             if (balances.TryGetValue(leg.AccountId, out var balance))
                 balances[leg.AccountId] = balance + leg.Amount;
 
+        var corrections = await (from change in dbContext.AccountChanges.AsNoTracking()
+            join account in visibleAccounts on change.AccountId equals account.Id
+            where change.HouseholdId == householdId && change.Kind == "Balance"
+                && change.EffectiveDate <= asOf && change.EffectiveDate >= account.BalanceAnchorDate
+            group change by change.AccountId into accountChanges
+            select new { AccountId = accountChanges.Key, Delta = accountChanges.Sum(change => change.Delta) })
+            .ToListAsync(cancellationToken);
+        foreach (var correction in corrections)
+            if (balances.TryGetValue(correction.AccountId, out var balance))
+                balances[correction.AccountId] = balance + correction.Delta;
+
         return balances;
     }
 }

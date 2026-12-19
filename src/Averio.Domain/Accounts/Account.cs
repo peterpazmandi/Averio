@@ -149,6 +149,13 @@ public sealed class Account
         UpdatedAt = NextVersion(now);
     }
 
+    public void TouchBalance(DateTimeOffset now)
+    {
+        if (Status != AccountStatus.Active || CutoverAtUtc is not null)
+            throw new InvalidOperationException("Only active accounts can be corrected.");
+        UpdatedAt = NextVersion(now);
+    }
+
     public void Archive(DateTimeOffset now)
     {
         if (Status == AccountStatus.Archived) return;

@@ -12,7 +12,8 @@ namespace Averio.Application.Accounts.Common;
 public sealed class AccountCreator(
     IValidator<CreateAccountCommand> validator,
     IAccountRepository accountRepository,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IAccountChangeRepository? changes = null)
 {
     public async Task<Account> CreateAsync(
         CreateAccountCommand command,
@@ -53,6 +54,10 @@ public sealed class AccountCreator(
             timeProvider.GetUtcNow());
 
         accountRepository.Add(account);
+        changes?.Add(AccountChange.Record(household.Id, account.Id, membership.Id,
+            "Created", "BalanceAnchorAmount", null,
+            account.BalanceAnchorAmount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            0m, account.BalanceAnchorDate, timeProvider.GetUtcNow()));
         return account;
     }
 
