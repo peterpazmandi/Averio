@@ -212,7 +212,7 @@ internal static class TransferVerification
         {
             var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
             var account = Account.Create(fixture.HouseholdId, [fixture.OwnerMemberId], "Correction private",
-                AccountType.Cash, AccountScope.Personal, AccountVisibility.Private, true,
+                AccountType.Cash, AccountScope.Personal, AccountVisibility.Private, false,
                 CurrencyCode.Eur, 100m, new DateOnly(2026, 9, 1), clock.GetUtcNow());
             accountId = account.Id;
             db.Accounts.Add(account);
