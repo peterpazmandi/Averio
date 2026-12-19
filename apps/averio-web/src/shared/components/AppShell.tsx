@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
 import { AppNavigation } from './AppNavigation';
@@ -81,7 +81,7 @@ export function AppShell({ children }: PropsWithChildren) {
     const household = statusQuery.data?.household;
     const householdName = household?.name || t('concept.household');
     const isTransactionsPage = pathname.replace(/\/+$/, '') === '/app/transactions';
-    const title = pathname.startsWith('/app/premium') ? t('billing.title') : pathname.startsWith('/app/notifications') ? t('inbox.title') : pathname.startsWith('/app/profile') ? t('profile.title') : pathname.startsWith('/app/receipts') ? t('receipts.title') : pathname.startsWith('/app/recurring') ? t('recurring.title') : pathname.startsWith('/app/household')
+    const title = pathname === '/purchases' ? t('billing.purchases') : pathname.startsWith('/app/premium') ? t('billing.title') : pathname.startsWith('/app/notifications') ? t('inbox.title') : pathname.startsWith('/app/profile') ? t('profile.title') : pathname.startsWith('/app/receipts') ? t('receipts.title') : pathname.startsWith('/app/recurring') ? t('recurring.title') : pathname.startsWith('/app/household')
         ? t('householdSettings.title')
         : pathname.startsWith('/app/accounts')
         ? t('app.navigation.accounts')
@@ -185,13 +185,13 @@ export function AppShell({ children }: PropsWithChildren) {
                                 <ConceptIcon name="more" />
                             </AverioButton>
                         </div>
-                        <div className="av-profile">
+                        <Link to="/app/profile" className="av-profile rounded-xl focus-visible:outline-2 focus-visible:outline-emerald-500" aria-label={t('profile.title')}>
                             <ProfileAvatar userId={userId} initials={initials} className="av-avatar" />
                             <div className="av-profile-copy">
                                 <strong>{displayName}</strong>
                                 <small>{t('concept.household')}</small>
                             </div>
-                        </div>
+                        </Link>
                         <button type="button" className="av-btn max-[480px]:size-11 max-[480px]:p-0!"
                             aria-label={t(logoutMutation.isPending ? 'common.actions.signingOut' : 'common.actions.signOut')}
                             disabled={logoutMutation.isPending}

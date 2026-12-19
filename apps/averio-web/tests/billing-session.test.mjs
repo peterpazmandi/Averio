@@ -25,15 +25,18 @@ test('billing navigation capability expires on unmount or identity change', () =
     generation++; assert.equal(second(), false);
 });
 test('My purchases separates loading, anonymous redirect and recoverable authentication errors', () => {
-    let status = 'loading', retries = 0;
+    let status = 'loading', retries = 0, onboardingRequired = true;
     function Navigate() {}
     function Button() {}
+    function AppShell() {}
+    function PurchasesPage() {}
     const module = load('src/routes/_authenticated.purchases.tsx', {
         '@tanstack/react-router': { createFileRoute: () => options => options, Navigate },
         '@tanstack/react-query': { useMutation: () => ({ isPending: false, mutate: () => retries++ }) },
         'react-i18next': { useTranslation: () => ({ t: key => key }) },
-        '../features/authentication/context/AuthProvider': { useAuth: () => ({ status, refresh: async () => {} }) },
-        '../features/authentication/api/authGuard': {}, '../features/billing/PurchasesPage': {},
+        '../features/authentication/context/AuthProvider': { useAuth: () => ({ status, refresh: async () => {}, user: { userId: 'payer', onboardingRequired, household: { householdId: onboardingRequired ? '' : 'home' } } }) },
+        '../features/authentication/api/authGuard': {}, '../features/billing/PurchasesPage': { PurchasesPage },
+        '../shared/components/AppShell': { AppShell },
         '../features/billing/billingApi': {}, '../shared/components/ui/AverioButton': { AverioButton: Button },
         'react/jsx-runtime': jsxRuntime,
     });
@@ -45,4 +48,13 @@ test('My purchases separates loading, anonymous redirect and recoverable authent
     assert.equal(error.type, 'main');
     assert.equal(error.props.children[0].props.role, 'alert');
     error.props.children[1].props.onClick(); assert.equal(retries, 1);
+    status = 'authenticated';
+    const standalone = module.Route.component();
+    assert.equal(standalone.type, PurchasesPage);
+    assert.equal(standalone.props.embedded, false, 'No household is needed to manage own purchases');
+    onboardingRequired = false;
+    const embedded = module.Route.component();
+    assert.equal(embedded.type, AppShell);
+    assert.equal(embedded.props.children.type, PurchasesPage);
+    assert.equal(embedded.props.children.props.embedded, true, 'An active household retains the app layout');
 });

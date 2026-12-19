@@ -84,6 +84,7 @@ try {
         await page.goto(base + '&billing=success&checkout=' + id);
         await page.getByText('Your payment has been verified and Premium is available for this household.', { exact: true }).waitFor();
         await page.getByText('3 successful receipt scans this month', { exact: true }).waitFor();
+        await page.locator('summary').filter({ hasText: 'Choose what fits your household' }).click();
         await page.getByRole('button', { name: 'Explore the Premium benefits', exact: true }).click();
         await page.getByText('Illustrative example — these are not your household finances.', { exact: true }).waitFor();
         model.view = { ...model.view, status: 'PastDue', canOpenPortal: true, subscriptionId: id, accessUntil: '2027-01-08T00:00:00Z' };

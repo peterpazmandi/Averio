@@ -6,6 +6,7 @@ import { useAuth } from '../features/authentication/context/AuthProvider';
 import { getAuthenticatedUser } from '../features/authentication/api/authGuard';
 import { PurchasesPage } from '../features/billing/PurchasesPage';
 import { billingSearch } from '../features/billing/billingApi';
+import { AppShell } from '../shared/components/AppShell';
 
 export const Route = createFileRoute('/_authenticated/purchases')({
     beforeLoad: async ({ context, location }) => { await getAuthenticatedUser(context.queryClient, location.href); },
@@ -19,5 +20,8 @@ function PurchasesRoute() {
     if (auth.status === 'anonymous') return <Navigate to="/login" search={{ redirect: '/purchases' }} replace />;
     if (auth.status === 'error') return <main className="mx-auto max-w-lg space-y-4 p-6"><p role="alert">{t('billing.loadError')}</p><AverioButton disabled={retry.isPending} onClick={() => retry.mutate()}>{t('billing.retry')}</AverioButton></main>;
     if (auth.status !== 'authenticated' || !auth.user) return <p role="status">{t('billing.loading')}</p>;
-    return <PurchasesPage key={auth.user.userId} userId={auth.user.userId} onboardingRequired={auth.user.onboardingRequired} returned={search.billing === 'return'} />;
+    const user = auth.user;
+    const embedded = !user.onboardingRequired && !!user.household.householdId;
+    const page = <PurchasesPage key={user.userId} userId={user.userId} onboardingRequired={user.onboardingRequired} returned={search.billing === 'return'} embedded={embedded} />;
+    return embedded ? <AppShell key={`${user.userId}:${user.household.householdId}`}>{page}</AppShell> : page;
 }

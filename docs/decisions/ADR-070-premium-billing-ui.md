@@ -2,6 +2,8 @@
 
 **Status:** Accepted for PR4. Extends ADR-067/068/069 without changing financial lifecycle rules.
 
+Presentation update: [ADR-073](ADR-073-household-plan-and-personal-purchases-navigation.md) refines the household plan card and Profile purchase navigation while preserving household-independent payer access.
+
 ## Decision
 
 Expose household access at `/app/premium` and the signed-in original payer's purchases at

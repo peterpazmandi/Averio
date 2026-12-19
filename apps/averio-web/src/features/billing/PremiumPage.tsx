@@ -134,6 +134,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
         : t('billing.' + (choice?.kind === 'accept' ? 'acceptConfirm' : choice?.kind === 'checkout' ? 'purchaseConfirm' : choice?.kind === 'cancelCheckout' ? 'cancelCheckoutConfirm' : 'cancelConfirm'));
     const consent = choice?.kind === 'nominate' ? t('billing.nominateConsent') : choice?.kind === 'accept' ? t('billing.acceptConsent')
         : choice?.kind === 'checkout' ? t('billing.purchaseConsent', { price }) : choice?.kind === 'cancelCheckout' ? t('billing.checkoutCancelConsent') : t('billing.cancelConsent');
+    const Comparison = view?.premium ? 'details' : 'section';
 
     return <div className="mx-auto max-w-6xl space-y-5 text-[#152033] dark:text-[#F3F6FA]">
         <header className="flex flex-wrap items-start justify-between gap-3">
@@ -141,7 +142,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                 <span className="text-amber-600 dark:text-amber-300"><ConceptIcon name="crown" /></span>{t('billing.title')}
                 <InfoPopover label={t('billing.title')}>{t('billing.description')}</InfoPopover>
             </h2>
-            <div className="flex flex-wrap gap-2"><Link to="/purchases" className={buttonLink}>{t('billing.purchases')}</Link>
+            <div className="flex flex-wrap gap-2">
                 <AverioButton disabled={summary.isFetching || busy} onClick={() => void refresh()}>{t('billing.refresh')}</AverioButton></div>
         </header>
         {summary.isPending && <p role="status">{t('billing.loading')}</p>}
@@ -154,14 +155,14 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
             {search.billing && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm dark:border-emerald-800 dark:bg-emerald-950">
                 {unrelated ? t('billing.differentHousehold') : verifiedReturn ? t('billing.confirmed') : search.billing === 'cancel' ? t('billing.returnCancel') : t('billing.returned')}
             </div>}
-            <AverioCard className="space-y-5 p-5 sm:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-bold">{t('billing.plan')}</h3>
+            <AverioCard role="region" aria-labelledby="household-plan-title" className="space-y-5 p-5 sm:p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 id="household-plan-title" className="text-lg font-bold">{t('billing.plan')}</h3>
                     <p className="mt-2 text-2xl font-bold">{t(view.premium ? 'billing.active' : 'billing.inactive')}</p></div>
                     <span className="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100">{view.premium && <ConceptIcon name="crown" />}{t(view.premium ? 'billing.premium' : 'billing.free')}</span></div>
                 <dl className="grid gap-4 text-sm sm:grid-cols-3">
-                    <div><dt className="text-slate-600 dark:text-slate-300">{t('billing.until')}</dt><dd className="mt-1 font-semibold">{view.premium && !view.premiumUntil ? t('billing.noExpiry') : date(view.premium ? view.premiumUntil : view.accessUntil)}</dd></div>
-                    <div><dt className="text-slate-600 dark:text-slate-300">{t('billing.paidThrough')}</dt><dd className="mt-1 font-semibold">{date(view.paidThrough)}</dd></div>
-                    <div><dt className="text-slate-600 dark:text-slate-300">{t('billing.currentAllowance')}</dt><dd className="mt-1 font-semibold">{t(view.receiptMonthlyLimit === null ? 'billing.unlimited' : 'billing.receiptLimit', { count: view.receiptMonthlyLimit })}</dd></div>
+                    <>{(view.premium || view.accessUntil) && <div><dt className="text-slate-600 dark:text-slate-300">{t('billing.until')}</dt><dd className="mt-1 font-semibold">{view.premium && !view.premiumUntil ? t('billing.noExpiry') : date(view.premium ? view.premiumUntil : view.accessUntil)}</dd></div>}</>
+                    {view.paidThrough && <div><dt className="text-slate-600 dark:text-slate-300">{t('billing.paidThrough')}</dt><dd className="mt-1 font-semibold">{date(view.paidThrough)}</dd></div>}
+                    <div><dt className="text-slate-600 dark:text-slate-300">{t('billing.currentAllowance')}</dt><dd className="mt-1 flex items-center gap-1 font-semibold">{t(view.receiptMonthlyLimit === null ? 'billing.unlimited' : 'billing.receiptLimit', { count: view.receiptMonthlyLimit })}{view.receiptMonthlyLimit === null && <InfoPopover label={t('billing.unlimited')}>{t('billing.dailyHelp', { count: view.receiptDailyUploadLimit ?? 20 })}</InfoPopover>}</dd></div>
                 </dl>
                 <p className="text-sm font-semibold">{view.status === 'Active' && !view.premium ? t('billing.renewalPending') : t('billing.status.' + view.status, { defaultValue: t('billing.statusUnknown') })}</p>
                 {view.premium && !view.paidThrough && <div className="flex items-center gap-1"><p className="text-sm">{t('billing.grant')}</p><InfoPopover label={t('billing.plan')}>{t('billing.grantHelp')}</InfoPopover></div>}
@@ -169,15 +170,27 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                 {view.status === 'PastDue' && <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">{t(view.accessUntil && new Date(view.accessUntil).getTime() > summary.dataUpdatedAt ? 'billing.graceDeadline' : 'billing.graceEnded', { date: date(view.accessUntil) })}</p>}
                 {view.cancellationRequested && <p role="status" className="text-sm">{t(view.cancellationConfirmed ? 'billing.cancelConfirmed' : 'billing.cancelPending')}</p>}
                 <div className="flex flex-wrap gap-2">
+                    {view.subscriptionId && view.payerUserId === userId && <Link to="/purchases" className={buttonLink}>{t('billing.manageSubscription')}</Link>}
                     {view.canStartCheckout && <AverioButton variant="primary" disabled={!writable} onClick={() => setChoice({ kind: 'checkout' })}><ConceptIcon name="crown" />{t(view.currentCheckoutId ? 'billing.continueCheckout' : 'billing.upgrade')}</AverioButton>}
                     {view.canOpenPortal && view.subscriptionId && <AverioButton variant={view.status === 'PastDue' ? 'primary' : 'secondary'} disabled={!writable} onClick={() => action.mutate({ kind: 'portal', id: view.subscriptionId! })}>{t(view.status === 'PastDue' ? 'billing.updatePayment' : 'billing.portal')}</AverioButton>}
                     {view.canRequestCancellation && view.subscriptionId && <AverioButton disabled={!writable} onClick={() => setChoice({ kind: 'cancel', id: view.subscriptionId! })}>{t('billing.cancel')}</AverioButton>}
                 </div>
                 {view.status === 'PastDue' && !view.canOpenPortal && <p className="text-sm">{t('billing.payerRecovery')}</p>}
-                {view.receiptScanningEnabled && <div className="rounded-xl bg-emerald-50 p-4 dark:bg-emerald-950"><p className="font-semibold">{t('billing.receiptValue', { count: view.successfulReceiptScans ?? 0 })}</p><p className="mt-1 text-xs">{t('billing.usagePeriod', { date: date(view.receiptUsageMonth) })}</p></div>}
-                {view.receiptMonthlyLimit === null && <div className="flex items-center gap-1 text-sm"><span>{t('billing.unlimited')}</span><InfoPopover label={t('billing.unlimited')}>{t('billing.dailyHelp', { count: view.receiptDailyUploadLimit ?? 20 })}</InfoPopover></div>}
+                {view.receiptScanningEnabled && <div className="flex items-center gap-1 rounded-xl bg-emerald-50 p-4 dark:bg-emerald-950"><p className="font-semibold">{t('billing.receiptValue', { count: view.successfulReceiptScans ?? 0 })}</p><InfoPopover label={t('billing.currentAllowance')}>{t('billing.usagePeriod', { date: date(view.receiptUsageMonth) })}</InfoPopover></div>}
                 {!view.receiptScanningEnabled && <p className="text-sm">{t('billing.scanningUnavailable')}</p>}
                 {view.premium && <Link to="/app/statistics" className={buttonLink}>{t('billing.useInsights')}</Link>}
+                <Comparison aria-label={t('billing.compare')} className="space-y-4 border-t border-slate-200 pt-5 dark:border-slate-700">
+                    {view.premium ? <summary className="min-h-11 cursor-pointer rounded-lg py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-emerald-500">{t('billing.compare')}</summary> : <h3 className="text-lg font-bold">{t('billing.compare')}</h3>}
+                    <div className="grid gap-5 sm:grid-cols-2"><section className="space-y-3"><h4 className="flex flex-wrap items-center gap-2 font-bold">{t('billing.free')}{!view.premium && <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">{t('billing.currentPlan')}</span>}</h4><ul className="space-y-2 text-sm">{['basic', 'goals', 'sharing', 'allowance'].map(key => <li key={key} className="flex items-start gap-2"><ConceptIcon name="check" />{t('billing.' + key)}</li>)}</ul></section>
+                        <section className="space-y-3"><h4 className="flex items-center gap-2 font-bold"><span className="text-amber-600 dark:text-amber-300"><ConceptIcon name="crown" /></span>{t('billing.premium')}{view.premium && <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">{t('billing.currentPlan')}</span>}</h4>
+                            <p className="text-xl font-bold">{t('billing.monthly', { price })}</p><p className="text-xs text-slate-600 dark:text-slate-300">{t('billing.taxes')}</p>
+                            <ul className="space-y-2 text-sm">{['unlimited', 'insights', 'exports'].map(key => <li className="flex items-start gap-2" key={key}><ConceptIcon name="check" /><span>{t('billing.' + key)}</span>{key === 'unlimited' && <InfoPopover label={t('billing.unlimited')}>{t('billing.dailyHelp', { count: view.receiptDailyUploadLimit ?? 20 })}</InfoPopover>}</li>)}</ul></section></div>
+                    <AverioButton aria-expanded={preview} onClick={() => { setPreview(value => !value); if (!preview) void billingActions.engagement(householdId, 'benefit_preview').catch(() => undefined); }}>{t('billing.preview')}</AverioButton>
+                    {preview && <div className="space-y-4 rounded-xl border border-emerald-200 p-4 dark:border-emerald-800"><p className="text-xs font-semibold">{t('billing.previewExample')}</p>
+                        {['previewCompare', 'previewForecast', 'previewExport'].map(key => <section key={key}><h4 className="flex items-center gap-1 font-bold" aria-label={t('billing.' + key)}>{t('billing.' + key)}<InfoPopover label={t('billing.' + key)}>{t('billing.' + key + 'Help')}</InfoPopover></h4></section>)}
+                        <div className="space-y-2 text-sm"><div className="flex justify-between gap-2"><span>{t('billing.previousMonth')}</span><span>{new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(600)}</span></div><div className="h-3 w-full rounded bg-slate-300 dark:bg-slate-600" /><div className="flex justify-between gap-2"><span>{t('billing.currentMonth')}</span><span>{new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(480)}</span></div><div className="h-3 w-4/5 rounded bg-emerald-500" /></div>
+                    </div>}
+                </Comparison>
             </AverioCard>
             {!!checkoutId && !unrelated && <AverioCard className="space-y-3 p-5">
                 <h3 className="font-bold">{t('billing.checkout')}</h3>
@@ -187,7 +200,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                 {view.checkoutEnabled && !checkout.isError && (view.currentCheckoutId === checkoutId || checkout.data?.status === 'Open' || checkout.data?.status === 'Pending')
                     && <AverioButton disabled={!writable} onClick={() => setChoice({ kind: 'cancelCheckout', id: checkoutId })}>{t('billing.cancelCheckout')}</AverioButton>}
             </AverioCard>}
-            <div className="grid items-start gap-5 lg:grid-cols-2">
+            <div>
                 <AverioCard className="space-y-4 p-5 sm:p-6">
                     <h3 className="text-lg font-bold" aria-label={t('billing.manager')}>{t('billing.manager')} <InfoPopover label={t('billing.manager')}>{t('billing.managerHelp')}</InfoPopover></h3>
                     {(view.status === 'Free' || view.status === 'Pending' || view.canStartCheckout || view.canAccept) && <ol className="grid gap-2 text-sm" aria-label={t('billing.setupTitle')}>{['setupChoose', 'setupAccept', 'setupPay'].map((key, index) => {
@@ -208,18 +221,6 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                     </form>}
                     {!view.isBillingManager && !view.canAccept && view.status === 'Free' && <p className="text-sm">{t(view.canNominate ? 'billing.ownerWait' : 'billing.memberWait')}</p>}
                     {view.status !== 'Free' && <p className="text-sm">{t('billing.existingPayer')}</p>}
-                </AverioCard>
-                <AverioCard className="space-y-4 p-5 sm:p-6">
-                    <h3 className="text-lg font-bold">{t('billing.compare')}</h3>
-                    <div className="grid gap-5 sm:grid-cols-2"><section className="space-y-3"><h4 className="font-bold">{t('billing.free')}</h4><ul className="space-y-2 text-sm">{['basic', 'goals', 'sharing', 'allowance'].map(key => <li key={key} className="flex items-start gap-2"><ConceptIcon name="check" />{t('billing.' + key)}</li>)}</ul></section>
-                        <section className="space-y-3"><h4 className="flex items-center gap-2 font-bold"><span className="text-amber-600 dark:text-amber-300"><ConceptIcon name="crown" /></span>{t('billing.premium')}</h4>
-                            <p className="text-xl font-bold">{t('billing.monthly', { price })}</p><p className="text-xs text-slate-600 dark:text-slate-300">{t('billing.taxes')}</p>
-                            <ul className="space-y-2 text-sm">{['unlimited', 'insights', 'exports'].map(key => <li className="flex items-start gap-2" key={key}><ConceptIcon name="check" /><span>{t('billing.' + key)}</span>{key === 'unlimited' && <InfoPopover label={t('billing.unlimited')}>{t('billing.dailyHelp', { count: view.receiptDailyUploadLimit ?? 20 })}</InfoPopover>}</li>)}</ul></section></div>
-                    <AverioButton aria-expanded={preview} onClick={() => { setPreview(value => !value); if (!preview) void billingActions.engagement(householdId, 'benefit_preview').catch(() => undefined); }}>{t('billing.preview')}</AverioButton>
-                    {preview && <div className="space-y-4 rounded-xl border border-emerald-200 p-4 dark:border-emerald-800"><p className="text-xs font-semibold">{t('billing.previewExample')}</p>
-                        {['previewCompare', 'previewForecast', 'previewExport'].map(key => <section key={key}><h4 className="flex items-center gap-1 font-bold" aria-label={t('billing.' + key)}>{t('billing.' + key)}<InfoPopover label={t('billing.' + key)}>{t('billing.' + key + 'Help')}</InfoPopover></h4></section>)}
-                        <div className="space-y-2 text-sm"><div className="flex justify-between gap-2"><span>{t('billing.previousMonth')}</span><span>{new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(600)}</span></div><div className="h-3 w-full rounded bg-slate-300 dark:bg-slate-600" /><div className="flex justify-between gap-2"><span>{t('billing.currentMonth')}</span><span>{new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(480)}</span></div><div className="h-3 w-4/5 rounded bg-emerald-500" /></div>
-                    </div>}
                 </AverioCard>
             </div>
         </>}

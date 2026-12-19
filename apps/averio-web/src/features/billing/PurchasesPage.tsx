@@ -12,8 +12,9 @@ import { AverioDialog } from '../../shared/components/ui/AverioDialog';
 import { InfoPopover } from '../../shared/components/ui/InfoPopover';
 import { billingActions, billingKeys, hostedBillingUrl } from './billingApi';
 import { useBillingSession } from './useBillingSession';
+import { ProfileNavigation } from '../profile/ProfileNavigation';
 
-export function PurchasesPage({ userId, onboardingRequired, returned }: { userId: string; onboardingRequired: boolean; returned: boolean }) {
+export function PurchasesPage({ userId, onboardingRequired, returned, embedded = false }: { userId: string; onboardingRequired: boolean; returned: boolean; embedded?: boolean }) {
     const { t, i18n } = useTranslation();
     const cache = useQueryClient();
     const isCurrentSession = useBillingSession();
@@ -61,12 +62,16 @@ export function PurchasesPage({ userId, onboardingRequired, returned }: { userId
     const date = (value: string | null) => value ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : t('billing.dateUnknown');
     const rows = purchases.data?.pages.flat() ?? [];
     const busy = action.isPending;
-    return <div className="min-h-dvh bg-[#F5F7FA] px-4 py-6 text-[#152033] dark:bg-[#07111F] dark:text-[#F3F6FA] sm:px-6">
-        <div className="mx-auto max-w-4xl space-y-5">
-            <header className="flex flex-wrap items-center justify-between gap-3"><AverioBrand /><ConceptPreferences /></header>
-            <div className="flex flex-wrap items-center justify-between gap-3"><Link to={onboardingRequired ? '/onboarding' : '/app/premium'} className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-emerald-700 underline focus-visible:outline-2 dark:text-emerald-300">{t('billing.backApp')}</Link>
-                <AverioButton disabled={purchases.isFetching || busy} onClick={() => { restartWatch(); void purchases.refetch(); }}>{t('billing.refresh')}</AverioButton></div>
-            <h1 className="text-2xl font-bold" aria-label={t('billing.purchases')}>{t('billing.purchases')} <InfoPopover label={t('billing.purchases')}>{t('billing.purchasesHelp')}</InfoPopover></h1>
+    const Heading = embedded ? 'h2' : 'h1';
+    return <div className={embedded ? 'mx-auto max-w-6xl space-y-5 text-[#152033] dark:text-[#F3F6FA]' : 'min-h-dvh bg-[#F5F7FA] px-4 py-6 text-[#152033] dark:bg-[#07111F] dark:text-[#F3F6FA] sm:px-6'}>
+        <div className={embedded ? 'space-y-5' : 'mx-auto max-w-4xl space-y-5'}>
+            {!embedded && <header className="flex flex-wrap items-center justify-between gap-3"><AverioBrand /><ConceptPreferences /></header>}
+            <header className="flex flex-wrap items-center justify-between gap-3">
+                <Heading className="text-2xl font-bold" aria-label={t('billing.purchases')}>{t('billing.purchases')} <InfoPopover label={t('billing.purchases')}>{t('billing.purchasesHelp')}</InfoPopover></Heading>
+                <AverioButton disabled={purchases.isFetching || busy} onClick={() => { restartWatch(); void purchases.refetch(); }}>{t('billing.refresh')}</AverioButton></header>
+            <div className={embedded ? 'grid items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]' : ''}>
+            {embedded && <AverioCard className="p-3 lg:sticky lg:top-24"><ProfileNavigation active="purchases" /></AverioCard>}
+            <div className="min-w-0 space-y-5">
             {returned && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm dark:bg-emerald-950">{t('billing.returned')}</p>}
             {purchases.isPending && <p role="status">{t('billing.loading')}</p>}
             {purchases.isError && <AverioCard className="space-y-3 p-5"><p role="alert">{t('billing.loadError')}</p><AverioButton disabled={purchases.isFetching || busy} onClick={() => void purchases.refetch()}>{t('billing.retry')}</AverioButton></AverioCard>}
@@ -75,8 +80,9 @@ export function PurchasesPage({ userId, onboardingRequired, returned }: { userId
             {purchases.isSuccess && rows.length === 0 && <AverioCard className="space-y-3 p-8 text-center">
                 <svg aria-hidden="true" focusable="false" viewBox="0 0 120 90" className="mx-auto h-24 w-32 text-emerald-500"><rect x="20" y="12" width="80" height="65" rx="13" fill="currentColor" opacity=".1" /><path d="M38 52h44M38 62h26M40 25l10 9 10-17 10 17 10-9-5 20H45Z" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" /></svg>
                 <h2 className="text-xl font-bold">{t('billing.noPurchases')}</h2><p className="mx-auto max-w-md text-sm">{t('billing.noPurchasesHelp')}</p>
-                <Link to={onboardingRequired ? '/onboarding' : '/app/premium'} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2">{t('billing.backApp')}</Link>
+                <Link to={onboardingRequired ? '/onboarding' : '/app/premium'} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2">{t(onboardingRequired ? 'billing.backApp' : 'billing.viewPlan')}</Link>
             </AverioCard>}
+            {!embedded && rows.length > 0 && <Link to={onboardingRequired ? '/onboarding' : '/app/premium'} className="inline-flex min-h-11 items-center rounded-xl px-2 text-sm font-semibold text-emerald-700 underline dark:text-emerald-300">{t('billing.backApp')}</Link>}
             {rows.map(row => <AverioCard key={row.id} className="space-y-4 p-5 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3"><h2 className="break-words text-lg font-bold">{row.householdLabel}</h2><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold dark:bg-slate-800">{t(row.isCurrent ? 'billing.current' : 'billing.history')}</span></div>
                 {row.environment === 'sandbox' && <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">{t('billing.sandbox')}</p>}
@@ -92,6 +98,8 @@ export function PurchasesPage({ userId, onboardingRequired, returned }: { userId
                 actions={<><AverioButton disabled={busy} onClick={() => setTarget(undefined)}>{t('billing.close')}</AverioButton><AverioButton variant="danger" disabled={busy} onClick={() => action.mutate({ kind: 'cancel', id: target.id })}>{t(busy ? 'billing.busy' : 'billing.confirm')}</AverioButton></>}>
                 <p className="mb-3 break-words font-semibold">{target.label}</p><p>{t('billing.cancelConsent')}</p>
             </AverioDialog>}
+            </div>
+            </div>
         </div>
     </div>;
 }

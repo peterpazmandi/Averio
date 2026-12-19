@@ -1,23 +1,20 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation, useNavigate } from '@tanstack/react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { QRCodeSVG } from 'qrcode.react';
 import { useAuth } from '../authentication/context/AuthProvider';
 import { AverioButton } from '../../shared/components/ui/AverioButton';
 import { AverioCard } from '../../shared/components/ui/AverioCard';
 import { AverioField, AverioInput, AverioSelect } from '../../shared/components/ui/AverioFormControls';
-import { AverioSectionSelect } from '../../shared/components/ui/AverioSectionSelect';
-import { ConceptIcon } from '../../shared/components/concept/ConceptIcon';
+import { ProfileNavigation } from './ProfileNavigation';
+import { profileSections as sections, type ProfileSection } from './profileSections';
 import { PasswordField } from '../../shared/components/PasswordField';
 import { profileApi, type UserProfile } from './profileApi';
 import { profileKeys, profileQueries } from './profileQueries';
 import { ProfileAvatar } from './ProfileAvatar';
 import { PasskeySettings } from './PasskeySettings';
 
-type ProfileSection = 'personal' | 'password' | 'mfa' | 'passkeys' | 'sessions';
-const sections: ProfileSection[] = ['personal', 'password', 'mfa', 'passkeys', 'sessions'];
-const menuIcons = { personal: 'profile', password: 'lock', mfa: 'check', passkeys: 'lock', sessions: 'accounts' } as const;
 function decodeSection(hash: string): ProfileSection {
     const section = hash.replace(/^#?profile-/, '');
     return sections.find(item => item === section) ?? 'personal';
@@ -112,33 +109,15 @@ function ProfileSettingsPage({ userId, profile }: { userId: string; profile: Use
     const initials = displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 
     return <div className="mx-auto max-w-6xl space-y-5 text-[#152033] dark:text-[#F3F6FA]">
-        <header><Link to="/purchases" className="float-right inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-emerald-700 underline dark:text-emerald-300">{t('billing.purchases')}</Link><h2 className="text-2xl font-bold tracking-tight">{t('profile.title')}</h2><p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t('profile.description')}</p></header>
+        <header><h2 className="text-2xl font-bold tracking-tight">{t('profile.title')}</h2><p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t('profile.description')}</p></header>
         <div className="grid items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
-        <AverioCard role="navigation" aria-label={t('profile.sections')} className="p-3 lg:sticky lg:top-24">
+        <AverioCard className="p-3 lg:sticky lg:top-24">
             <div className="flex items-center gap-3 border-b border-slate-200 px-2 pb-4 dark:border-slate-700">
                 <ProfileAvatar userId={userId} initials={initials} className="grid size-12 shrink-0 place-items-center rounded-xl bg-slate-800 text-sm font-bold text-white" />
                 <div className="min-w-0"><p className="truncate text-sm font-bold">{displayName}</p><p className="truncate text-xs text-slate-500 dark:text-slate-400">{profile.email}</p></div>
             </div>
             <div className="px-2 py-3"><span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${profile.emailVerified ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' : 'bg-amber-100 text-amber-800'}`}>{t(profile.emailVerified ? 'profile.verified' : 'profile.notVerified')}</span></div>
-            <div className="lg:hidden"><AverioSectionSelect label={t('profile.sections')} value={activeSection}
-                items={sections.map(section => ({ value: section, label: t('profile.nav.' + section), icon: menuIcons[section] }))}
-                onChange={selectSection} /></div>
-            <div className="hidden gap-2 lg:grid">
-                {sections.map(section => {
-                    const selected = activeSection === section;
-                    return <a key={section} href={'#profile-' + section} aria-current={selected ? 'page' : undefined}
-                        onClick={event => {
-                            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                            event.preventDefault(); selectSection(section);
-                        }}
-                        className={`group flex min-h-12 w-full items-center gap-3 rounded-xl border-l-[3px] px-3 py-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary-500 ${selected
-                            ? 'border-l-emerald-500 bg-emerald-100 font-bold text-emerald-900 shadow-sm ring-1 ring-emerald-300/60 dark:bg-emerald-950 dark:text-emerald-100 dark:ring-emerald-800'
-                            : 'border-l-transparent font-medium hover:bg-emerald-50 dark:hover:bg-emerald-900/30'}`}>
-                        <span className={selected ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}><ConceptIcon name={menuIcons[section]} /></span>
-                        <span className="min-w-0 text-left"><span className="block">{t('profile.nav.' + section)}</span><span className="mt-0.5 block text-[11px] font-normal leading-snug text-slate-600 dark:text-slate-300">{t('profile.navHelp.' + section)}</span></span>
-                    </a>;
-                })}
-            </div>
+            <ProfileNavigation active={activeSection} onSelect={selectSection} />
         </AverioCard>
 
         <div className="min-w-0 space-y-4">

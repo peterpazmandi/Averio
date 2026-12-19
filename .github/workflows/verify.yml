@@ -262,6 +262,11 @@ jobs:
           node tests/billing.browser.mjs
           node tests/billing-recovery.browser.mjs
 
+      - name: Verify billing profile navigation
+        timeout-minutes: 5
+        working-directory: apps/averio-web
+        run: node tests/billing-navigation.browser.mjs
+
       - name: Verify XLSX import browser flows
         timeout-minutes: 10
         working-directory: apps/averio-web

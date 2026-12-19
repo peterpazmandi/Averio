@@ -1,5 +1,10 @@
 # Averio Current State
 
+2026-12-19 billing navigation update: Premium uses one Household plan card for access, usage
+and plan comparison, followed by billing-manager setup. My purchases lives in the shared Profile
+section menu and mobile picker. Active members retain AppShell; former payers retain standalone
+user-scoped access. Empty states and contextual original-payer links are localized. See ADR-073.
+
 ## Premium billing UI - 2026-12-17
 
 2026-12-18 update: Stripe requests now pin `2026-12-16.endive`, with modern invoice/payment

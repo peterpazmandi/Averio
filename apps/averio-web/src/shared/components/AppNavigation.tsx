@@ -1,9 +1,10 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { ConceptIcon } from './concept/ConceptIcon';
 
 export function AppNavigation({ onNavigate }: { onNavigate?: () => void }) {
     const { t } = useTranslation();
+    const purchasesOpen = useRouterState({ select: state => state.location.pathname === '/purchases' });
 
     return (
         <nav className="av-nav" aria-label={t('app.navigation.label')}>
@@ -67,7 +68,7 @@ export function AppNavigation({ onNavigate }: { onNavigate?: () => void }) {
             <Link to="/app/premium" className="av-nav-item" activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
                 <span className="text-amber-400"><ConceptIcon name="crown" /></span>{t('billing.title')}
             </Link>
-            <Link to="/app/profile" className="av-nav-item"
+            <Link to="/app/profile" className={`av-nav-item${purchasesOpen ? ' active' : ''}`} aria-current={purchasesOpen ? 'location' : undefined}
                 activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
                 <ConceptIcon name="profile" />{t('concept.nav.profile')}
             </Link>

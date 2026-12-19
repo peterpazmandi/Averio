@@ -1,6 +1,6 @@
 # Premium billing UI: local and integration testing
 
-PR4 adds **Premium** in Averio's navigation and **My purchases** in Premium, Profile and onboarding. It uses PR3's sandbox backend. The offer is **USD 9.90 per household per month, tax included**. This implementation deliberately supports test payments only. The review update requires migration **20261218135910_StripeEndiveCheckoutContract** on API and Worker before startup; the standard explicit migration deployment applies it.
+PR4 adds **Premium** in Averio's navigation and **My purchases** as a separate entry in the **Profile** section menu (mobile: the Profile section picker). Users without a household retain access from onboarding or directly at `/purchases`. It uses PR3's sandbox backend. The offer is **USD 9.90 per household per month, tax included**. This implementation deliberately supports test payments only. The review update requires migration **20261218135910_StripeEndiveCheckoutContract** on API and Worker before startup; the standard explicit migration deployment applies it.
 
 Use the English interface while following the button names below: open the language selector and choose **English**. Repeat the layout checks in German and Hungarian afterwards.
 
@@ -175,7 +175,7 @@ Stripe return URLs intentionally use the existing **`Email:FrontendBaseUrl`** co
 **Expected:** **Premium is available**, a paid-period end date, unlimited receipt scans, and an active subscription. A verified-return confirmation appears only when the checkout belongs to this household, is completed, and the server reports paid Premium access. A query string alone is not proof of payment.
 
 13. In Stripe Dashboard, keep **Averio Local** selected, open **Payments**, and open the test payment. Check USD 9.90 and the associated subscription/customer.
-14. Back in Averio, click **My purchases**. Your purchase appears with the household label and dates. Click **Manage in Stripe** and verify invoices/payment methods are hosted at **billing.stripe.com**. Return to Averio using the portal's return link.
+14. Back in Averio, click **Profile → My purchases** (mobile: open Profile and select My purchases in the section picker), or use **Manage my subscription** in the Household plan card as the original payer. Your purchase appears with the household label and dates. The normal sidebar/header remain visible for active members. Click **Manage in Stripe** and verify invoices/payment methods are hosted at **billing.stripe.com**. Return to Averio using the portal's return link.
 15. Open Statistics and verify entitled reports work. If receipt scanning is configured separately, verify its quota indicates unlimited access. Billing does not enable an otherwise disabled receipt scanner.
 
 ## 5. Abandonment, decline and cancellation
@@ -270,6 +270,14 @@ For renewal failure, grace expiry, recovery, full/partial refund and dispute sce
 For the API upgrade, also follow [Endive upgrade checks](stripe-billing.md#endive-upgrade-checks): confirm the request and destination pin, restricted-key Invoice Payments/PaymentIntents permissions, and a fresh successful purchase. Known legacy Session IDs remain recoverable; an unknown legacy creation outcome becomes **NeedsReview** and keeps its reservation. Do not remove that row to force a purchase. Deployment adds one contract-version column and preserves existing cancellation recovery data.
 
 ### Review-update acceptance clicks (local and integration)
+
+Navigation/layout acceptance: open **Premium** and check that **Household plan** contains access,
+usage and the Free/Premium comparison, followed by a separate **Billing manager** card. A Free
+household has no empty paid dates; a Premium household can expand the comparison. Open
+**Profile → My purchases** (mobile: use the section picker), verify the normal app navigation stays
+visible, and use **View household plan** from the empty state. As the original payer, check the
+contextual **Manage my subscription** link in the plan card. As a former payer without a household,
+open `/purchases` directly and verify the standalone page still lets you manage your own purchase.
 
 Use a new unpaid synthetic household for the guided setup:
 
