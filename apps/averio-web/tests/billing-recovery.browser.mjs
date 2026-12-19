@@ -17,7 +17,7 @@ try {
     browser = await chromium.launch({ channel: 'chrome', headless: true });
     async function setup() {
         const page = await browser.newPage();
-        const model = { view: state(), reads: [], hosted: [], create: async () => ({ id, status: 'Open', householdId: 'home', checkoutUrl: 'https://checkout.stripe.com/c/pay/fixture' }), portal: async () => ({ url: 'https://billing.stripe.com/p/session/fixture' }) };
+        const model = { view: state(), reads: [], hosted: [], beforeRead: async () => {}, create: async () => ({ id, status: 'Open', householdId: 'home', checkoutUrl: 'https://checkout.stripe.com/c/pay/fixture' }), portal: async () => ({ url: 'https://billing.stripe.com/p/session/fixture' }) };
         await page.addInitScript(() => localStorage.setItem('i18nextLng', 'en'));
         await page.route(/https:\/\/(checkout|billing)\.stripe\.com\//, route => { model.hosted.push(route.request().url()); return route.fulfill({ contentType: 'text/html', body: '<p>Intercepted hosted page</p>' }); });
         await page.route('**/api/v1/**', async route => {
@@ -30,6 +30,7 @@ try {
             if (pathname.endsWith('/manager-nomination')) { model.view = { ...model.view, canAccept: true, version: id }; return route.fulfill({ status: 204 }); }
             if (pathname.endsWith('/manager')) { model.view = { ...model.view, canAccept: false, isBillingManager: true, canStartCheckout: true }; return route.fulfill({ status: 204 }); }
             model.reads.push(pathname);
+            await model.beforeRead(pathname);
             if (pathname.includes('/billing/checkouts/')) return json({ id: pathname.split('/').at(-1), householdId: 'home', checkoutUrl: null, status: pathname.endsWith(old) ? 'Expired' : model.view.premium ? 'Completed' : 'Pending' });
             if (pathname.endsWith('/billing/purchases')) return json([{ ...model.view, id, householdLabel: 'Own purchase', environment: 'sandbox', isCurrent: true }]);
             if (pathname.endsWith('/billing')) return json(model.view);
@@ -41,6 +42,35 @@ try {
     async function start(page) {
         await page.getByRole('button', { name: /^(Start monthly subscription|Continue checkout)$/ }).click();
         await page.getByRole('dialog').getByRole('button', { name: 'Continue to Stripe', exact: true }).click();
+    }
+    // Hold actual automatic requests open: background fetches must not change button availability.
+    for (const purchases of [false, true]) {
+        const { page, model } = await setup();
+        model.view.currentCheckoutId = id;
+        await page.goto(base + (purchases ? '&purchases=1&billing=return' : ''));
+        const refresh = page.getByRole('button', { name: 'Refresh status', exact: true });
+        await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Refresh status' && !b.disabled));
+        const checkout = page.getByRole('button', { name: 'Continue checkout', exact: true });
+        let release, arrived;
+        const blocked = new Promise(resolve => release = resolve);
+        const started = new Promise(resolve => arrived = resolve);
+        const matches = path => path.endsWith(purchases ? '/billing/purchases' : '/billing');
+        model.beforeRead = async path => { if (matches(path)) { arrived(); await blocked; } };
+        await started;
+        assert.equal(await refresh.isEnabled(), true, 'Polling leaves Refresh status enabled');
+        if (!purchases) assert.equal(await checkout.isEnabled(), true, 'Polling leaves Continue checkout enabled');
+        const response = page.waitForResponse(r => matches(new URL(r.url()).pathname));
+        release(); await response;
+        let finish;
+        const manual = new Promise(resolve => finish = resolve);
+        model.beforeRead = async path => { if (matches(path)) await manual; };
+        await refresh.click();
+        assert.equal(await refresh.isDisabled(), true, 'Explicit refresh has one stable busy state');
+        if (!purchases) assert.equal(await checkout.isDisabled(), true, 'Manual refresh prevents conflicting actions');
+        finish();
+        await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Refresh status' && !b.disabled));
+        if (!purchases) assert.equal(await checkout.isEnabled(), true);
+        await page.close();
     }
     // Both navigation and identity invalidation suppress late redirects; no real Stripe request is made.
     for (const change of ['Leave billing page', 'Change session']) for (const portal of [false, true]) {

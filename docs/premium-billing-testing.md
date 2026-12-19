@@ -279,6 +279,12 @@ visible, and use **View household plan** from the empty state. As the original p
 contextual **Manage my subscription** link in the plan card. As a former payer without a household,
 open `/purchases` directly and verify the standalone page still lets you manage your own purchase.
 
+While a checkout is pending, watch several automatic status polls in the Network tab: **Refresh status**
+and **Continue checkout** must stay enabled without fading on each request. Click **Refresh status**:
+the controls should disable for that explicit refresh, then become available again. Repeat the
+background/manual refresh check on **My purchases** after a portal return. Request errors must still
+show an error state and block unsafe billing actions.
+
 Use a new unpaid synthetic household for the guided setup:
 
 1. Open **Premium → Billing manager → I will pay for our household**.

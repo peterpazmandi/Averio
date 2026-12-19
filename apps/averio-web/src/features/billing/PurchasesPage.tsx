@@ -36,6 +36,7 @@ export function PurchasesPage({ userId, onboardingRequired, returned, embedded =
         refetchInterval: query => !pollExpired && !query.state.error && (returned
             || query.state.data?.pages.some(page => page.some(row => row.cancellationRequested && !row.cancellationConfirmed))) ? 5_000 : false,
     });
+    const manualRefresh = useMutation({ mutationFn: async () => { restartWatch(); await purchases.refetch(); } });
     const action = useMutation({
         retry: false, gcTime: 0,
         mutationFn: async ({ kind, id }: { kind: 'portal' | 'cancel'; id: string }) => {
@@ -61,20 +62,20 @@ export function PurchasesPage({ userId, onboardingRequired, returned, embedded =
     const locale = i18n.resolvedLanguage ?? i18n.language;
     const date = (value: string | null) => value ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : t('billing.dateUnknown');
     const rows = purchases.data?.pages.flat() ?? [];
-    const busy = action.isPending;
+    const busy = action.isPending || manualRefresh.isPending;
     const Heading = embedded ? 'h2' : 'h1';
     return <div className={embedded ? 'mx-auto max-w-6xl space-y-5 text-[#152033] dark:text-[#F3F6FA]' : 'min-h-dvh bg-[#F5F7FA] px-4 py-6 text-[#152033] dark:bg-[#07111F] dark:text-[#F3F6FA] sm:px-6'}>
         <div className={embedded ? 'space-y-5' : 'mx-auto max-w-4xl space-y-5'}>
             {!embedded && <header className="flex flex-wrap items-center justify-between gap-3"><AverioBrand /><ConceptPreferences /></header>}
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <Heading className="text-2xl font-bold" aria-label={t('billing.purchases')}>{t('billing.purchases')} <InfoPopover label={t('billing.purchases')}>{t('billing.purchasesHelp')}</InfoPopover></Heading>
-                <AverioButton disabled={purchases.isFetching || busy} onClick={() => { restartWatch(); void purchases.refetch(); }}>{t('billing.refresh')}</AverioButton></header>
+                <AverioButton disabled={purchases.isPending || busy} onClick={() => manualRefresh.mutate()}>{t('billing.refresh')}</AverioButton></header>
             <div className={embedded ? 'grid items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]' : ''}>
             {embedded && <AverioCard className="p-3 lg:sticky lg:top-24"><ProfileNavigation active="purchases" /></AverioCard>}
             <div className="min-w-0 space-y-5">
             {returned && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm dark:bg-emerald-950">{t('billing.returned')}</p>}
             {purchases.isPending && <p role="status">{t('billing.loading')}</p>}
-            {purchases.isError && <AverioCard className="space-y-3 p-5"><p role="alert">{t('billing.loadError')}</p><AverioButton disabled={purchases.isFetching || busy} onClick={() => void purchases.refetch()}>{t('billing.retry')}</AverioButton></AverioCard>}
+            {purchases.isError && <AverioCard className="space-y-3 p-5"><p role="alert">{t('billing.loadError')}</p><AverioButton disabled={busy} onClick={() => manualRefresh.mutate()}>{t('billing.retry')}</AverioButton></AverioCard>}
             {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
             {notice && <p role="status" className="text-sm text-emerald-800 dark:text-emerald-200">{notice}</p>}
             {purchases.isSuccess && rows.length === 0 && <AverioCard className="space-y-3 p-8 text-center">

@@ -74,6 +74,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
         await cache.invalidateQueries({ queryKey: billingKeys.all(userId) });
         await household.refetch();
     };
+    const manualRefresh = useMutation({ mutationFn: refresh });
     const action = useMutation({
         retry: false, gcTime: 0,
         mutationFn: async (target: Action) => {
@@ -123,8 +124,9 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
     const price = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(9.90);
     const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : t('billing.dateUnknown');
     const view = summary.data;
-    const busy = action.isPending;
-    const writable = !!view && !summary.isError && !summary.isFetching && !busy;
+    const busy = action.isPending || manualRefresh.isPending;
+    // Polling keeps the last verified view usable; versioned mutations still reject stale changes.
+    const writable = !!view && !summary.isError && !busy;
     const unrelated = !!checkout.data && checkout.data.householdId !== householdId;
     const verifiedReturn = search.billing === 'success' && !unrelated && checkout.data?.householdId === householdId
         && checkout.data.status === 'Completed' && view?.premium && !!view.paidThrough;
@@ -143,10 +145,10 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                 <InfoPopover label={t('billing.title')}>{t('billing.description')}</InfoPopover>
             </h2>
             <div className="flex flex-wrap gap-2">
-                <AverioButton disabled={summary.isFetching || busy} onClick={() => void refresh()}>{t('billing.refresh')}</AverioButton></div>
+                <AverioButton disabled={summary.isPending || busy} onClick={() => manualRefresh.mutate()}>{t('billing.refresh')}</AverioButton></div>
         </header>
         {summary.isPending && <p role="status">{t('billing.loading')}</p>}
-        {(summary.isError || household.isError) && <AverioCard className="space-y-3 p-5"><p role="alert">{t('billing.loadError')}</p><AverioButton disabled={busy || summary.isFetching} onClick={() => void refresh()}>{t('billing.retry')}</AverioButton></AverioCard>}
+        {(summary.isError || household.isError) && <AverioCard className="space-y-3 p-5"><p role="alert">{t('billing.loadError')}</p><AverioButton disabled={busy} onClick={() => manualRefresh.mutate()}>{t('billing.retry')}</AverioButton></AverioCard>}
         {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
         {notice && <p role="status" className="text-sm text-emerald-800 dark:text-emerald-200">{notice}</p>}
         {view && <>
