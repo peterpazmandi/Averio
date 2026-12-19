@@ -172,8 +172,8 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasColumnName("created_at");
 
                     b.Property<decimal>("Delta")
-                        .HasPrecision(28, 4)
-                        .HasColumnType("numeric(28,4)")
+                        .HasPrecision(29, 4)
+                        .HasColumnType("numeric(29,4)")
                         .HasColumnName("delta");
 
                     b.Property<DateOnly>("EffectiveDate")

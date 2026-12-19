@@ -78,8 +78,8 @@ internal static partial class DecimalAmountMapper
     private static partial Regex BalancePattern();
 
     // A derived balance can exceed the editable 15-digit target after many movements.
-    // Up to 23 integer digits and four fractional digits remain exact in .NET decimal;
-    // the correction delta has room for a carry into its 24th integer digit.
-    [GeneratedRegex(@"\A-?(?:0|[1-9][0-9]{0,22})(?:\.[0-9]{1,4})?\z")]
+    // Up to 24 integer digits and four fractional digits remain exact in .NET decimal;
+    // the correction delta has room for a carry into its 25th integer digit.
+    [GeneratedRegex(@"\A-?(?:0|[1-9][0-9]{0,23})(?:\.[0-9]{1,4})?\z")]
     private static partial Regex ExpectedBalancePattern();
 }

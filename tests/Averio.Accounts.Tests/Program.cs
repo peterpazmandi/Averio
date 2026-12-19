@@ -194,6 +194,19 @@ await Test("Balance corrections preserve the starting balance and append auditab
     await handler.SetBalanceAsync(f.Household.Id, f.Account.Id, 150m, balance.Current, f.Account.UpdatedAt, default);
     Check(balance.Current == 150m && changes.Items.Count == 2 && changes.Items.Last().Delta == -50m);
 });
+await Test("Large derived balances produce an exact correction delta", async () => {
+    var f = new Fixture();
+    var changes = new Changes();
+    changes.Add(AccountChange.Record(f.Household.Id, f.Account.Id, f.Member.Id, "Balance",
+        null, null, null, 100000000000000000000000m, new(2026, 9, 19), f.Now));
+    var balance = new Balance(f.Account, changes);
+    var before = balance.Current;
+    var handler = new AccountChangeHandler(f.User, f.Households, f.Accounts,
+        changes, balance, f.Work, null!, f.Clock);
+    await handler.SetBalanceAsync(f.Household.Id, f.Account.Id, 0m, before, f.Account.UpdatedAt, default);
+    Check(before == 100000000000000000000123.4567m);
+    Check(changes.Items.Last().Delta == -before && balance.Current == 0m);
+});
 await Test("Future opening dates report a business rule without writing a correction", async () => {
     var f = new Fixture();
     f.Accounts.Value = Account.Create(f.Household.Id, [f.Member.Id], "Future",
