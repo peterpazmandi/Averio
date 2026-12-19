@@ -24,7 +24,7 @@ export interface SetAccountBalanceRequest {
      */
     balance: string;
     /**
-     *
+     * 
      */
     expectedBalance: string;
     /**
