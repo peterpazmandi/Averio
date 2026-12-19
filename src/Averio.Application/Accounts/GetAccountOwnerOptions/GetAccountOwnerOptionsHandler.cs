@@ -18,7 +18,7 @@ public sealed class GetAccountOwnerOptionsHandler(
         var household = await householdRepository.GetByIdForUserAsync(
             householdId, userId, cancellationToken)
             ?? throw new NotFoundException("household", householdId);
-        var membership = household.Members.Single(member => member.UserId == userId);
+        var membership = household.Members.Single(member => member.UserId == userId && member.LeftAtUtc is null);
         var names = await memberDirectory.GetAsync(household, cancellationToken);
 
         return new AccountOwnerOptionsResult(

@@ -23,7 +23,7 @@ namespace Averio.Infrastructure.Persistence.Migrations
                     field = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
                     before = table.Column<string>(type: "text", nullable: true),
                     after = table.Column<string>(type: "text", nullable: true),
-                    delta = table.Column<decimal>(type: "numeric(21,4)", precision: 21, scale: 4, nullable: false),
+                    delta = table.Column<decimal>(type: "numeric(28,4)", precision: 28, scale: 4, nullable: false),
                     effective_date = table.Column<DateOnly>(type: "date", nullable: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },

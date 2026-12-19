@@ -36,6 +36,11 @@ path. Creating a fictitious income or expense would distort financial reports.
   statement and therefore one committed snapshot. The correction response
   returns the exact committed account version; an editor advances a local
   details draft only when its base version matches the correction's base.
+- The correction endpoint accepts a derived reviewed balance wider than an
+  editable target, while retaining four decimal places. The stored delta has
+  enough precision for the full supported reviewed range and opposite-signed
+  target. Conflict recovery accepts exactly the balance displayed to the user;
+  a successful correction remains successful if the later detail refresh fails.
 
 ## Consequences
 

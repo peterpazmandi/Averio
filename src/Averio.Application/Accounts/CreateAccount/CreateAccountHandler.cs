@@ -34,7 +34,7 @@ public sealed class CreateAccountHandler(
         }
 
         var membership = household.Members.Single(
-            member => member.UserId == userId);
+            member => member.UserId == userId && member.LeftAtUtc is null);
 
         var account = await accountCreator.CreateAsync(
             command,

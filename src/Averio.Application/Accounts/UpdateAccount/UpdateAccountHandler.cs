@@ -25,7 +25,7 @@ public sealed class UpdateAccountHandler(
         var household = await householdRepository.GetByIdForUserAsync(
             command.HouseholdId, userId, cancellationToken)
             ?? throw new NotFoundException("household", command.HouseholdId);
-        var membership = household.Members.Single(member => member.UserId == userId);
+        var membership = household.Members.Single(member => member.UserId == userId && member.LeftAtUtc is null);
         var account = await accountRepository.GetVisibleByIdAsync(
             household.Id, membership.Id, command.AccountId, cancellationToken)
             ?? throw new NotFoundException("account", command.AccountId);

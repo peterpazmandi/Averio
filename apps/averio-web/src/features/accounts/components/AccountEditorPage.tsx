@@ -25,7 +25,8 @@ function AccountEditor({ userId, householdId, accountId }: { userId: string; hou
     const detail = useQuery({ ...accountsQueries.detail(userId, householdId, accountId ?? ''), enabled: !!accountId, retry: false });
     const mutations = useAccountMutations(userId, householdId);
     const pending = owners.isPending || (!!accountId && detail.isPending);
-    const error = owners.error || (accountId ? detail.error : null);
+    // Keep the committed account visible when a background refresh fails.
+    const error = (!owners.data && owners.error) || (accountId && !detail.data ? detail.error : null);
     const account = accountId ? detail.data : undefined;
     const canEdit = !account || (account.status === 'Active' && !account.cutoverAtUtc && (account.scope === 'Household'
         || account.owners.some(owner => owner.householdMemberId === owners.data?.currentMemberId)));

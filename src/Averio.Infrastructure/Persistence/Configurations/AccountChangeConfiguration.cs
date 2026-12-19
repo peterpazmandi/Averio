@@ -19,7 +19,7 @@ public sealed class AccountChangeConfiguration : IEntityTypeConfiguration<Accoun
         b.Property(x => x.Field).HasColumnName("field").HasMaxLength(50);
         b.Property(x => x.Before).HasColumnName("before");
         b.Property(x => x.After).HasColumnName("after");
-        b.Property(x => x.Delta).HasColumnName("delta").HasPrecision(21, 4);
+        b.Property(x => x.Delta).HasColumnName("delta").HasPrecision(28, 4);
         b.Property(x => x.EffectiveDate).HasColumnName("effective_date");
         b.Property(x => x.CreatedAt).HasColumnName("created_at");
         b.HasOne<Account>().WithMany().HasForeignKey(x => new { x.HouseholdId, x.AccountId })

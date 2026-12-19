@@ -2,6 +2,9 @@ using System.Text.Json;
 using Averio.Application.Accounts.ArchiveAccount;
 using Averio.Application.Accounts.Common;
 using Averio.Application.Accounts.CreateAccount;
+using Averio.Application.Accounts.GetAccount;
+using Averio.Application.Accounts.GetAccounts;
+using Averio.Application.Accounts.GetAccountOwnerOptions;
 using Averio.Application.Accounts.RestoreAccount;
 using Averio.Application.Accounts.UpdateAccount;
 using Averio.Application.Common.Abstractions;
@@ -276,6 +279,43 @@ await Test("Rejoined members use their active membership for balance and history
     var entry = (await handler.ListAsync(f.Household.Id, f.Account.Id, default)).Single();
     Check(entry.ActorMemberId == active.Id && entry.ActorName == "Rejoined");
 });
+await Test("Rejoined members can load and edit household accounts through the account routes", async () => {
+    var f = new Fixture();
+    var guestId = Guid.NewGuid();
+    f.Household.AddMember(guestId, f.Now);
+    f.Household.Depart(guestId, null, f.Now.AddSeconds(1));
+    f.Household.AddMember(guestId, f.Now.AddSeconds(2));
+    var active = f.Household.Members.Single(x => x.UserId == guestId && x.LeftAtUtc is null);
+    f.Accounts.Value = Account.Create(f.Household.Id, [], "Household",
+        AccountType.Cash, AccountScope.Household, AccountVisibility.Household, true,
+        CurrencyCode.Eur, 50m, new(2026, 9, 1), f.Now);
+    var actor = new User(guestId);
+    var directory = new HouseholdMemberDirectory(new Identity(new Dictionary<Guid, string> { [guestId] = "Rejoined" }));
+    var balances = new Balance(f.Account, new Changes());
+    var options = await new GetAccountOwnerOptionsHandler(actor, f.Households, directory)
+        .HandleAsync(f.Household.Id, default);
+    Check(options.CurrentMemberId == active.Id);
+    var detail = await new GetAccountHandler(actor, f.Households, f.Accounts, balances, directory, f.Clock)
+        .HandleAsync(f.Household.Id, f.Account.Id, default);
+    var list = await new GetAccountsHandler(actor, f.Households, f.Accounts, balances, directory, f.Clock)
+        .HandleAsync(f.Household.Id, false, default);
+    Check(detail.Id == f.Account.Id && list.Single().Id == f.Account.Id);
+    f.Household.CompleteOnboarding("Home", "HU", CurrencyCode.Eur, f.Now);
+    f.Household.CompleteFinancialSetup(f.Now);
+    var create = new CreateAccountHandler(actor, f.Households,
+        new AccountCreator(new CreateAccountValidator(), f.Accounts, f.Clock), f.Work);
+    await create.HandleAsync(new CreateAccountCommand(f.Household.Id, "New household account",
+        AccountType.Checking, AccountScope.Household, [active.Id], AccountVisibility.Household,
+        true, "EUR", 0m, new(2026, 9, 1)), default);
+    Check(f.Accounts.Added?.Owners.Single().HouseholdMemberId == active.Id);
+    await f.Update(actor).HandleAsync(f.Command() with { Name = "Edited" }, default);
+    Check(f.Account.Name == "Edited");
+    await new ArchiveAccountHandler(actor, f.Households, f.Accounts, f.Work, f.Clock)
+        .HandleAsync(f.Household.Id, f.Account.Id, default);
+    await new RestoreAccountHandler(actor, f.Households, f.Accounts, f.Work, f.Clock)
+        .HandleAsync(f.Household.Id, f.Account.Id, default);
+    Check(f.Account.Status == AccountStatus.Active);
+});
 Console.WriteLine($"Passed {passed} account regression tests.");
 
 async Task Test(string name, Func<Task> test) { await test(); passed++; Console.WriteLine($"PASS {name}"); }
@@ -313,7 +353,9 @@ sealed class Accounts(Account value) : IAccountRepository {
     // Query privacy itself belongs to PostgreSQL integration coverage; these are handler tests.
     public Task<Account?> GetVisibleByIdAsync(Guid householdId, Guid memberId, Guid accountId, CancellationToken ct) =>
         Task.FromResult(!Hide && Value.Id == accountId && Value.HouseholdId == householdId ? Value : null);
-    public Task<IReadOnlyList<Account>> GetVisibleAsync(Guid householdId, Guid memberId, bool includeArchived, CancellationToken ct) => throw new NotSupportedException();
+    public Task<IReadOnlyList<Account>> GetVisibleAsync(Guid householdId, Guid memberId, bool includeArchived, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Account>>(!Hide && Value.HouseholdId == householdId
+            && (includeArchived || Value.Status == AccountStatus.Active) ? [Value] : []);
 }
 sealed class Changes : IAccountChangeRepository {
     public List<AccountChange> Items { get; } = [];

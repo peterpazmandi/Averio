@@ -34,19 +34,26 @@ export function AccountBalanceHistory({ account, options, userId, householdId, c
     const change = useMutation({
         mutationFn: ({ balance, baseBalance, baseVersion }: { balance: string; baseBalance: string; baseVersion: string }) =>
             setAccountBalance(householdId, account.id, balance, baseBalance, baseVersion),
-        onSuccess: async (result, variables) => {
+        onSuccess: (result, variables) => {
             setError(null);
             setConflict(false);
             onBalanceSaved?.(variables.baseVersion, result.updatedAt);
-            await client.invalidateQueries({ queryKey: accountsQueryKeys.household(userId, householdId) });
-            const latest = await client.fetchQuery({ ...accountsQueries.detail(userId, householdId, account.id), staleTime: 0 });
-            setReviewedBalance(latest.currentBalanceAmount);
-            setReviewedVersion(latest.updatedAt);
-            setTarget(latest.currentBalanceAmount);
+            // The PUT has committed. Reflect its exact result before refreshing; a failed GET
+            // must never turn a successful correction into a failed mutation or stale draft.
+            client.setQueryData(accountsQueryKeys.detail(userId, householdId, account.id),
+                (previous: AccountResponse | undefined) => previous && ({
+                    ...previous, currentBalanceAmount: variables.balance, updatedAt: result.updatedAt,
+                }));
+            setReviewedBalance(variables.balance);
+            setReviewedVersion(result.updatedAt);
+            setTarget(variables.balance);
             setDirty(false);
-            await client.invalidateQueries({ queryKey: ['statistics', userId, householdId] });
-            await client.invalidateQueries({ queryKey: dashboardQueryKeys.household(userId, householdId) });
-            await client.invalidateQueries({ queryKey: goalKeys.household(userId, householdId) });
+            void Promise.allSettled([
+                client.invalidateQueries({ queryKey: accountsQueryKeys.household(userId, householdId) }),
+                client.invalidateQueries({ queryKey: ['statistics', userId, householdId] }),
+                client.invalidateQueries({ queryKey: dashboardQueryKeys.household(userId, householdId) }),
+                client.invalidateQueries({ queryKey: goalKeys.household(userId, householdId) }),
+            ]);
         },
         onError: async (cause) => {
             setError(cause instanceof ApiError ? cause.message : t('errors.genericDescription'));
@@ -104,13 +111,12 @@ export function AccountBalanceHistory({ account, options, userId, householdId, c
             </form>
             {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
             {conflict && <AverioButton disabled={change.isPending} onClick={() => {
-                void client.fetchQuery({ ...accountsQueries.detail(userId, householdId, account.id), staleTime: 0 })
-                    .then(latest => {
-                        setReviewedBalance(latest.currentBalanceAmount);
-                        setReviewedVersion(latest.updatedAt);
-                        setConflict(false);
-                        setError(null);
-                    }).catch(cause => setError(cause instanceof ApiError ? cause.message : t('errors.genericDescription')));
+                // Accept exactly the amount displayed on this button. If it changed after
+                // rendering, the server's balance precondition will reject the retry.
+                setReviewedBalance(account.currentBalanceAmount);
+                setReviewedVersion(account.updatedAt);
+                setConflict(false);
+                setError(null);
             }}>{t('accountManagement.reviewLatestBalance', { amount: money(account.currentBalanceAmount) })}</AverioButton>}
         </AverioCard>}
         <AverioCard className="space-y-3">

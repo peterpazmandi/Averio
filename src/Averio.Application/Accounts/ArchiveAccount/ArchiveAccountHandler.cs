@@ -32,7 +32,7 @@ public sealed class ArchiveAccountHandler(
                 householdId);
 
         var membership = household.Members.Single(
-            member => member.UserId == userId);
+            member => member.UserId == userId && member.LeftAtUtc is null);
 
         var account =
             await accountRepository.GetVisibleByIdAsync(

@@ -28,7 +28,7 @@ public sealed class GetAccountsHandler(
             ?? throw new NotFoundException("household", householdId);
 
         var membership = household.Members.Single(
-            member => member.UserId == userId);
+            member => member.UserId == userId && member.LeftAtUtc is null);
 
         var accounts = await accountRepository.GetVisibleAsync(
             householdId,
