@@ -14,7 +14,7 @@ public sealed class AccountChangeHandler(
     IAccountChangeRepository changes, IAccountBalanceReader balances, IUnitOfWork unitOfWork,
     HouseholdMemberDirectory memberDirectory, TimeProvider clock)
 {
-    public async Task SetBalanceAsync(Guid householdId, Guid accountId, decimal target, decimal expectedBalance,
+    public async Task<DateTimeOffset> SetBalanceAsync(Guid householdId, Guid accountId, decimal target, decimal expectedBalance,
         DateTimeOffset expectedUpdatedAt, CancellationToken ct)
     {
         var userId = currentUser.UserId ?? throw new AuthenticationFailedException();
@@ -36,18 +36,19 @@ public sealed class AccountChangeHandler(
         var now = clock.GetUtcNow();
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         if (today < account.BalanceAnchorDate)
-            throw new ConflictException("account_balance_date_future", "Error_AccountBalanceDateFuture");
+            throw new BusinessRuleException("account_balance_date_future", "Error_AccountBalanceDateFuture");
         var before = (await balances.GetCurrentBalancesAsync(householdId, member.Id,
             [accountId], today, ct)).GetValueOrDefault(accountId, account.BalanceAnchorAmount);
         if (before != expectedBalance)
             throw new ConflictException("account_balance_changed", "Error_AccountBalanceChanged");
-        if (before == target) return;
+        if (before == target) return account.UpdatedAt;
         account.TouchBalance(now);
         changes.Add(AccountChange.Record(householdId, accountId, member.Id, "Balance", null,
             before.ToString(CultureInfo.InvariantCulture), target.ToString(CultureInfo.InvariantCulture),
             target - before, today, now));
         await unitOfWork.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        return account.UpdatedAt;
     }
 
     public async Task<IReadOnlyList<AccountChangeResult>> ListAsync(Guid householdId, Guid accountId, CancellationToken ct)

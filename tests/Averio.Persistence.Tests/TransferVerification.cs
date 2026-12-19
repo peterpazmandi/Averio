@@ -222,6 +222,7 @@ internal static class TransferVerification
                 ("Balance", new DateOnly(2026, 9, 20), 10m),
                 ("Balance", new DateOnly(2026, 9, 21), 20m),
                 ("Balance", new DateOnly(2026, 9, 22), -5m),
+                ("Balance", new DateOnly(2026, 9, 23), 10000000000000000m),
                 ("Updated", new DateOnly(2026, 9, 21), 999m),
             })
                 db.AccountChanges.Add(AccountChange.Record(fixture.HouseholdId, accountId,
@@ -238,6 +239,7 @@ internal static class TransferVerification
                 (new DateOnly(2026, 9, 20), 110m),
                 (new DateOnly(2026, 9, 21), 130m),
                 (new DateOnly(2026, 9, 22), 125m),
+                (new DateOnly(2026, 9, 23), 10000000000000125m),
             })
             {
                 var result = await balances.GetCurrentBalancesAsync(fixture.HouseholdId,

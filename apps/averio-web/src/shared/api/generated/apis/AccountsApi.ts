@@ -39,6 +39,11 @@ import {
     SetAccountBalanceRequestToJSON,
 } from '../models/SetAccountBalanceRequest';
 import {
+    type SetAccountBalanceResponse,
+    SetAccountBalanceResponseFromJSON,
+    SetAccountBalanceResponseToJSON,
+} from '../models/SetAccountBalanceResponse';
+import {
     type UpdateAccountRequest,
     UpdateAccountRequestFromJSON,
     UpdateAccountRequestToJSON,
@@ -292,17 +297,18 @@ export class AccountsApi extends runtime.BaseAPI {
 
     /**
      */
-    async apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRaw(requestParameters: ApiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+    async apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRaw(requestParameters: ApiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SetAccountBalanceResponse>> {
         const requestOptions = await this.apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRequestOpts(requestParameters);
         const response = await this.request(requestOptions, initOverrides);
 
-        return new runtime.VoidApiResponse(response);
+        return new runtime.JSONApiResponse(response, (jsonValue) => SetAccountBalanceResponseFromJSON(jsonValue));
     }
 
     /**
      */
-    async apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePut(requestParameters: ApiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
-        await this.apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRaw(requestParameters, initOverrides);
+    async apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePut(requestParameters: ApiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SetAccountBalanceResponse> {
+        const response = await this.apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePutRaw(requestParameters, initOverrides);
+        return await response.value();
     }
 
     /**

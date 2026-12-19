@@ -76,15 +76,15 @@ public sealed class AccountsController(
     }
 
     [HttpPut("{accountId:guid}/balance")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> SetBalance(Guid householdId, Guid accountId,
+    [ProducesResponseType(typeof(SetAccountBalanceResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<SetAccountBalanceResponse>> SetBalance(Guid householdId, Guid accountId,
         SetAccountBalanceRequest request, CancellationToken cancellationToken)
     {
-        await changes.SetBalanceAsync(householdId, accountId,
+        var updatedAt = await changes.SetBalanceAsync(householdId, accountId,
             DecimalAmountMapper.ParseBalance(request.Balance, nameof(request.Balance)),
-            DecimalAmountMapper.ParseBalance(request.ExpectedBalance, nameof(request.ExpectedBalance)),
+            DecimalAmountMapper.ParseExpectedBalance(request.ExpectedBalance),
             request.ExpectedUpdatedAt, cancellationToken);
-        return NoContent();
+        return Ok(new SetAccountBalanceResponse(updatedAt));
     }
 
     [HttpGet("{accountId:guid}/history")]

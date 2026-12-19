@@ -20,7 +20,7 @@ export function AccountEditorPage({ accountId }: { accountId?: string }) {
 function AccountEditor({ userId, householdId, accountId }: { userId: string; householdId: string; accountId?: string }) {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const [localCorrectionVersion, setLocalCorrectionVersion] = useState<string>();
+    const [localCorrectionVersion, setLocalCorrectionVersion] = useState<{ base: string; committed: string }>();
     const owners = useQuery(accountsQueries.ownerOptions(userId, householdId));
     const detail = useQuery({ ...accountsQueries.detail(userId, householdId, accountId ?? ''), enabled: !!accountId, retry: false });
     const mutations = useAccountMutations(userId, householdId);
@@ -48,7 +48,8 @@ function AccountEditor({ userId, householdId, accountId }: { userId: string; hou
                     onCreate={request => mutations.create.mutateAsync(request)}
                     onUpdate={(id, request) => mutations.update.mutateAsync({ id, request })} onClose={close} />
                     {account && <AccountBalanceHistory account={account} options={owners.data}
-                        userId={userId} householdId={householdId} canEdit={canEdit} onBalanceSaved={setLocalCorrectionVersion} />}</>}
+                        userId={userId} householdId={householdId} canEdit={canEdit}
+                        onBalanceSaved={(base, committed) => setLocalCorrectionVersion({ base, committed })} />}</>}
         </section>
     );
 }

@@ -15,7 +15,8 @@ import { setAccountBalance } from '../api/accountsApi';
 
 export function AccountBalanceHistory({ account, options, userId, householdId, canEdit, onBalanceSaved }: {
     account: AccountResponse; options: AccountOwnerOptionsResponse;
-    userId: string; householdId: string; canEdit: boolean; onBalanceSaved?: (version: string) => void;
+    userId: string; householdId: string; canEdit: boolean;
+    onBalanceSaved?: (baseVersion: string, committedVersion: string) => void;
 }) {
     const { t, i18n } = useTranslation();
     const client = useQueryClient();
@@ -31,14 +32,14 @@ export function AccountBalanceHistory({ account, options, userId, householdId, c
     const submittedBalance = dirty ? reviewedBalance : account.currentBalanceAmount;
     const submittedVersion = dirty ? reviewedVersion : account.updatedAt;
     const change = useMutation({
-        mutationFn: (balance: string) => setAccountBalance(householdId, account.id,
-            balance, submittedBalance, submittedVersion),
-        onSuccess: async () => {
+        mutationFn: ({ balance, baseBalance, baseVersion }: { balance: string; baseBalance: string; baseVersion: string }) =>
+            setAccountBalance(householdId, account.id, balance, baseBalance, baseVersion),
+        onSuccess: async (result, variables) => {
             setError(null);
             setConflict(false);
+            onBalanceSaved?.(variables.baseVersion, result.updatedAt);
             await client.invalidateQueries({ queryKey: accountsQueryKeys.household(userId, householdId) });
             const latest = await client.fetchQuery({ ...accountsQueries.detail(userId, householdId, account.id), staleTime: 0 });
-            onBalanceSaved?.(latest.updatedAt);
             setReviewedBalance(latest.currentBalanceAmount);
             setReviewedVersion(latest.updatedAt);
             setTarget(latest.currentBalanceAmount);
@@ -82,7 +83,8 @@ export function AccountBalanceHistory({ account, options, userId, householdId, c
                 event.preventDefault();
                 const normalized = normalizeBalanceInput(displayedTarget);
                 if (!normalized) { setError(t('onboarding.account.invalidBalance')); return; }
-                void change.mutateAsync(normalized).catch(() => undefined);
+                void change.mutateAsync({ balance: normalized, baseBalance: submittedBalance, baseVersion: submittedVersion })
+                    .catch(() => undefined);
             }}>
                 <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm font-medium">
                     {t('accountManagement.newBalance')}

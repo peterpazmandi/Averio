@@ -181,7 +181,8 @@ await Test("Balance corrections preserve the starting balance and append auditab
     var handler = new AccountChangeHandler(f.User, f.Households, f.Accounts, changes,
         balance, f.Work, null!, f.Clock);
     var version = f.Account.UpdatedAt;
-    await handler.SetBalanceAsync(f.Household.Id, f.Account.Id, 200m, balance.Current, version, default);
+    var committed = await handler.SetBalanceAsync(f.Household.Id, f.Account.Id, 200m, balance.Current, version, default);
+    Check(committed == f.Account.UpdatedAt && committed != version);
     Check(f.Account.BalanceAnchorAmount == 123.4567m && changes.Items.Single().Delta == 76.5433m);
     Check(balance.Current == 200m && changes.Items.Single().ActorMemberId == f.Member.Id);
     await Throws<ConflictException>(() => handler.SetBalanceAsync(f.Household.Id, f.Account.Id, 300m, 200m, version, default));
@@ -189,6 +190,18 @@ await Test("Balance corrections preserve the starting balance and append auditab
     Check(changes.Items.Count == 1);
     await handler.SetBalanceAsync(f.Household.Id, f.Account.Id, 150m, balance.Current, f.Account.UpdatedAt, default);
     Check(balance.Current == 150m && changes.Items.Count == 2 && changes.Items.Last().Delta == -50m);
+});
+await Test("Future opening dates report a business rule without writing a correction", async () => {
+    var f = new Fixture();
+    f.Accounts.Value = Account.Create(f.Household.Id, [f.Member.Id], "Future",
+        AccountType.Cash, AccountScope.Personal, AccountVisibility.Private, false,
+        CurrencyCode.Eur, 10m, new(2026, 9, 20), f.Now);
+    var changes = new Changes();
+    var handler = new AccountChangeHandler(f.User, f.Households, f.Accounts,
+        changes, new Balance(f.Account, changes), f.Work, null!, f.Clock);
+    await Throws<BusinessRuleException>(() => handler.SetBalanceAsync(f.Household.Id, f.Account.Id,
+        20m, 10m, f.Account.UpdatedAt, default));
+    Check(changes.Items.Count == 0);
 });
 await Test("Any member can correct a household account but a nonholder cannot correct personal money", async () => {
     var f = new Fixture();

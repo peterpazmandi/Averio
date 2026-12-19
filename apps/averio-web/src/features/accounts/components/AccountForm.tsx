@@ -19,7 +19,7 @@ interface Props {
     options: AccountOwnerOptionsResponse;
     onCreate: (request: CreateAccountRequest) => Promise<unknown>;
     onUpdate: (id: string, request: UpdateAccountRequest) => Promise<unknown>;
-    localCorrectionVersion?: string;
+    localCorrectionVersion?: { base: string; committed: string };
     onClose: () => void;
 }
 
@@ -29,7 +29,8 @@ export function AccountForm({ account: initialAccount, options, onCreate, onUpda
     const expectedVersion = useRef(account?.updatedAt);
     // A correction made in this editor advances only the version, not the user's draft.
     useEffect(() => {
-        if (localCorrectionVersion) expectedVersion.current = localCorrectionVersion;
+        if (localCorrectionVersion && expectedVersion.current === localCorrectionVersion.base)
+            expectedVersion.current = localCorrectionVersion.committed;
     }, [localCorrectionVersion]);
     const { t } = useTranslation();
     const [name, setName] = useState(account?.name ?? '');

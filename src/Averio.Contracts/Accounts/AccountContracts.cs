@@ -28,6 +28,8 @@ public sealed record SetAccountBalanceRequest(
     [property: JsonRequired] string ExpectedBalance,
     [property: JsonRequired] DateTimeOffset ExpectedUpdatedAt);
 
+public sealed record SetAccountBalanceResponse(DateTimeOffset UpdatedAt);
+
 public sealed record AccountChangeResponse(Guid Id, string Kind, string? Field, string? Before,
     string? After, string Delta, DateOnly EffectiveDate, DateTimeOffset CreatedAt,
     Guid ActorMemberId, string? ActorName);

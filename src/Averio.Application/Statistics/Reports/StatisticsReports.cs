@@ -188,7 +188,7 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
             if (before != after) changes?.Add(AccountChange.Record(id, accountId, member.Id,
                 "Details", field, before, after, 0m, DateOnly.FromDateTime(now.UtcDateTime), now));
         }
-        Record("SavingsTarget", beforeTarget?.ToString(CultureInfo.InvariantCulture), target?.ToString(CultureInfo.InvariantCulture));
+        Record("SavingsTarget", beforeTarget is null ? null : Money(beforeTarget.Value), target is null ? null : Money(target.Value));
         Record("SavingsTargetDate", beforeDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), dateToSave?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

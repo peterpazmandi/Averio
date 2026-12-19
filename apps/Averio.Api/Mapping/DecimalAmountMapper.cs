@@ -31,6 +31,15 @@ internal static partial class DecimalAmountMapper
         ]);
     }
 
+    public static decimal ParseExpectedBalance(string? value)
+    {
+        if (value is not null && ExpectedBalancePattern().IsMatch(value)
+            && decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var amount)) return amount;
+        const string errorCode = "Validation_AccountBalanceInvalid";
+        throw new ValidationException([new ValidationFailure("ExpectedBalance", errorCode) { ErrorCode = errorCode }]);
+    }
+
     public static decimal ParseTransactionAmount(string? value)
     {
         if (value is not null
@@ -67,4 +76,7 @@ internal static partial class DecimalAmountMapper
 
     [GeneratedRegex(@"\A-?(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,4})?\z")]
     private static partial Regex BalancePattern();
+
+    [GeneratedRegex(@"\A-?(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,4})?\z")]
+    private static partial Regex ExpectedBalancePattern();
 }

@@ -33,7 +33,9 @@ path. Creating a fictitious income or expense would distort financial reports.
   both the account version and the balance the member reviewed. A change to
   either returns a conflict, so a newly posted transaction cannot silently
   change the intended correction. All parts of a balance read use one database
-  statement and therefore one committed snapshot.
+  statement and therefore one committed snapshot. The correction response
+  returns the exact committed account version; an editor advances a local
+  details draft only when its base version matches the correction's base.
 
 ## Consequences
 
