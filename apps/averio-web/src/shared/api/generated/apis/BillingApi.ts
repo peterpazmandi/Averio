@@ -24,6 +24,11 @@ import {
     BillingCancellationRequestToJSON,
 } from '../models/BillingCancellationRequest';
 import {
+    type BillingEngagementRequest,
+    BillingEngagementRequestFromJSON,
+    BillingEngagementRequestToJSON,
+} from '../models/BillingEngagementRequest';
+import {
     type BillingNominationRequest,
     BillingNominationRequestFromJSON,
     BillingNominationRequestToJSON,
@@ -43,6 +48,17 @@ export interface ApiV1HouseholdsHouseholdIdBillingCancellationRequestsPostReques
      * 
      */
     billingCancellationRequest: BillingCancellationRequest;
+}
+
+export interface ApiV1HouseholdsHouseholdIdBillingEngagementPostRequest {
+    /**
+     * 
+     */
+    householdId: string;
+    /**
+     * 
+     */
+    billingEngagementRequest: BillingEngagementRequest;
 }
 
 export interface ApiV1HouseholdsHouseholdIdBillingGetRequest {
@@ -129,6 +145,58 @@ export class BillingApi extends runtime.BaseAPI {
      */
     async apiV1HouseholdsHouseholdIdBillingCancellationRequestsPost(requestParameters: ApiV1HouseholdsHouseholdIdBillingCancellationRequestsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.apiV1HouseholdsHouseholdIdBillingCancellationRequestsPostRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for apiV1HouseholdsHouseholdIdBillingEngagementPost without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdBillingEngagementPostRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdBillingEngagementPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdBillingEngagementPost().'
+            );
+        }
+
+        if (requestParameters['billingEngagementRequest'] == null) {
+            throw new runtime.RequiredError(
+                'billingEngagementRequest',
+                'Required parameter "billingEngagementRequest" was null or undefined when calling apiV1HouseholdsHouseholdIdBillingEngagementPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/api/v1/households/{householdId}/billing/engagement`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: BillingEngagementRequestToJSON(requestParameters['billingEngagementRequest']),
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdBillingEngagementPostRaw(requestParameters: ApiV1HouseholdsHouseholdIdBillingEngagementPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdBillingEngagementPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdBillingEngagementPost(requestParameters: ApiV1HouseholdsHouseholdIdBillingEngagementPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.apiV1HouseholdsHouseholdIdBillingEngagementPostRaw(requestParameters, initOverrides);
     }
 
     /**

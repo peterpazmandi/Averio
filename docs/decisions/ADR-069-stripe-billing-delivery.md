@@ -2,6 +2,8 @@
 
 **Status:** Accepted for PR3. Extends ADR-067/068 with the explicit Stripe provider decision.
 
+Update 2026-12-18: [ADR-072](ADR-072-stripe-endive-upgrade.md) supersedes this ADR's original API pin and Checkout creation contract. New deployments use `2026-12-16.endive`; retain the historical decisions below for context.
+
 ## Provider and rollout boundary
 
 Stripe is the billing provider. The offer is USD 9.90 per household per month, tax inclusive,

@@ -1,24 +1,27 @@
-# Stripe billing (PR3)
+# Stripe billing (PR3 foundation and PR4 Endive upgrade)
 
 ## What is available
 
 Backend-only test-mode Checkout Sessions, durable signed webhook delivery, paid subscription
 projection, renewal grace/recovery, cancellation reconciliation, refunds/disputes and self-only
-Billing Portal access. The customer upgrade/settings UI comes later. The launch offer remains
+Billing Portal access. PR4 adds the customer Premium and My purchases screens; see the
+[local and integration click-by-click testing guide](premium-billing-testing.md). The launch offer remains
 USD 9.90 per household/month, including unlimited monthly receipt scans.
 
-Apply `20261217065311_StripeBillingDelivery` before deploying API and Worker. Migrations remain
+Apply `20261218135910_StripeEndiveCheckoutContract` and its predecessors before deploying API and Worker. Migrations remain
 an explicit deployment step. With `Billing__Stripe__Enabled` absent/false, no provider calls are
 made and the Worker does not poll billing tables. Existing operator grants remain independent;
 remove them from a test household when validating actual payment-driven entitlement changes.
 
 ## Configure a Stripe sandbox - click-by-click guide
 
-This walkthrough prepares **Averio integration**, using a sandbox named **Averio Integration**. A Stripe sandbox simulates payments; Averio's integration deployment is the separate copy of the app that will talk to it.
+This walkthrough prepares **Averio integration**, using a sandbox named **Averio Integration**. A Stripe sandbox simulates payments; Averio's integration deployment is the separate copy of the app that will talk to it. **If you already named your sandbox Averio, keep it.** These names are descriptive labels; the selected sandbox's keys, Price and webhook configuration determine which environment Averio uses. Renaming or recreating it is unnecessary.
 
-You can complete the Stripe Dashboard steps before PR3 is deployed. Complete the server steps only after a release containing PR3 and migration `20261217065311_StripeBillingDelivery` has been deployed to integration. Keep production billing disabled.
+You can prepare the Stripe Dashboard before deployment. Complete the server steps only after a release containing the PR4 Endive upgrade and migration `20261218135910_StripeEndiveCheckoutContract` has been deployed to integration. Keep production billing disabled.
 
-Stripe sometimes moves navigation items or uses slightly different labels. The paths below follow its current documentation, checked on **17 December 2026**. If a link opens your live account or a different sandbox, use the account picker to return to **Averio Integration** before continuing.
+Stripe sometimes moves navigation items or uses slightly different labels. The paths below follow its current documentation, checked on **18 December 2026**. If a link opens your live account or a different sandbox, use the account picker to return to **your integration sandbox** before continuing.
+
+The upgraded adapter pins every API request to **2026-12-16.endive**, the current stable release checked on that date. Keep the same sandbox default and choose that explicit version for new webhook destinations. Do not select the similarly dated **preview** version. Deploy PR4 with migration `20261218135910_StripeEndiveCheckoutContract` and its predecessors before sending Endive events; PR3 alone used the older Acacia contract. See [the upgrade decision](decisions/ADR-072-stripe-endive-upgrade.md).
 
 ### Before starting: what you will collect
 
@@ -43,7 +46,7 @@ Keep these four values in your password manager or another private secret store 
 4. Click **Create sandbox**.
 5. Enter **Averio Integration** in **Name**.
 6. For a fresh setup, turn off **Copy live account to sandbox**. You will configure the required settings below.
-7. Open **Show options**, if available. If **API version** offers `2025-02-24.acacia`, select it. This selects the sandbox default; it does not upgrade the live account. If it is unavailable, continue and use the explicit webhook-version fallback in step 7.
+7. Open **Show options**, if available, and choose **2026-12-16.endive**. If an existing sandbox already shows this default under **Settings → Developers → Preferences → Default API version**, leave it as it is. Do not downgrade it to Acacia. This sandbox setting does not upgrade your live account.
 8. Click **Create sandbox**, then **Open** if necessary.
 
 **Check:** the Dashboard banner identifies the sandbox, and the picker shows **Averio Integration**. If sandbox creation is unavailable, check your Stripe role rather than switching to live billing.
@@ -137,7 +140,7 @@ If `data` is empty, return to step 4, save/activate the portal and retry. If sev
 
 **Check:** save it as `Billing__Stripe__ApiKey`. Do not copy the `pk_test_...` publishable key. This backend integration does not need a publishable key in React.
 
-An adequately scoped `rk_test_...` restricted key is also supported, but its permissions must cover all the operations in this adapter. A sandbox test secret key is the straightforward initial setup. Never put this value in Git, a frontend variable, or a screenshot shared for troubleshooting.
+Prefer an adequately scoped **restricted test key** (`rk_test_...`); a sandbox secret key (`sk_test_...`) also works. Restricted permissions must allow reading Prices, Events, Subscriptions, Invoices, **Invoice Payments**, **PaymentIntents**, Charges, Disputes and portal configurations; creating/reading/expiring Checkout Sessions, updating/canceling subscriptions and creating portal sessions. The Endive upgrade adds Invoice Payments and PaymentIntents reads. Stripe's permission groups can cover several of these operations together; test both API and Worker with the chosen scope. A denied read must leave payment unverified. Never put the key in Git, a frontend variable, or a screenshot shared for troubleshooting.
 
 ### Step 7 - Create the webhook destination
 
@@ -147,7 +150,7 @@ An adequately scoped `rk_test_...` restricted key is also supported, but its per
 2. Click **Create new destination** or **Add destination**.
 3. Choose **Events on your account**. Averio does not use connected-account/Connect events.
 4. Select **Snapshot events** if Stripe offers a snapshot/thin-event choice.
-5. Select event API version **2025-02-24.acacia**. If the selector cannot offer it, use the fallback below; do not choose the latest version as a substitute.
+5. Select event API version **2026-12-16.endive** explicitly. If a newer version is offered later, keep this tested pin until the adapter has been reviewed and tested for that release. If the selector cannot offer it, use the fallback below.
 6. In the event picker, search for and select each of these **10 events**, then click **Continue**:
 
    ```text
@@ -172,7 +175,7 @@ An adequately scoped `rk_test_...` restricted key is also supported, but its per
 
 9. Use **Averio integration billing** as the description/name if offered, then click **Create destination**.
 
-**Check:** the destination points to the integration **API**, includes all 10 events, and uses `2025-02-24.acacia`. The frontend URL and production API URL do not belong here.
+**Check:** the destination points to the integration **API**, includes all 10 events, and uses `2026-12-16.endive`. The frontend URL and production API URL do not belong here.
 
 #### Fallback: the Dashboard cannot select the required API version
 
@@ -182,10 +185,10 @@ Use this only instead of creating the destination through the wizard above. It c
 2. Paste the following **single command** and press **Enter**. This is a Dashboard Shell command, not a PowerShell command:
 
    ```text
-   stripe webhook_endpoints create --url="https://integration-api.averioapp.com/api/v1/billing/stripe/events" -d "api_version=2025-02-24.acacia" -d "enabled_events[0]=checkout.session.completed" -d "enabled_events[1]=checkout.session.expired" -d "enabled_events[2]=checkout.session.async_payment_succeeded" -d "enabled_events[3]=checkout.session.async_payment_failed" -d "enabled_events[4]=invoice.paid" -d "enabled_events[5]=invoice.payment_failed" -d "enabled_events[6]=customer.subscription.updated" -d "enabled_events[7]=customer.subscription.deleted" -d "enabled_events[8]=charge.refunded" -d "enabled_events[9]=charge.dispute.created"
+   stripe webhook_endpoints create --url="https://integration-api.averioapp.com/api/v1/billing/stripe/events" -d "api_version=2026-12-16.endive" -d "enabled_events[0]=checkout.session.completed" -d "enabled_events[1]=checkout.session.expired" -d "enabled_events[2]=checkout.session.async_payment_succeeded" -d "enabled_events[3]=checkout.session.async_payment_failed" -d "enabled_events[4]=invoice.paid" -d "enabled_events[5]=invoice.payment_failed" -d "enabled_events[6]=customer.subscription.updated" -d "enabled_events[7]=customer.subscription.deleted" -d "enabled_events[8]=charge.refunded" -d "enabled_events[9]=charge.dispute.created"
    ```
 
-3. Confirm the response has the intended URL, `livemode: false` and `api_version: "2025-02-24.acacia"`.
+3. Confirm the response has the intended URL, `livemode: false` and `api_version: "2026-12-16.endive"`.
 4. Privately retain the returned `secret` (`whsec_...`) for step 8. Return to **Workbench  Webhooks** to find the new endpoint.
 
 Do not change the live account's default API version to solve a sandbox webhook problem. If Stripe rejects the pinned version, retain the error and resolve compatibility before enabling Averio billing. If an incorrect destination was already created, disable that extra sandbox destination after confirming the correct one exists.
@@ -252,7 +255,7 @@ Then:
 3. `200` means Averio durably accepted the signed event; the Worker processes it asynchronously. Wait for its next pass before checking the household billing summary.
 4. A Stripe-generated sample/test event can help test connectivity, but it does not represent a known Averio checkout and must not grant Premium.
 
-PR3 contains the backend; it does **not** add an Upgrade button yet. A real integration acceptance test must start through Averio's checkout API, using an accepted billing manager. Creating a Product, Payment Link, or subscription manually in Stripe does not create Averio's checkout binding.
+PR3 contains the backend; PR4 adds **Premium → Start monthly subscription** after manager nomination and acceptance. A real integration acceptance test must start through this Averio flow (or its checkout API), using an accepted billing manager. Creating a Product, Payment Link, or subscription manually in Stripe does not create Averio's checkout binding.
 
 When that Averio-created hosted checkout opens, use Stripe test card **4242 4242 4242 4242**, any future expiry and a three-digit CVC. Use a test billing address in the registration location from step 2. Confirm USD 9.90/month before submitting. Verify payment/subscription details in Stripe and verified Premium status in Averio; the success redirect alone is not proof of activation.
 
@@ -279,6 +282,19 @@ When that Averio-created hosted checkout opens, use Stripe test card **4242 4242
 - [API keys and key types](https://docs.stripe.com/keys)
 - [Create destinations and inspect deliveries](https://docs.stripe.com/workbench/event-destinations)
 - [Workbench Shell and API Explorer](https://docs.stripe.com/workbench/shell), [create a versioned webhook endpoint](https://docs.stripe.com/api/webhook_endpoints/create), and [test cards](https://docs.stripe.com/testing)
+
+## Endive upgrade checks
+
+After deploying the updated API and Worker with migration `20261218135910_StripeEndiveCheckoutContract`:
+
+1. In your sandbox click **Settings → Developers → Preferences**. Check **Default API version: 2026-12-16.endive**. If it already matches, click nothing. This is the screen in the setup screenshot; its **Default SDK language: .NET** controls examples, not Averio's HTTP adapter.
+2. Click **Developers → Workbench → Webhooks**, open **Averio integration billing**, then its destination settings/edit action. Check the URL, ten events and **2026-12-16.endive** snapshot version. If you replace an older destination, update `Billing__Stripe__WebhookSecret` in both API and Worker and restart/redeploy them together before testing. Avoid two destinations with different secrets delivering to the same URL.
+3. Click **Settings → Payment methods** and inspect the sandbox methods. Checkout now uses Stripe's dynamic Dashboard configuration instead of a hardcoded card list. Keep the card method available for the test guide. Before enabling delayed methods, exercise their asynchronous success/failure paths in the sandbox; completion alone never grants paid access.
+4. Start a **new** purchase from Averio using the test card in the testing guide. In **Workbench → Logs**, open a request for `/v1/invoices`, `/v1/invoice_payments` or `/v1/payment_intents` and check its API version is **2026-12-16.endive**. Do not copy secret headers or payment/customer details into issue reports.
+5. Open **Workbench → Webhooks → your destination → Event deliveries**, select the payment event and confirm a successful delivery. Then wait for Worker verification and check Premium becomes active in Averio. A `2xx` delivery means the event was durably accepted, not that payment verification has finished.
+6. Follow the [local/integration acceptance scenarios](premium-billing-testing.md), including renewal, partial/full refunds, disputes and required cancellations. A fully paid invoice is verified through its paid Invoice Payment, succeeded PaymentIntent and captured Charge, with matching customer, currency and fixed amount. An out-of-band payment record, partial allocation or unrelated customer cannot grant access.
+
+Existing Checkout rows retain request contract **1**; newly created rows use **2** (dynamic payment methods and a stable integration identifier). A known old Session ID can still be fetched and verified through Endive. An unknown old creation outcome becomes **NeedsReview** instead of being retried with changed parameters under the same idempotency key. Keep its reservation until investigation or a verified matching event resolves it. Do not delete the row to force a new checkout.
 
 ## API contract
 
@@ -312,7 +328,7 @@ Unit/persistence regressions use an HTTP fake with no external charges. They do 
 Stripe account's Tax/portal configuration or actual hosted payment flow; run that sandbox acceptance
 before enabling any customer-facing upgrade UI.
 
-Periodic reconciliation checks current subscription state and its latest invoice/charge. If an API
+Periodic reconciliation checks current subscription state and its latest invoice/payment/charge chain. If an API
 outage outlasts Stripe's webhook retries, replay undelivered refund/dispute events too, particularly
 for older invoices: a subscription-only lookup cannot reconstruct all historical charge events.
 

@@ -63,6 +63,82 @@ export interface HouseholdBillingView {
      * 
      */
     subscriptionId: string | null;
+    /**
+     * 
+     */
+    premium: boolean;
+    /**
+     * 
+     */
+    premiumUntil: string | null;
+    /**
+     * 
+     */
+    receiptMonthlyLimit: number | null;
+    /**
+     * 
+     */
+    checkoutEnabled: boolean;
+    /**
+     * 
+     */
+    billingEnvironment: string;
+    /**
+     * 
+     */
+    canNominate: boolean;
+    /**
+     * 
+     */
+    canAccept: boolean;
+    /**
+     * 
+     */
+    isBillingManager: boolean;
+    /**
+     * 
+     */
+    canStartCheckout: boolean;
+    /**
+     * 
+     */
+    canOpenPortal: boolean;
+    /**
+     * 
+     */
+    managerDisplayName: string | null;
+    /**
+     * 
+     */
+    nomineeDisplayName: string | null;
+    /**
+     * 
+     */
+    paidThrough: string | null;
+    /**
+     * 
+     */
+    currentCheckoutId: string | null;
+    /**
+     * 
+     */
+    currentCheckoutStatus: string | null;
+    /**
+     * 
+     */
+    successfulReceiptScans: number;
+    /**
+     * 
+     */
+    receiptUsageMonth: string;
+    /**
+     * 
+     */
+    receiptDailyUploadLimit: number;
+    /**
+     * 
+     */
+    receiptScanningEnabled: boolean;
 }
 
 /**
@@ -80,6 +156,25 @@ export function instanceOfHouseholdBillingView(value: object): value is Househol
     if (!('version' in value) || value['version'] === undefined) return false;
     if (!('payerUserId' in value) || value['payerUserId'] === undefined) return false;
     if (!('subscriptionId' in value) || value['subscriptionId'] === undefined) return false;
+    if (!('premium' in value) || value['premium'] === undefined) return false;
+    if (!('premiumUntil' in value) || value['premiumUntil'] === undefined) return false;
+    if (!('receiptMonthlyLimit' in value) || value['receiptMonthlyLimit'] === undefined) return false;
+    if (!('checkoutEnabled' in value) || value['checkoutEnabled'] === undefined) return false;
+    if (!('billingEnvironment' in value) || value['billingEnvironment'] === undefined) return false;
+    if (!('canNominate' in value) || value['canNominate'] === undefined) return false;
+    if (!('canAccept' in value) || value['canAccept'] === undefined) return false;
+    if (!('isBillingManager' in value) || value['isBillingManager'] === undefined) return false;
+    if (!('canStartCheckout' in value) || value['canStartCheckout'] === undefined) return false;
+    if (!('canOpenPortal' in value) || value['canOpenPortal'] === undefined) return false;
+    if (!('managerDisplayName' in value) || value['managerDisplayName'] === undefined) return false;
+    if (!('nomineeDisplayName' in value) || value['nomineeDisplayName'] === undefined) return false;
+    if (!('paidThrough' in value) || value['paidThrough'] === undefined) return false;
+    if (!('currentCheckoutId' in value) || value['currentCheckoutId'] === undefined) return false;
+    if (!('currentCheckoutStatus' in value) || value['currentCheckoutStatus'] === undefined) return false;
+    if (!('successfulReceiptScans' in value) || value['successfulReceiptScans'] === undefined) return false;
+    if (!('receiptUsageMonth' in value) || value['receiptUsageMonth'] === undefined) return false;
+    if (!('receiptDailyUploadLimit' in value) || value['receiptDailyUploadLimit'] === undefined) return false;
+    if (!('receiptScanningEnabled' in value) || value['receiptScanningEnabled'] === undefined) return false;
     return true;
 }
 
@@ -104,6 +199,25 @@ export function HouseholdBillingViewFromJSONTyped(json: any, ignoreDiscriminator
         'version': json['version'],
         'payerUserId': json['payerUserId'],
         'subscriptionId': json['subscriptionId'],
+        'premium': json['premium'],
+        'premiumUntil': json['premiumUntil'],
+        'receiptMonthlyLimit': json['receiptMonthlyLimit'],
+        'checkoutEnabled': json['checkoutEnabled'],
+        'billingEnvironment': json['billingEnvironment'],
+        'canNominate': json['canNominate'],
+        'canAccept': json['canAccept'],
+        'isBillingManager': json['isBillingManager'],
+        'canStartCheckout': json['canStartCheckout'],
+        'canOpenPortal': json['canOpenPortal'],
+        'managerDisplayName': json['managerDisplayName'],
+        'nomineeDisplayName': json['nomineeDisplayName'],
+        'paidThrough': json['paidThrough'],
+        'currentCheckoutId': json['currentCheckoutId'],
+        'currentCheckoutStatus': json['currentCheckoutStatus'],
+        'successfulReceiptScans': json['successfulReceiptScans'],
+        'receiptUsageMonth': json['receiptUsageMonth'],
+        'receiptDailyUploadLimit': json['receiptDailyUploadLimit'],
+        'receiptScanningEnabled': json['receiptScanningEnabled'],
     };
 }
 
@@ -129,6 +243,25 @@ export function HouseholdBillingViewToJSONTyped(value?: HouseholdBillingView | n
         'version': value['version'],
         'payerUserId': value['payerUserId'],
         'subscriptionId': value['subscriptionId'],
+        'premium': value['premium'],
+        'premiumUntil': value['premiumUntil'],
+        'receiptMonthlyLimit': value['receiptMonthlyLimit'],
+        'checkoutEnabled': value['checkoutEnabled'],
+        'billingEnvironment': value['billingEnvironment'],
+        'canNominate': value['canNominate'],
+        'canAccept': value['canAccept'],
+        'isBillingManager': value['isBillingManager'],
+        'canStartCheckout': value['canStartCheckout'],
+        'canOpenPortal': value['canOpenPortal'],
+        'managerDisplayName': value['managerDisplayName'],
+        'nomineeDisplayName': value['nomineeDisplayName'],
+        'paidThrough': value['paidThrough'],
+        'currentCheckoutId': value['currentCheckoutId'],
+        'currentCheckoutStatus': value['currentCheckoutStatus'],
+        'successfulReceiptScans': value['successfulReceiptScans'],
+        'receiptUsageMonth': value['receiptUsageMonth'],
+        'receiptDailyUploadLimit': value['receiptDailyUploadLimit'],
+        'receiptScanningEnabled': value['receiptScanningEnabled'],
     };
 }
 
