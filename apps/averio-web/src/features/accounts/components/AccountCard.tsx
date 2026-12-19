@@ -38,6 +38,8 @@ export function AccountCard({
         || account.owners.some(owner =>
             owner.householdMemberId === currentMemberId)
     );
+    const canViewHistory = !!currentMemberId && (account.scope === 'Household'
+        || account.owners.some(owner => owner.householdMemberId === currentMemberId));
     const language = i18n.resolvedLanguage ?? i18n.language;
     const balance = formatDecimalAmount(
         account.currentBalanceAmount,
@@ -133,19 +135,19 @@ export function AccountCard({
                 className="inline-flex min-h-11 items-center rounded-lg text-sm font-semibold text-emerald-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-primary-500 dark:text-emerald-400">
                 {t('transactionLinks.viewTransactions')}
             </Link>
-            {canModify && (
+            {canViewHistory && (
                 <div className="av-account-actions">
-                    {!archived && (
+                    {(!archived && canModify || archived || !!account.cutoverAtUtc) && (
                         <Link
                             className="av-btn"
                             to="/app/accounts/$accountId/edit"
                             params={{ accountId: account.id }}
                             disabled={busy}
                         >
-                            {t('accountManagement.edit')}
+                            {t(archived || account.cutoverAtUtc ? 'accountManagement.viewHistory' : 'accountManagement.edit')}
                         </Link>
                     )}
-                    <button
+                    {canModify && <button
                         type="button"
                         className="av-btn"
                         disabled={busy}
@@ -154,7 +156,7 @@ export function AccountCard({
                         {t(archived
                             ? 'accountManagement.restore'
                             : 'accountManagement.archive')}
-                    </button>
+                    </button>}
                 </div>
             )}
 

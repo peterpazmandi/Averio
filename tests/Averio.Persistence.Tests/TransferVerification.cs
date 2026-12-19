@@ -177,6 +177,10 @@ internal static class TransferVerification
         Equal(0m, await BalanceAsync(provider, fixture, destinationId));
         Equal(aggregatesBefore, await AggregateFingerprintAsync(provider));
 
+        // Corrections are dated balance-only movements. Earlier dates and unrelated
+        // account history cannot affect the balance or transaction aggregates.
+        await VerifyBalanceCorrectionsAsync(provider, user, fixture, clock);
+
         // Database checks protect invariants even if a caller bypasses application validation.
         await using (var scope = provider.CreateAsyncScope())
         {
@@ -197,6 +201,62 @@ internal static class TransferVerification
         await using var scope = provider.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<TransferHandler>()
             .CreateAsync(f.HouseholdId, source, destination, new(sent, received, date ?? Date, "private note"), Ct);
+    }
+
+    private static async Task VerifyBalanceCorrectionsAsync(IServiceProvider provider, MutableCurrentUser user,
+        Fixture fixture, MutableTimeProvider clock)
+    {
+        Guid accountId;
+        var before = await AggregateFingerprintAsync(provider);
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+            var account = Account.Create(fixture.HouseholdId, [fixture.OwnerMemberId], "Correction private",
+                AccountType.Cash, AccountScope.Personal, AccountVisibility.Private, false,
+                CurrencyCode.Eur, 100m, new DateOnly(2026, 9, 1), clock.GetUtcNow());
+            accountId = account.Id;
+            db.Accounts.Add(account);
+            foreach (var (kind, date, delta) in new[]
+            {
+                ("Balance", new DateOnly(2026, 8, 31), 100m),
+                ("Balance", new DateOnly(2026, 9, 20), 10m),
+                ("Balance", new DateOnly(2026, 9, 21), 20m),
+                ("Balance", new DateOnly(2026, 9, 22), -5m),
+                ("Balance", new DateOnly(2026, 9, 23), 10000000000000000m),
+                ("Updated", new DateOnly(2026, 9, 21), 999m),
+            })
+                db.AccountChanges.Add(AccountChange.Record(fixture.HouseholdId, accountId,
+                    fixture.OwnerMemberId, kind, null, null, null, delta, date, clock.GetUtcNow()));
+            await db.SaveChangesAsync();
+        }
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            var balances = scope.ServiceProvider.GetRequiredService<IAccountBalanceReader>();
+            foreach (var (date, expected) in new[]
+            {
+                (new DateOnly(2026, 8, 31), 100m),
+                (new DateOnly(2026, 9, 19), 100m),
+                (new DateOnly(2026, 9, 20), 110m),
+                (new DateOnly(2026, 9, 21), 130m),
+                (new DateOnly(2026, 9, 22), 125m),
+                (new DateOnly(2026, 9, 23), 10000000000000125m),
+            })
+            {
+                var result = await balances.GetCurrentBalancesAsync(fixture.HouseholdId,
+                    fixture.OwnerMemberId, [accountId], date, Ct);
+                Equal(expected, result[accountId]);
+            }
+            user.UserId = fixture.MemberUserId;
+            try
+            {
+                var hidden = await balances.GetCurrentBalancesAsync(fixture.HouseholdId,
+                    fixture.MemberId, [accountId], Date, Ct);
+                Equal(0, hidden.Count);
+            }
+            finally { user.UserId = fixture.OwnerUserId; }
+        }
+        Equal(before, await AggregateFingerprintAsync(provider));
+        Console.WriteLine("PASS dated corrections, opening anchor, privacy, and unchanged cash flow");
     }
 
     private static async Task<decimal> BalanceAsync(IServiceProvider provider, Fixture f, Guid accountId)

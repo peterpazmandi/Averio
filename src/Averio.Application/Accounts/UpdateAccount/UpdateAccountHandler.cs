@@ -14,7 +14,8 @@ public sealed class UpdateAccountHandler(
     IAccountRepository accountRepository,
     IValidator<CreateAccountCommand> validator,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IAccountChangeRepository? changes = null)
 {
     public async Task HandleAsync(UpdateAccountCommand command, CancellationToken cancellationToken)
     {
@@ -47,10 +48,33 @@ public sealed class UpdateAccountHandler(
             && !command.OwnerHouseholdMemberIds.Contains(membership.Id))
             throw OwnerValidation("Validation_PersonalAccountMustIncludeYou");
 
+        var oldName = account.Name;
+        var oldType = account.Type.ToString();
+        var oldVisibility = account.Visibility.ToString();
+        var oldReporting = account.IncludeInHouseholdReports.ToString();
+        var oldTarget = account.SavingsTarget?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var oldTargetDate = account.SavingsTargetDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var oldHolders = string.Join(", ", account.Owners.Select(x => x.HouseholdMemberId).Order());
+        var now = timeProvider.GetUtcNow();
         account.Update(command.Name, command.Type, command.OwnerHouseholdMemberIds,
-            command.Visibility, command.IncludeInHouseholdReports, timeProvider.GetUtcNow());
+            command.Visibility, command.IncludeInHouseholdReports, now);
+        Record("Name", oldName, account.Name);
+        Record("Type", oldType, account.Type.ToString());
+        Record("Visibility", oldVisibility, account.Visibility.ToString());
+        Record("Reporting", oldReporting, account.IncludeInHouseholdReports.ToString());
+        Record("SavingsTarget", oldTarget, account.SavingsTarget?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Record("SavingsTargetDate", oldTargetDate, account.SavingsTargetDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        Record("Holders", oldHolders,
+            string.Join(", ", account.Owners.Select(x => x.HouseholdMemberId).Order()));
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await writeTransaction.CommitAsync(cancellationToken);
+
+        void Record(string field, string? before, string? after)
+        {
+            if (before != after) changes?.Add(AccountChange.Record(household.Id, account.Id,
+                membership.Id, "Details", field, before, after, 0m,
+                DateOnly.FromDateTime(now.UtcDateTime), now));
+        }
     }
 
     private static ValidationException OwnerValidation(string code) => new(

@@ -7,7 +7,7 @@ namespace Averio.Api.Mapping;
 
 internal static partial class DecimalAmountMapper
 {
-    public static decimal ParseBalance(string? value)
+    public static decimal ParseBalance(string? value, string propertyName = "BalanceAnchorAmount")
     {
         if (value is not null
             && BalancePattern().IsMatch(value)
@@ -24,11 +24,20 @@ internal static partial class DecimalAmountMapper
 
         throw new ValidationException(
         [
-            new ValidationFailure("BalanceAnchorAmount", errorCode)
+            new ValidationFailure(propertyName, errorCode)
             {
                 ErrorCode = errorCode
             }
         ]);
+    }
+
+    public static decimal ParseExpectedBalance(string? value)
+    {
+        if (value is not null && ExpectedBalancePattern().IsMatch(value)
+            && decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var amount)) return amount;
+        const string errorCode = "Validation_AccountBalanceInvalid";
+        throw new ValidationException([new ValidationFailure("ExpectedBalance", errorCode) { ErrorCode = errorCode }]);
     }
 
     public static decimal ParseTransactionAmount(string? value)
@@ -67,4 +76,7 @@ internal static partial class DecimalAmountMapper
 
     [GeneratedRegex(@"\A-?(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,4})?\z")]
     private static partial Regex BalancePattern();
+
+    [GeneratedRegex(@"\A-?(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,4})?\z")]
+    private static partial Regex ExpectedBalancePattern();
 }

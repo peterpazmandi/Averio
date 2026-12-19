@@ -1,5 +1,5 @@
 import { InfoPopover } from '../../../shared/components/ui/InfoPopover';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useBlocker } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -19,12 +19,19 @@ interface Props {
     options: AccountOwnerOptionsResponse;
     onCreate: (request: CreateAccountRequest) => Promise<unknown>;
     onUpdate: (id: string, request: UpdateAccountRequest) => Promise<unknown>;
+    localCorrectionVersion?: { base: string; committed: string };
     onClose: () => void;
 }
 
-export function AccountForm({ account: initialAccount, options, onCreate, onUpdate, onClose }: Props) {
+export function AccountForm({ account: initialAccount, options, onCreate, onUpdate, onClose, localCorrectionVersion }: Props) {
     // Preserve the version alongside the draft, even when a background query refreshes.
     const [account] = useState(initialAccount);
+    const expectedVersion = useRef(account?.updatedAt);
+    // A correction made in this editor advances only the version, not the user's draft.
+    useEffect(() => {
+        if (localCorrectionVersion && expectedVersion.current === localCorrectionVersion.base)
+            expectedVersion.current = localCorrectionVersion.committed;
+    }, [localCorrectionVersion]);
     const { t } = useTranslation();
     const [name, setName] = useState(account?.name ?? '');
     const [type, setType] = useState(account?.type ?? 'Checking');
@@ -70,7 +77,7 @@ export function AccountForm({ account: initialAccount, options, onCreate, onUpda
                     ownerHouseholdMemberIds: ownership.ownerHouseholdMemberIds,
                     visibility: ownership.visibility,
                     includeInHouseholdReports: ownership.includeInHouseholdReports,
-                    expectedUpdatedAt: account.updatedAt,
+                    expectedUpdatedAt: expectedVersion.current ?? account.updatedAt,
                 });
             } else {
                 const normalized = normalizeBalanceInput(amount);

@@ -265,6 +265,8 @@
   </data>
   <data name="Error_AccountArchived" xml:space="preserve"><value>Aktiviere das Konto vor der Bearbeitung wieder.</value></data>
   <data name="Error_AccountChanged" xml:space="preserve"><value>Dieses Konto wurde geändert. Lade es neu und versuche es erneut.</value></data>
+  <data name="Error_AccountBalanceChanged" xml:space="preserve"><value>Der erfasste Kontostand hat sich geändert. Prüfe den aktuellen Stand vor der Korrektur.</value></data>
+  <data name="Error_AccountBalanceDateFuture" xml:space="preserve"><value>Kontostandkorrekturen sind erst ab dem Eröffnungsdatum des Kontos möglich.</value></data>
   <data name="Validation_TransactionAccountRequired" xml:space="preserve"><value>Wähle ein Konto aus.</value></data>
   <data name="Validation_TransactionKindInvalid" xml:space="preserve"><value>Wähle einen gültigen Transaktionstyp aus.</value></data>
   <data name="Validation_TransactionVisibilityInvalid" xml:space="preserve"><value>Wähle eine gültige Sichtbarkeit aus.</value></data>

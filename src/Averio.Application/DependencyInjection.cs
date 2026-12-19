@@ -62,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<UpdateHouseholdValidator>();
 
         services.AddScoped<AccountCreator>();
+        services.AddScoped<Accounts.Common.AccountChangeHandler>();
 
         services.AddScoped<CompleteFirstAccountHandler>();
 

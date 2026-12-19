@@ -9,7 +9,8 @@ public sealed class RestoreAccountHandler(
     IHouseholdRepository householdRepository,
     IAccountRepository accountRepository,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IAccountChangeRepository? changes = null)
 {
     public async Task HandleAsync(
         Guid householdId,
@@ -48,7 +49,12 @@ public sealed class RestoreAccountHandler(
             throw new ForbiddenException();
         }
 
-        account.Restore(timeProvider.GetUtcNow());
+        var wasArchived = account.Status == Averio.Domain.Accounts.AccountStatus.Archived;
+        var now = timeProvider.GetUtcNow();
+        account.Restore(now);
+        if (wasArchived) changes?.Add(Averio.Domain.Accounts.AccountChange.Record(householdId, accountId,
+            membership.Id, "Restored", null, "Archived", "Active", 0m,
+            DateOnly.FromDateTime(now.UtcDateTime), now));
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await writeTransaction.CommitAsync(cancellationToken);

@@ -24,6 +24,7 @@ public sealed class AverioDbContext(
         set;
     } = null!;
     public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<AccountChange> AccountChanges => Set<AccountChange>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<IconCatalogEntry> Icons => Set<IconCatalogEntry>();
     public DbSet<Label> Labels => Set<Label>();
