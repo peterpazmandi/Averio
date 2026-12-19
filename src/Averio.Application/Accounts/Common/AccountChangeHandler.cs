@@ -14,15 +14,14 @@ public sealed class AccountChangeHandler(
     IAccountChangeRepository changes, IAccountBalanceReader balances, IUnitOfWork unitOfWork,
     HouseholdMemberDirectory memberDirectory, TimeProvider clock)
 {
-    public async Task SetBalanceAsync(Guid householdId, Guid accountId, decimal target,
+    public async Task SetBalanceAsync(Guid householdId, Guid accountId, decimal target, decimal expectedBalance,
         DateTimeOffset expectedUpdatedAt, CancellationToken ct)
     {
         var userId = currentUser.UserId ?? throw new AuthenticationFailedException();
         await using var tx = await unitOfWork.BeginTransactionAsync(ct);
         var household = await households.GetByIdForUserAsync(householdId, userId, ct)
             ?? throw new NotFoundException("household", householdId);
-        var member = household.Members.Single(x => x.UserId == userId);
-        if (member.LeftAtUtc is not null) throw new ForbiddenException();
+        var member = household.Members.Single(x => x.UserId == userId && x.LeftAtUtc is null);
         var account = await accounts.GetVisibleByIdAsync(householdId, member.Id, accountId, ct)
             ?? throw new NotFoundException("account", accountId);
         if (!AccountAccess.CanModify(account, member)) throw new ForbiddenException();
@@ -37,9 +36,11 @@ public sealed class AccountChangeHandler(
         var now = clock.GetUtcNow();
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         if (today < account.BalanceAnchorDate)
-            throw new ConflictException("account_balance_date_future", "Error_AccountChanged");
+            throw new ConflictException("account_balance_date_future", "Error_AccountBalanceDateFuture");
         var before = (await balances.GetCurrentBalancesAsync(householdId, member.Id,
             [accountId], today, ct)).GetValueOrDefault(accountId, account.BalanceAnchorAmount);
+        if (before != expectedBalance)
+            throw new ConflictException("account_balance_changed", "Error_AccountBalanceChanged");
         if (before == target) return;
         account.TouchBalance(now);
         changes.Add(AccountChange.Record(householdId, accountId, member.Id, "Balance", null,
@@ -54,8 +55,7 @@ public sealed class AccountChangeHandler(
         var userId = currentUser.UserId ?? throw new AuthenticationFailedException();
         var household = await households.GetByIdForUserAsync(householdId, userId, ct)
             ?? throw new NotFoundException("household", householdId);
-        var member = household.Members.Single(x => x.UserId == userId);
-        if (member.LeftAtUtc is not null) throw new ForbiddenException();
+        var member = household.Members.Single(x => x.UserId == userId && x.LeftAtUtc is null);
         var account = await accounts.GetVisibleByIdAsync(householdId, member.Id, accountId, ct)
             ?? throw new NotFoundException("account", accountId);
         // History is private whenever the account is private, including after a visibility change.

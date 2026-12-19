@@ -43,7 +43,7 @@ public interface IStatisticsReportReader
 
 public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository households, IStatisticsReportReader reader,
     IHouseholdEntitlements entitlements, IAccountRepository accounts, IUnitOfWork unit, TimeProvider clock,
-    ITransferRepository transfers, IGoalRepository goals)
+    ITransferRepository transfers, IGoalRepository goals, IAccountChangeRepository? changes = null)
 {
     public static string Money(decimal amount) => amount.ToString("0.####", CultureInfo.InvariantCulture);
     public static decimal? MonthlyRequired(decimal remaining, DateOnly? targetDate, DateOnly today)
@@ -179,7 +179,17 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         var dateToSave = target is null ? null : targetDateSpecified ? targetDate : targetDate ?? account.SavingsTargetDate;
         if (dateToSave is { } date && date == default || target is null && targetDate is not null)
             throw new BusinessRuleException("invalid_goal_date", "Error_GoalDateInvalid");
-        account.SetSavingsTarget(target, clock.GetUtcNow(), dateToSave);
+        var beforeTarget = account.SavingsTarget;
+        var beforeDate = account.SavingsTargetDate;
+        var now = clock.GetUtcNow();
+        account.SetSavingsTarget(target, now, dateToSave);
+        void Record(string field, string? before, string? after)
+        {
+            if (before != after) changes?.Add(AccountChange.Record(id, accountId, member.Id,
+                "Details", field, before, after, 0m, DateOnly.FromDateTime(now.UtcDateTime), now));
+        }
+        Record("SavingsTarget", beforeTarget?.ToString(CultureInfo.InvariantCulture), target?.ToString(CultureInfo.InvariantCulture));
+        Record("SavingsTargetDate", beforeDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), dateToSave?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }

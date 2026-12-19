@@ -265,6 +265,8 @@
   </data>
   <data name="Error_AccountArchived" xml:space="preserve"><value>Szerkesztés előtt aktiváld újra a számlát.</value></data>
   <data name="Error_AccountChanged" xml:space="preserve"><value>A számla megváltozott. Töltsd újra, és próbáld meg ismét.</value></data>
+  <data name="Error_AccountBalanceChanged" xml:space="preserve"><value>A nyilvántartott egyenleg megváltozott. Korrekció előtt nézd át az új egyenleget.</value></data>
+  <data name="Error_AccountBalanceDateFuture" xml:space="preserve"><value>Az egyenleg a számla kezdődátumától korrigálható.</value></data>
   <data name="Validation_TransactionAccountRequired" xml:space="preserve"><value>Válassz számlát.</value></data>
   <data name="Validation_TransactionKindInvalid" xml:space="preserve"><value>Válassz érvényes tranzakciótípust.</value></data>
   <data name="Validation_TransactionVisibilityInvalid" xml:space="preserve"><value>Válassz érvényes láthatóságot.</value></data>

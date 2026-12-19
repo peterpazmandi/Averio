@@ -24,6 +24,10 @@ export interface SetAccountBalanceRequest {
      */
     balance: string;
     /**
+     *
+     */
+    expectedBalance: string;
+    /**
      * 
      */
     expectedUpdatedAt: string;
@@ -34,6 +38,7 @@ export interface SetAccountBalanceRequest {
  */
 export function instanceOfSetAccountBalanceRequest(value: object): value is SetAccountBalanceRequest {
     if (!('balance' in value) || value['balance'] === undefined) return false;
+    if (!('expectedBalance' in value) || value['expectedBalance'] === undefined) return false;
     if (!('expectedUpdatedAt' in value) || value['expectedUpdatedAt'] === undefined) return false;
     return true;
 }
@@ -49,6 +54,7 @@ export function SetAccountBalanceRequestFromJSONTyped(json: any, ignoreDiscrimin
     return {
         
         'balance': json['balance'],
+        'expectedBalance': json['expectedBalance'],
         'expectedUpdatedAt': json['expectedUpdatedAt'],
     };
 }
@@ -65,6 +71,7 @@ export function SetAccountBalanceRequestToJSONTyped(value?: SetAccountBalanceReq
     return {
         
         'balance': value['balance'],
+        'expectedBalance': value['expectedBalance'],
         'expectedUpdatedAt': value['expectedUpdatedAt'],
     };
 }

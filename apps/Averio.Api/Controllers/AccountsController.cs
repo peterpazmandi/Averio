@@ -81,7 +81,9 @@ public sealed class AccountsController(
         SetAccountBalanceRequest request, CancellationToken cancellationToken)
     {
         await changes.SetBalanceAsync(householdId, accountId,
-            DecimalAmountMapper.ParseBalance(request.Balance), request.ExpectedUpdatedAt, cancellationToken);
+            DecimalAmountMapper.ParseBalance(request.Balance, nameof(request.Balance)),
+            DecimalAmountMapper.ParseBalance(request.ExpectedBalance, nameof(request.ExpectedBalance)),
+            request.ExpectedUpdatedAt, cancellationToken);
         return NoContent();
     }
 

@@ -52,6 +52,8 @@ public sealed class UpdateAccountHandler(
         var oldType = account.Type.ToString();
         var oldVisibility = account.Visibility.ToString();
         var oldReporting = account.IncludeInHouseholdReports.ToString();
+        var oldTarget = account.SavingsTarget?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var oldTargetDate = account.SavingsTargetDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var oldHolders = string.Join(", ", account.Owners.Select(x => x.HouseholdMemberId).Order());
         var now = timeProvider.GetUtcNow();
         account.Update(command.Name, command.Type, command.OwnerHouseholdMemberIds,
@@ -60,12 +62,14 @@ public sealed class UpdateAccountHandler(
         Record("Type", oldType, account.Type.ToString());
         Record("Visibility", oldVisibility, account.Visibility.ToString());
         Record("Reporting", oldReporting, account.IncludeInHouseholdReports.ToString());
+        Record("SavingsTarget", oldTarget, account.SavingsTarget?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Record("SavingsTargetDate", oldTargetDate, account.SavingsTargetDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         Record("Holders", oldHolders,
             string.Join(", ", account.Owners.Select(x => x.HouseholdMemberId).Order()));
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await writeTransaction.CommitAsync(cancellationToken);
 
-        void Record(string field, string before, string after)
+        void Record(string field, string? before, string? after)
         {
             if (before != after) changes?.Add(AccountChange.Record(household.Id, account.Id,
                 membership.Id, "Details", field, before, after, 0m,

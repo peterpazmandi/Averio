@@ -15,9 +15,9 @@ export const getAccountHistory = (householdId: string, accountId: string, signal
     accounts.apiV1HouseholdsHouseholdIdAccountsAccountIdHistoryGet({ householdId, accountId }, { signal });
 
 export const setAccountBalance = (householdId: string, accountId: string,
-    balance: string, expectedUpdatedAt: string) =>
+    balance: string, expectedBalance: string, expectedUpdatedAt: string) =>
     accounts.apiV1HouseholdsHouseholdIdAccountsAccountIdBalancePut({
-        householdId, accountId, setAccountBalanceRequest: { balance, expectedUpdatedAt },
+        householdId, accountId, setAccountBalanceRequest: { balance, expectedBalance, expectedUpdatedAt },
     });
 
 const accounts = new AccountsApi(generatedApiConfiguration);

@@ -13,28 +13,46 @@ import { dashboardQueryKeys } from '../../dashboard/api/dashboardQueryKeys';
 import { goalKeys } from '../../goals/goalQueries';
 import { setAccountBalance } from '../api/accountsApi';
 
-export function AccountBalanceHistory({ account, options, userId, householdId, canEdit }: {
+export function AccountBalanceHistory({ account, options, userId, householdId, canEdit, onBalanceSaved }: {
     account: AccountResponse; options: AccountOwnerOptionsResponse;
-    userId: string; householdId: string; canEdit: boolean;
+    userId: string; householdId: string; canEdit: boolean; onBalanceSaved?: (version: string) => void;
 }) {
     const { t, i18n } = useTranslation();
     const client = useQueryClient();
     const [target, setTarget] = useState(account.currentBalanceAmount);
+    const [reviewedBalance, setReviewedBalance] = useState(account.currentBalanceAmount);
+    const [reviewedVersion, setReviewedVersion] = useState(account.updatedAt);
+    const [dirty, setDirty] = useState(false);
+    const [conflict, setConflict] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const history = useQuery(accountsQueries.history(userId, householdId, account.id));
+    // A pristine input follows account refreshes; a draft retains its reviewed version.
+    const displayedTarget = dirty ? target : account.currentBalanceAmount;
+    const submittedBalance = dirty ? reviewedBalance : account.currentBalanceAmount;
+    const submittedVersion = dirty ? reviewedVersion : account.updatedAt;
     const change = useMutation({
-        mutationFn: (balance: string) => setAccountBalance(householdId, account.id, balance, account.updatedAt),
+        mutationFn: (balance: string) => setAccountBalance(householdId, account.id,
+            balance, submittedBalance, submittedVersion),
         onSuccess: async () => {
             setError(null);
+            setConflict(false);
             await client.invalidateQueries({ queryKey: accountsQueryKeys.household(userId, householdId) });
+            const latest = await client.fetchQuery({ ...accountsQueries.detail(userId, householdId, account.id), staleTime: 0 });
+            onBalanceSaved?.(latest.updatedAt);
+            setReviewedBalance(latest.currentBalanceAmount);
+            setReviewedVersion(latest.updatedAt);
+            setTarget(latest.currentBalanceAmount);
+            setDirty(false);
             await client.invalidateQueries({ queryKey: ['statistics', userId, householdId] });
             await client.invalidateQueries({ queryKey: dashboardQueryKeys.household(userId, householdId) });
             await client.invalidateQueries({ queryKey: goalKeys.household(userId, householdId) });
         },
         onError: async (cause) => {
             setError(cause instanceof ApiError ? cause.message : t('errors.genericDescription'));
-            if (cause instanceof ApiError && cause.status === 409)
+            if (cause instanceof ApiError && cause.status === 409) {
+                setConflict(true);
                 await client.invalidateQueries({ queryKey: accountsQueryKeys.household(userId, householdId) });
+            }
         },
     });
     const language = i18n.resolvedLanguage ?? i18n.language;
@@ -42,9 +60,11 @@ export function AccountBalanceHistory({ account, options, userId, householdId, c
     const names = new Map(options.members.map(member => [member.householdMemberId, member.displayName ?? t('accountManagement.historyUnknown')]));
     const value = (field: string | null, raw: string | null) => {
         if (raw === null) return t('accountManagement.historyNone');
-        if (field === 'Holders') return raw.split(', ').map(id => names.get(id) ?? t('accountManagement.historyFormer')).join(', ');
+        if (field === 'Holders') return raw ? raw.split(', ').map(id => names.get(id) ?? t('accountManagement.historyFormer')).join(', ') : t('accountManagement.historyNone');
         if (field === 'Reporting') return t(raw === 'True' ? 'accountManagement.historyYes' : 'accountManagement.historyNo');
         if (field === 'BalanceAnchorAmount') return money(raw);
+        if (field === 'SavingsTarget') return money(raw);
+        if (field === 'SavingsTargetDate') return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(raw + 'T00:00:00Z'));
         if (field === 'Type') {
             const type = ({ Checking: 'checking', Savings: 'savings', Cash: 'cash', CreditCard: 'creditCard' } as Record<string, string>)[raw];
             return type ? t(`onboarding.account.${type}`) : raw;
@@ -60,21 +80,36 @@ export function AccountBalanceHistory({ account, options, userId, householdId, c
             <p className="text-sm text-slate-600 dark:text-slate-300">{t('accountManagement.trackedNow', { amount: money(account.currentBalanceAmount) })}</p>
             <form className="flex flex-wrap items-end gap-3" onSubmit={event => {
                 event.preventDefault();
-                const normalized = normalizeBalanceInput(target);
+                const normalized = normalizeBalanceInput(displayedTarget);
                 if (!normalized) { setError(t('onboarding.account.invalidBalance')); return; }
-                if (normalized === account.currentBalanceAmount) return;
                 void change.mutateAsync(normalized).catch(() => undefined);
             }}>
                 <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm font-medium">
                     {t('accountManagement.newBalance')}
-                    <input className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-slate-900 focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-slate-600 dark:bg-slate-900 dark:text-white" inputMode="decimal" required value={target}
-                        onChange={event => setTarget(event.target.value)} disabled={change.isPending} />
+                    <input className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-slate-900 focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-slate-600 dark:bg-slate-900 dark:text-white" inputMode="decimal" required value={displayedTarget}
+                        onChange={event => {
+                            if (!dirty) {
+                                setReviewedBalance(account.currentBalanceAmount);
+                                setReviewedVersion(account.updatedAt);
+                            }
+                            setTarget(event.target.value);
+                            setDirty(true);
+                        }} disabled={change.isPending || conflict} />
                 </label>
-                <AverioButton variant="primary" type="submit" disabled={change.isPending}>
+                <AverioButton variant="primary" type="submit" disabled={change.isPending || conflict}>
                     {t(change.isPending ? 'common.status.loading' : 'accountManagement.saveBalance')}
                 </AverioButton>
             </form>
             {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
+            {conflict && <AverioButton disabled={change.isPending} onClick={() => {
+                void client.fetchQuery({ ...accountsQueries.detail(userId, householdId, account.id), staleTime: 0 })
+                    .then(latest => {
+                        setReviewedBalance(latest.currentBalanceAmount);
+                        setReviewedVersion(latest.updatedAt);
+                        setConflict(false);
+                        setError(null);
+                    }).catch(cause => setError(cause instanceof ApiError ? cause.message : t('errors.genericDescription')));
+            }}>{t('accountManagement.reviewLatestBalance', { amount: money(account.currentBalanceAmount) })}</AverioButton>}
         </AverioCard>}
         <AverioCard className="space-y-3">
             <h3 className="font-semibold">{t('accountManagement.changeHistory')}</h3>

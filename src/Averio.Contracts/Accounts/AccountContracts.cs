@@ -25,6 +25,7 @@ public sealed record CreateAccountResponse(Guid Id);
 
 public sealed record SetAccountBalanceRequest(
     [property: JsonRequired] string Balance,
+    [property: JsonRequired] string ExpectedBalance,
     [property: JsonRequired] DateTimeOffset ExpectedUpdatedAt);
 
 public sealed record AccountChangeResponse(Guid Id, string Kind, string? Field, string? Before,

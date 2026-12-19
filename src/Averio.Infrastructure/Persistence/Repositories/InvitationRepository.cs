@@ -121,7 +121,13 @@ internal sealed class InvitationRepository(AverioDbContext db, IAccountBalanceRe
                 visibleIds.Contains(x.SourceAccountId) && visibleIds.Contains(x.DestinationAccountId) ? x.Note : null, x.VoidedAt != null)).ToArray(), []);
         if (source.Name is not null || visibleAccounts.Count > 0 || visibleTransactions.Count > 0 || transfers.Count > 0)
             db.Add(HouseholdHistory.Create(source.Id, userId, source.Name ?? "Averio", now, plan.WillArchive, JsonSerializer.Serialize(snapshot)));
-        foreach (var old in visibleAccounts.Where(x => Eligible(x, member.Id))) old.CloseForDeparture(now);
+        foreach (var old in visibleAccounts.Where(x => Eligible(x, member.Id)))
+        {
+            old.CloseForDeparture(now);
+            db.AccountChanges.Add(AccountChange.Record(source.Id, old.Id, member.Id,
+                "Archived", null, "Active", "Archived", 0m,
+                DateOnly.FromDateTime(now.UtcDateTime), now));
+        }
         // The household lock also serializes billing changes. No provider I/O in this transaction.
         var billingManager = await db.Set<Averio.Domain.Billing.HouseholdBillingManager>()
             .SingleOrDefaultAsync(x => x.HouseholdId == source.Id, ct);
@@ -143,10 +149,15 @@ internal sealed class InvitationRepository(AverioDbContext db, IAccountBalanceRe
             var old = accountById[choice.AccountId];
             var householdOwned = choice.Handling == "household";
             var privateAccount = choice.Handling == "private";
-            db.Accounts.Add(Account.Create(target.Id, [newMember.Id], old.Name, old.Type,
+            var copy = Account.Create(target.Id, [newMember.Id], old.Name, old.Type,
                 householdOwned ? AccountScope.Household : AccountScope.Personal,
                 privateAccount ? AccountVisibility.Private : AccountVisibility.Household,
-                !privateAccount, old.Currency, choice.OpeningBalance, DateOnly.FromDateTime(now.UtcDateTime), now));
+                !privateAccount, old.Currency, choice.OpeningBalance, DateOnly.FromDateTime(now.UtcDateTime), now);
+            db.Accounts.Add(copy);
+            db.AccountChanges.Add(AccountChange.Record(target.Id, copy.Id, newMember.Id,
+                "Created", "BalanceAnchorAmount", null,
+                choice.OpeningBalance.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                0m, copy.BalanceAnchorDate, now));
         }
     }
     public async Task RecordDeliveryAsync(Guid id, Guid version, bool sent, CancellationToken ct)

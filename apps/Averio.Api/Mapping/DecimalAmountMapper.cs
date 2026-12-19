@@ -7,7 +7,7 @@ namespace Averio.Api.Mapping;
 
 internal static partial class DecimalAmountMapper
 {
-    public static decimal ParseBalance(string? value)
+    public static decimal ParseBalance(string? value, string propertyName = "BalanceAnchorAmount")
     {
         if (value is not null
             && BalancePattern().IsMatch(value)
@@ -24,7 +24,7 @@ internal static partial class DecimalAmountMapper
 
         throw new ValidationException(
         [
-            new ValidationFailure("BalanceAnchorAmount", errorCode)
+            new ValidationFailure(propertyName, errorCode)
             {
                 ErrorCode = errorCode
             }

@@ -29,8 +29,11 @@ path. Creating a fictitious income or expense would distort financial reports.
 - Only members who still have authorization to see the account may see its
   history. Personal-scope histories remain available only to holders, including
   after a personal account's visibility changes.
-- Corrections and account version changes commit together. An outdated account
-  version returns a conflict so users can review the latest tracked amount.
+- Corrections and account version changes commit together. The request supplies
+  both the account version and the balance the member reviewed. A change to
+  either returns a conflict, so a newly posted transaction cannot silently
+  change the intended correction. All parts of a balance read use one database
+  statement and therefore one committed snapshot.
 
 ## Consequences
 
