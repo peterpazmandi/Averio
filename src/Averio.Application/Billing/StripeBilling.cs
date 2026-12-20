@@ -14,7 +14,7 @@ public sealed class StripeOptions
 }
 
 /// <summary>A durable checkout attempt. Only the original payer can read its hosted URL.</summary>
-public sealed record BillingCheckoutView(Guid Id, string Status, string? CheckoutUrl);
+public sealed record BillingCheckoutView(Guid Id, string Status, string? CheckoutUrl, Guid HouseholdId);
 /// <summary>A short-lived, self-only hosted billing portal URL.</summary>
 public sealed record BillingPortalView(string Url);
 

@@ -141,6 +141,7 @@ public static class DependencyInjection
         services.AddHttpClient<Billing.StripeClient>(http => http.Timeout = TimeSpan.FromSeconds(15));
         services.AddScoped<Averio.Application.Billing.IStripeBilling, Billing.StripeBilling>();
         services.AddScoped<Averio.Application.Billing.IHouseholdBillingRepository, Billing.HouseholdBillingRepository>();
+        services.AddScoped<Averio.Application.Billing.IBillingUsageReader, Billing.BillingUsageReader>();
         services.AddScoped<Averio.Application.Entitlements.IHouseholdEntitlements, Billing.SubscriptionEntitlements>();
         services.AddScoped<Averio.Application.Statistics.Reports.IStatisticsReportReader, StatisticsReportReader>();
         services.AddScoped<Averio.Application.Goals.IGoalRepository, GoalRepository>();

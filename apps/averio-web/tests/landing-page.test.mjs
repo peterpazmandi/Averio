@@ -5,12 +5,13 @@ import test from 'node:test';
 import ts from 'typescript';
 import * as jsxRuntime from 'react/jsx-runtime';
 
-function loadHome(readAuth, readHash = () => '') {
+function loadHome(readAuth, readHash = () => '', search = {}) {
     function LandingPage() {}
     function Navigate() {}
     const imports = {
         '@tanstack/react-router': { createFileRoute: () => options => options, Navigate, useLocation: ({ select }) => select({ hash: readHash() }) },
         '../features/authentication/context/AuthProvider': { useAuth: readAuth },
+        '../features/billing/billingApi': { billingSearch: () => search, storedCheckout: () => 'attempt' },
         '../features/landing/LandingPage': { LandingPage },
         'react/jsx-runtime': jsxRuntime,
     };
@@ -22,8 +23,27 @@ function loadHome(readAuth, readHash = () => '') {
         throw new Error(`Unexpected import: ${name}`);
     } };
     vm.runInNewContext(code, context);
+    context.exports.Route.useSearch = () => search;
     return { Route: context.exports.Route, LandingPage, Navigate };
 }
+
+test('billing returns route signed-in users to their purchase context without changing access', () => {
+    for (const onboardingRequired of [false, true]) for (const billing of ['success', 'cancel', 'return']) {
+        const { Route, Navigate } = loadHome(() => ({ status: 'authenticated', user: { userId: 'user', onboardingRequired } }), () => '', { billing });
+        const result = Route.component();
+        assert.equal(result.type, Navigate);
+        assert.equal(result.props.to, onboardingRequired || billing === 'return' ? '/purchases' : '/app/premium');
+        assert.equal(result.props.search.checkout, onboardingRequired || billing === 'return' ? undefined : 'attempt');
+    }
+});
+
+test('a Stripe return with an expired session preserves the billing hint through login', () => {
+    const { Route, Navigate } = loadHome(() => ({ status: 'anonymous' }), () => '', { billing: 'success' });
+    const result = Route.component();
+    assert.equal(result.type, Navigate);
+    assert.equal(result.props.to, '/login');
+    assert.equal(result.props.search.redirect, '/?billing=success');
+});
 
 test('public homepage renders while authentication is pending and reacts when it succeeds', () => {
     let auth = { status: 'loading' };

@@ -18,6 +18,7 @@ internal sealed class BillingCheckoutConfiguration : IEntityTypeConfiguration<Bi
         b.Property(x => x.HouseholdLabel).HasColumnName("household_label").HasMaxLength(200);
         b.Property(x => x.Environment).HasColumnName("environment").HasMaxLength(20);
         b.Property(x => x.PriceId).HasColumnName("price_id").HasMaxLength(100);
+        b.Property(x => x.ContractVersion).HasColumnName("contract_version").HasDefaultValue(1);
         b.Property(x => x.SessionId).HasColumnName("session_id").HasMaxLength(100);
         b.Property(x => x.Open).HasColumnName("open");
         b.Property(x => x.CancellationRequested).HasColumnName("cancellation_requested");

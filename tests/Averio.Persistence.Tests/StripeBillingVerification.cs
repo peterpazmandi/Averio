@@ -19,6 +19,11 @@ internal static class StripeBillingVerification
 {
     public static async Task RunAsync(IServiceProvider provider, MutableCurrentUser user, Fixture f, MutableTimeProvider clock)
     {
+        await RunCaseAsync(provider, user, f, clock, dispute: false);
+        await RunCaseAsync(provider, user, f, clock, dispute: true);
+    }
+    private static async Task RunCaseAsync(IServiceProvider provider, MutableCurrentUser user, Fixture f, MutableTimeProvider clock, bool dispute)
+    {
         var now = clock.GetUtcNow();
         using var remote = new FakeStripe(now);
         using var http = new HttpClient(remote);
@@ -34,11 +39,13 @@ internal static class StripeBillingVerification
             return await action(service, db);
         }
         Task Pass() => Run(async (s, _) => { await s.ProcessAsync(default); return true; });
-        async Task Event(string id, string type, string objectId)
+        async Task Event(string id, string type, string objectId, string? originalVersion = null, string? deliveryVersion = null)
         {
-            remote.Events[id] = JsonSerializer.SerializeToNode(new { id, type, api_version = StripeClient.ApiVersion,
+            remote.Events[id] = JsonSerializer.SerializeToNode(new { id, type, api_version = originalVersion ?? StripeClient.ApiVersion,
                 livemode = false, data = new { @object = new { id = objectId } } })!;
-            var body = Encoding.UTF8.GetBytes(remote.Events[id].ToJsonString());
+            var deliveredEvent = remote.Events[id].DeepClone();
+            deliveredEvent["api_version"] = deliveryVersion ?? StripeClient.ApiVersion;
+            var body = Encoding.UTF8.GetBytes(deliveredEvent.ToJsonString());
             var prefix = clock.GetUtcNow().ToUnixTimeSeconds() + ".";
             var signed = Encoding.UTF8.GetBytes(prefix + Encoding.UTF8.GetString(body));
             var signature = Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(options.WebhookSecret), signed));
@@ -64,6 +71,18 @@ internal static class StripeBillingVerification
                 manager.Nominate(f.OwnerUserId, now); manager.Accept(f.OwnerUserId, now);
                 db.Add(manager); await db.SaveChangesAsync(); return true;
             });
+            // Existing rows retain contract 1. Never retry an unknown old creation with changed parameters.
+            var legacy = await Run(async (_, db) =>
+            {
+                var a = BillingCheckout.Create(f.HouseholdId, f.OwnerUserId, "Legacy", "sandbox", "price_Fixture", now);
+                db.Add(a); db.Entry(a).Property(x => x.ContractVersion).CurrentValue = 1;
+                await db.SaveChangesAsync(); return a.Id;
+            });
+            await Pass();
+            var held = await Run((_, db) => db.Set<BillingCheckout>().AsNoTracking().SingleAsync(x => x.Id == legacy));
+            Check(held.RequiresReview && held.Open && remote.NewSessions == 0, "Legacy ambiguous checkout stays reserved without a changed-parameter retry");
+            // Fixture-only removal: no provider request was made for this synthetic row.
+            await Run(async (_, db) => { await db.Set<BillingCheckout>().Where(x => x.Id == legacy).ExecuteDeleteAsync(); return true; });
             remote.LoseCreationResponse = true;
             var first = await Run((s, _) => s.CreateAsync(f.HouseholdId, f.OwnerUserId, default));
             Check(first.Status == "Pending" && first.CheckoutUrl is null, "Lost creation response grants no URL or access");
@@ -75,16 +94,46 @@ internal static class StripeBillingVerification
             Check(attempts.All(x => x.Id == first.Id && x.Status == "Open") && remote.NewSessions == 1, "Concurrent checkout retries reuse one provider session");
             Check(remote.CheckoutForm!["line_items[0][price]"] == "price_Fixture" && remote.CheckoutForm["line_items[0][quantity]"] == "1"
                 && remote.CheckoutForm["adaptive_pricing[enabled]"] == "false"
+                && !remote.CheckoutForm.Keys.Any(x => x.StartsWith("payment_method_types", StringComparison.Ordinal))
+                && remote.CheckoutForm["integration_identifier"].StartsWith("averio_household_premium_", StringComparison.Ordinal)
                 && !remote.CheckoutForm.ContainsKey("allow_promotion_codes") && !remote.CheckoutForm.ContainsKey("subscription_data[trial_period_days]"), "Fixed offer without trials or promotions");
             Check(await Run((_, db) => db.Set<HouseholdSubscription>().CountAsync(x => x.HouseholdId == f.HouseholdId)) == 0, "An open checkout grants no subscription");
-            remote.Complete = true;
+            await Run(async (_, db) =>
+            {
+                await db.Set<BillingCheckout>().Where(x => x.Id == first.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.ContractVersion, 1));
+                return true;
+            });
             clock.Advance(TimeSpan.FromMinutes(2)); await Pass();
+            Check((await Run((s, _) => s.GetAsync(first.Id, f.OwnerUserId, default))).Status == "Open" && remote.NewSessions == 1,
+                "A known legacy session remains recoverable through the pinned current API");
+            remote.Complete = true;
+            foreach (var invalid in new[] { "payment_record", "wrong_customer", "partial_capture", "wrong_allocation" })
+            {
+                remote.InvalidPayment = invalid;
+                // Verification failures retain exponential retry backoff; advance beyond its one-hour cap.
+                clock.Advance(TimeSpan.FromHours(1)); await Pass();
+                Check(await Run((_, db) => db.Set<HouseholdSubscription>().CountAsync(x => x.HouseholdId == f.HouseholdId)) == 0,
+                    $"Unverified Endive payment ({invalid}) cannot create paid access");
+            }
+            remote.InvalidPayment = null;
+            clock.Advance(TimeSpan.FromHours(1)); await Pass();
             var paid = await Purchase();
             Check(paid.Status == SubscriptionStatus.Active && paid.Provider == "stripe" && paid.PaidThrough == now.AddMonths(1), "Verified invoice activates Premium");
             var notices = await Run((_, db) => db.UserNotifications.CountAsync(x => x.Type == "PremiumActivated" && x.TargetId == paid.Id));
             Check(notices == 2, "Activation notice reaches active household members exactly once");
             await Event("evt_Paid", "invoice.paid", "in_Initial");
+            await Event("evt_OldSnapshot", "invoice.paid", "in_Initial", originalVersion: "2024-06-20");
+            await Event("evt_AcaciaDelivery", "invoice.paid", "in_Initial", originalVersion: StripeClient.LegacyEventVersion, deliveryVersion: StripeClient.LegacyEventVersion);
             Check((await Purchase()).CancellationRequestedAt is null, "Payment replay must not cancel active purchase");
+            remote.Scheduled = true;
+            await Event("evt_PortalCancel", "customer.subscription.updated", "sub_Fixture");
+            Check((await Purchase()).CancellationMayBeResumed && (await Purchase()).CancellationConfirmedAt.HasValue,
+                "A provider-observed voluntary cancellation may be renewed by the active original payer");
+            remote.Scheduled = false;
+            await Event("evt_PortalRenew", "customer.subscription.updated", "sub_Fixture");
+            Check((await Purchase()).CancellationRequestedAt is null && (await Purchase()).Status == SubscriptionStatus.Active
+                && !remote.Scheduled && (await Purchase()).PaidThrough == now.AddMonths(1),
+                "Verified portal renewal clears voluntary intent without extending paid access or recanceling");
             Check(await Run((_, db) => db.UserNotifications.CountAsync(x => x.Type == "PremiumActivated" && x.TargetId == paid.Id)) == notices, "Payment replay cannot duplicate activation");
             await Reject<ConflictException>(() => Run((s, _) => s.CreateAsync(f.HouseholdId, f.OwnerUserId, default)));
             await Reject<NotFoundException>(() => Run((s, _) => s.PortalAsync(paid.Id, f.MemberUserId, default)));
@@ -101,6 +150,9 @@ internal static class StripeBillingVerification
             await Event("evt_FailedAgain", "invoice.payment_failed", "in_Renewal");
             Check((await Purchase()).AccessUntil() == now.AddMonths(1).AddDays(7), "Retry cannot extend grace");
             remote.RenewalPaid = true;
+            await Event("evt_AsyncPayment", "checkout.session.async_payment_succeeded", "cs_test_Fixture");
+            Check((await Purchase()).Status == SubscriptionStatus.Active && (await Purchase()).PaidThrough == now.AddMonths(2),
+                "An async payment event reconciles a known subscription even after its checkout is closed");
             await Event("evt_Renewed", "invoice.paid", "in_Renewal");
             Check((await Purchase()).Status == SubscriptionStatus.Active && (await Purchase()).PaidThrough == now.AddMonths(2), "Successful renewal recovers access");
             await Event("evt_StaleFailure", "invoice.payment_failed", "in_Initial");
@@ -114,9 +166,15 @@ internal static class StripeBillingVerification
             Check((await Purchase()).CancellationRequestedAt.HasValue && (await Purchase()).CancellationConfirmedAt is null, "Cancellation outage preserves intent without false confirmation");
             remote.FailCancellation = false; clock.Advance(TimeSpan.FromMinutes(6)); await Pass();
             Check((await Purchase()).CancellationConfirmedAt.HasValue && (await Purchase()).PaidThrough == now.AddMonths(2), "Verified cancellation preserves paid-through access");
-            remote.Refunded = true; remote.FailCancellation = true;
-            await Event("evt_Refunded", "charge.refunded", "ch_Renewal");
+            remote.Scheduled = false;
+            await Event("evt_ForcedRenew", "customer.subscription.updated", "sub_Fixture");
+            Check((await Purchase()).CancellationRequestedAt.HasValue && !(await Purchase()).CancellationMayBeResumed && remote.Scheduled,
+                "Portal renewal cannot bypass a required checkout/household cancellation");
+            remote.Refunded = !dispute; remote.Disputed = dispute; remote.FailCancellation = true;
+            remote.PaginateRisk = true;
+            await Event("evt_Risk", dispute ? "charge.dispute.created" : "charge.refunded", dispute ? "dp_Fixture" : "ch_Renewal");
             Check((await Purchase()).Status == SubscriptionStatus.Revoked && (await Purchase()).AccessUntil() is null, "Refund revokes access even when cancellation is unavailable");
+            Check(remote.RiskPages >= 2, "Risk linkage follows all InvoicePayment pages, including unrelated invoices");
             await Reject<ConflictException>(() => Run((s, _) => s.CreateAsync(f.HouseholdId, f.OwnerUserId, default)));
             remote.FailCancellation = false; clock.Advance(TimeSpan.FromMinutes(6)); await Pass();
             Check(remote.Canceled, "Revocation eventually stops provider renewals");
@@ -154,10 +212,14 @@ internal static class StripeBillingVerification
         public bool Renewal { get; set; }
         public bool RenewalPaid { get; set; }
         public bool Refunded { get; set; }
+        public bool Disputed { get; set; }
+        public string? InvalidPayment { get; set; }
+        public bool PaginateRisk { get; set; }
+        public int RiskPages { get; private set; }
         public bool PartialRefund { get; set; }
         public bool FailCancellation { get; set; }
         public bool Canceled { get; private set; }
-        private bool scheduled;
+        public bool Scheduled { get; set; }
         private string checkoutId = "";
         private JsonNode Price => JsonNode.Parse("""
             {"id":"price_Fixture","object":"price","livemode":false,"active":true,"unit_amount":990,"currency":"usd",
@@ -169,21 +231,30 @@ internal static class StripeBillingVerification
             customer = "cus_Fixture", subscription = Complete ? "sub_Fixture" : null, url = "https://checkout.stripe.com/c/pay/fixture" })!;
         private JsonNode Subscription => new JsonObject { ["id"] = "sub_Fixture", ["livemode"] = false, ["customer"] = "cus_Fixture", ["currency"] = "usd",
             ["metadata"] = new JsonObject { ["averio_checkout_id"] = checkoutId }, ["trial_start"] = null,
-            ["status"] = Canceled ? "canceled" : Renewal && !RenewalPaid ? "past_due" : "active", ["cancel_at_period_end"] = scheduled,
-            ["current_period_end"] = created.AddMonths(Renewal ? 2 : 1).ToUnixTimeSeconds(), ["latest_invoice"] = Renewal ? "in_Renewal" : "in_Initial",
-            ["items"] = new JsonObject { ["has_more"] = false, ["data"] = new JsonArray(new JsonObject { ["quantity"] = 1, ["price"] = Price }) } };
+            ["status"] = Canceled ? "canceled" : Renewal && !RenewalPaid ? "past_due" : "active", ["cancel_at_period_end"] = Scheduled,
+            ["latest_invoice"] = Renewal ? "in_Renewal" : "in_Initial",
+            ["items"] = new JsonObject { ["has_more"] = false, ["data"] = new JsonArray(new JsonObject { ["id"] = "si_Fixture", ["quantity"] = 1, ["price"] = Price,
+                ["current_period_end"] = created.AddMonths(Renewal ? 2 : 1).ToUnixTimeSeconds() }) } };
         private JsonNode Invoice(string id)
         {
             var renewal = id == "in_Renewal"; var paid = !renewal || RenewalPaid;
             var start = created.AddMonths(renewal ? 1 : 0); var end = created.AddMonths(renewal ? 2 : 1);
-            return new JsonObject { ["id"] = id, ["livemode"] = false, ["customer"] = "cus_Fixture", ["subscription"] = "sub_Fixture",
-                ["currency"] = "usd", ["total"] = 990, ["amount_paid"] = paid ? 990 : 0, ["paid"] = paid,
-                ["status"] = paid ? "paid" : "open", ["attempted"] = true, ["paid_out_of_band"] = false,
+            return new JsonObject { ["id"] = id, ["livemode"] = false, ["customer"] = "cus_Fixture",
+                ["parent"] = id == "in_Unrelated" ? null : new JsonObject { ["type"] = "subscription_details", ["subscription_details"] = new JsonObject { ["subscription"] = "sub_Fixture" } },
+                ["currency"] = "usd", ["total"] = 990, ["amount_paid"] = paid ? 990 : 0, ["amount_due"] = 990, ["amount_remaining"] = paid ? 0 : 990,
+                ["status"] = paid ? "paid" : "open", ["attempted"] = true,
                 ["collection_method"] = "charge_automatically", ["billing_reason"] = renewal ? "subscription_cycle" : "subscription_create",
-                ["charge"] = renewal ? "ch_Renewal" : "ch_Initial", ["lines"] = new JsonObject { ["has_more"] = false,
-                    ["data"] = new JsonArray(new JsonObject { ["quantity"] = 1, ["amount"] = 990, ["proration"] = false,
-                        ["price"] = Price, ["period"] = new JsonObject { ["start"] = start.ToUnixTimeSeconds(), ["end"] = end.ToUnixTimeSeconds() } }) } };
+                ["lines"] = new JsonObject { ["has_more"] = false,
+                    ["data"] = new JsonArray(new JsonObject { ["quantity"] = 1, ["amount"] = 990,
+                        ["parent"] = new JsonObject { ["type"] = "subscription_item_details", ["subscription_item_details"] = new JsonObject { ["proration"] = false, ["subscription_item"] = "si_Fixture", ["subscription"] = "sub_Fixture" } },
+                        ["pricing"] = new JsonObject { ["type"] = "price_details", ["price_details"] = new JsonObject { ["price"] = "price_Fixture", ["product"] = "prod_Fixture" } },
+                        ["period"] = new JsonObject { ["start"] = start.ToUnixTimeSeconds(), ["end"] = end.ToUnixTimeSeconds() } }) } };
         }
+        private JsonNode Payment(string invoice, string intent, string id) => new JsonObject {
+            ["id"] = id, ["object"] = "invoice_payment", ["livemode"] = false, ["status"] = "paid", ["invoice"] = invoice,
+            ["currency"] = "usd", ["amount_paid"] = InvalidPayment == "wrong_allocation" ? 100 : 990, ["amount_requested"] = 990,
+            ["payment"] = InvalidPayment == "payment_record" ? new JsonObject { ["type"] = "payment_record", ["payment_record"] = "pr_Fixture" }
+                : new JsonObject { ["type"] = "payment_intent", ["payment_intent"] = intent } };
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Check(request.RequestUri!.Host == "api.stripe.com" && request.Headers.GetValues("Stripe-Version").Single() == StripeClient.ApiVersion, "Pinned Stripe API request");
@@ -205,15 +276,34 @@ internal static class StripeBillingVerification
                 if (request.Method != HttpMethod.Get)
                 {
                     if (FailCancellation) throw new HttpRequestException("synthetic cancellation outage");
-                    if (request.Method == HttpMethod.Delete) Canceled = true; else scheduled = true;
+                    if (request.Method == HttpMethod.Delete) Canceled = true; else Scheduled = true;
                 }
                 result = Subscription;
             }
             else if (path.StartsWith("events/", StringComparison.Ordinal)) result = Events[path[7..]];
             else if (path.StartsWith("invoices/", StringComparison.Ordinal)) result = Invoice(path[9..]);
+            else if (path == "invoice_payments")
+            {
+                var query = request.RequestUri.Query.TrimStart('?').Split('&').Select(x => x.Split('=', 2)).ToDictionary(x => Uri.UnescapeDataString(x[0]), x => Uri.UnescapeDataString(x[1]));
+                Check(query["status"] == "paid" && query["limit"] == "100", "InvoicePayment listing is filtered and bounded");
+                if (query.TryGetValue("invoice", out var invoice)) result = new JsonObject { ["data"] = new JsonArray(Payment(invoice, invoice == "in_Renewal" ? "pi_Renewal" : "pi_Initial", "inpay_Known")), ["has_more"] = false };
+                else
+                {
+                    RiskPages++;
+                    var intent = query["payment[payment_intent]"];
+                    Check(query["payment[type]"] == "payment_intent", "Risk mapping uses the typed payment relationship");
+                    var first = PaginateRisk && !query.ContainsKey("starting_after");
+                    result = new JsonObject { ["data"] = new JsonArray(Payment(first ? "in_Unrelated" : intent == "pi_Renewal" ? "in_Renewal" : "in_Initial", intent, first ? "inpay_Unrelated" : "inpay_Known")), ["has_more"] = first };
+                }
+            }
+            else if (path.StartsWith("payment_intents/", StringComparison.Ordinal)) result = JsonSerializer.SerializeToNode(new {
+                id = path[16..], livemode = false, status = "succeeded", amount = 990, amount_received = 990, currency = "usd",
+                customer = InvalidPayment == "wrong_customer" ? "cus_Other" : "cus_Fixture", latest_charge = path[16..] == "pi_Renewal" ? "ch_Renewal" : "ch_Initial" })!;
             else if (path.StartsWith("charges/", StringComparison.Ordinal)) result = JsonSerializer.SerializeToNode(new {
-                id = path[8..], livemode = false, paid = true, captured = true, amount = 990, currency = "usd", disputed = false,
-                refunded = Refunded, amount_refunded = Refunded ? 990 : PartialRefund ? 100 : 0, customer = "cus_Fixture", invoice = path[8..] == "ch_Renewal" ? "in_Renewal" : "in_Initial" })!;
+                id = path[8..], livemode = false, paid = true, captured = true, amount = 990, amount_captured = InvalidPayment == "partial_capture" ? 100 : 990,
+                currency = "usd", disputed = Disputed, refunded = Refunded, amount_refunded = Refunded ? 990 : PartialRefund ? 100 : 0,
+                customer = "cus_Fixture", payment_intent = path[8..] == "ch_Renewal" ? "pi_Renewal" : "pi_Initial" })!;
+            else if (path == "disputes/dp_Fixture") result = JsonSerializer.SerializeToNode(new { id = "dp_Fixture", livemode = false, status = "needs_response", charge = "ch_Renewal", payment_intent = "pi_Renewal" })!;
             else if (path == "prices/price_Fixture") result = Price;
             else if (path == "billing_portal/configurations/bpc_Fixture") result = JsonNode.Parse("""
                 {"active":true,"livemode":false,"features":{"subscription_update":{"enabled":false},"subscription_cancel":{"enabled":true,"mode":"at_period_end"}}}

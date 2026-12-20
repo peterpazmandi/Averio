@@ -15,6 +15,7 @@ import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated.app'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated.onboarding'
+import { Route as AuthenticatedPurchasesRouteImport } from './routes/_authenticated.purchases'
 import { Route as GuestForgotPasswordRouteImport } from './routes/_guest.forgot-password'
 import { Route as GuestInvitationRouteImport } from './routes/_guest.invitation'
 import { Route as GuestLoginRouteImport } from './routes/_guest.login'
@@ -32,6 +33,7 @@ import { Route as AuthenticatedAppImportHistoryRouteImport } from './routes/_aut
 import { Route as AuthenticatedAppImportsRouteImport } from './routes/_authenticated.app.imports'
 import { Route as AuthenticatedAppMoneyBackRouteImport } from './routes/_authenticated.app.money-back'
 import { Route as AuthenticatedAppNotificationsRouteImport } from './routes/_authenticated.app.notifications'
+import { Route as AuthenticatedAppPremiumRouteImport } from './routes/_authenticated.app.premium'
 import { Route as AuthenticatedAppProfileRouteImport } from './routes/_authenticated.app.profile'
 import { Route as AuthenticatedAppReceiptsRouteImport } from './routes/_authenticated.app.receipts'
 import { Route as AuthenticatedAppRecurringRouteImport } from './routes/_authenticated.app.recurring'
@@ -68,6 +70,11 @@ const AuthenticatedAppRoute = AuthenticatedAppRouteImport.update({
 const AuthenticatedOnboardingRoute = AuthenticatedOnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedPurchasesRoute = AuthenticatedPurchasesRouteImport.update({
+  id: '/purchases',
+  path: '/purchases',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const GuestForgotPasswordRoute = GuestForgotPasswordRouteImport.update({
@@ -162,6 +169,11 @@ const AuthenticatedAppNotificationsRoute =
     path: '/notifications',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
+const AuthenticatedAppPremiumRoute = AuthenticatedAppPremiumRouteImport.update({
+  id: '/premium',
+  path: '/premium',
+  getParentRoute: () => AuthenticatedAppRoute,
+} as any)
 const AuthenticatedAppProfileRoute = AuthenticatedAppProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -221,6 +233,7 @@ export interface FileRoutesByFullPath {
   '/contact': typeof ContactRoute
   '/app': typeof AuthenticatedAppRouteWithChildren
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/purchases': typeof AuthenticatedPurchasesRoute
   '/forgot-password': typeof GuestForgotPasswordRoute
   '/invitation': typeof GuestInvitationRoute
   '/login': typeof GuestLoginRoute
@@ -237,6 +250,7 @@ export interface FileRoutesByFullPath {
   '/app/imports': typeof AuthenticatedAppImportsRoute
   '/app/money-back': typeof AuthenticatedAppMoneyBackRoute
   '/app/notifications': typeof AuthenticatedAppNotificationsRoute
+  '/app/premium': typeof AuthenticatedAppPremiumRoute
   '/app/profile': typeof AuthenticatedAppProfileRoute
   '/app/receipts': typeof AuthenticatedAppReceiptsRoute
   '/app/recurring': typeof AuthenticatedAppRecurringRoute
@@ -252,6 +266,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/contact': typeof ContactRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/purchases': typeof AuthenticatedPurchasesRoute
   '/forgot-password': typeof GuestForgotPasswordRoute
   '/invitation': typeof GuestInvitationRoute
   '/login': typeof GuestLoginRoute
@@ -267,6 +282,7 @@ export interface FileRoutesByTo {
   '/app/imports': typeof AuthenticatedAppImportsRoute
   '/app/money-back': typeof AuthenticatedAppMoneyBackRoute
   '/app/notifications': typeof AuthenticatedAppNotificationsRoute
+  '/app/premium': typeof AuthenticatedAppPremiumRoute
   '/app/profile': typeof AuthenticatedAppProfileRoute
   '/app/receipts': typeof AuthenticatedAppReceiptsRoute
   '/app/recurring': typeof AuthenticatedAppRecurringRoute
@@ -286,6 +302,7 @@ export interface FileRoutesById {
   '/contact': typeof ContactRoute
   '/_authenticated/app': typeof AuthenticatedAppRouteWithChildren
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
+  '/_authenticated/purchases': typeof AuthenticatedPurchasesRoute
   '/_guest/forgot-password': typeof GuestForgotPasswordRoute
   '/_guest/invitation': typeof GuestInvitationRoute
   '/_guest/login': typeof GuestLoginRoute
@@ -302,6 +319,7 @@ export interface FileRoutesById {
   '/_authenticated/app/imports': typeof AuthenticatedAppImportsRoute
   '/_authenticated/app/money-back': typeof AuthenticatedAppMoneyBackRoute
   '/_authenticated/app/notifications': typeof AuthenticatedAppNotificationsRoute
+  '/_authenticated/app/premium': typeof AuthenticatedAppPremiumRoute
   '/_authenticated/app/profile': typeof AuthenticatedAppProfileRoute
   '/_authenticated/app/receipts': typeof AuthenticatedAppReceiptsRoute
   '/_authenticated/app/recurring': typeof AuthenticatedAppRecurringRoute
@@ -320,6 +338,7 @@ export interface FileRouteTypes {
     | '/contact'
     | '/app'
     | '/onboarding'
+    | '/purchases'
     | '/forgot-password'
     | '/invitation'
     | '/login'
@@ -336,6 +355,7 @@ export interface FileRouteTypes {
     | '/app/imports'
     | '/app/money-back'
     | '/app/notifications'
+    | '/app/premium'
     | '/app/profile'
     | '/app/receipts'
     | '/app/recurring'
@@ -351,6 +371,7 @@ export interface FileRouteTypes {
     | '/'
     | '/contact'
     | '/onboarding'
+    | '/purchases'
     | '/forgot-password'
     | '/invitation'
     | '/login'
@@ -366,6 +387,7 @@ export interface FileRouteTypes {
     | '/app/imports'
     | '/app/money-back'
     | '/app/notifications'
+    | '/app/premium'
     | '/app/profile'
     | '/app/receipts'
     | '/app/recurring'
@@ -384,6 +406,7 @@ export interface FileRouteTypes {
     | '/contact'
     | '/_authenticated/app'
     | '/_authenticated/onboarding'
+    | '/_authenticated/purchases'
     | '/_guest/forgot-password'
     | '/_guest/invitation'
     | '/_guest/login'
@@ -400,6 +423,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/imports'
     | '/_authenticated/app/money-back'
     | '/_authenticated/app/notifications'
+    | '/_authenticated/app/premium'
     | '/_authenticated/app/profile'
     | '/_authenticated/app/receipts'
     | '/_authenticated/app/recurring'
@@ -461,6 +485,13 @@ declare module '@tanstack/react-router' {
       path: '/onboarding'
       fullPath: '/onboarding'
       preLoaderRoute: typeof AuthenticatedOnboardingRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/purchases': {
+      id: '/_authenticated/purchases'
+      path: '/purchases'
+      fullPath: '/purchases'
+      preLoaderRoute: typeof AuthenticatedPurchasesRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_guest/forgot-password': {
@@ -582,6 +613,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppNotificationsRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/premium': {
+      id: '/_authenticated/app/premium'
+      path: '/premium'
+      fullPath: '/app/premium'
+      preLoaderRoute: typeof AuthenticatedAppPremiumRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/profile': {
       id: '/_authenticated/app/profile'
       path: '/profile'
@@ -677,6 +715,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppImportsRoute: typeof AuthenticatedAppImportsRoute
   AuthenticatedAppMoneyBackRoute: typeof AuthenticatedAppMoneyBackRoute
   AuthenticatedAppNotificationsRoute: typeof AuthenticatedAppNotificationsRoute
+  AuthenticatedAppPremiumRoute: typeof AuthenticatedAppPremiumRoute
   AuthenticatedAppProfileRoute: typeof AuthenticatedAppProfileRoute
   AuthenticatedAppReceiptsRoute: typeof AuthenticatedAppReceiptsRoute
   AuthenticatedAppRecurringRoute: typeof AuthenticatedAppRecurringRoute
@@ -696,6 +735,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppImportsRoute: AuthenticatedAppImportsRoute,
   AuthenticatedAppMoneyBackRoute: AuthenticatedAppMoneyBackRoute,
   AuthenticatedAppNotificationsRoute: AuthenticatedAppNotificationsRoute,
+  AuthenticatedAppPremiumRoute: AuthenticatedAppPremiumRoute,
   AuthenticatedAppProfileRoute: AuthenticatedAppProfileRoute,
   AuthenticatedAppReceiptsRoute: AuthenticatedAppReceiptsRoute,
   AuthenticatedAppRecurringRoute: AuthenticatedAppRecurringRoute,
@@ -711,11 +751,13 @@ const AuthenticatedAppRouteWithChildren =
 interface AuthenticatedRouteChildren {
   AuthenticatedAppRoute: typeof AuthenticatedAppRouteWithChildren
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
+  AuthenticatedPurchasesRoute: typeof AuthenticatedPurchasesRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAppRoute: AuthenticatedAppRouteWithChildren,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
+  AuthenticatedPurchasesRoute: AuthenticatedPurchasesRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

@@ -332,6 +332,12 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("cancellation_requested");
 
+                    b.Property<int>("ContractVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("contract_version");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -487,6 +493,12 @@ namespace Averio.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("CancellationConfirmedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("cancellation_confirmed_at");
+
+                    b.Property<bool>("CancellationMayBeResumed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("cancellation_may_be_resumed");
 
                     b.Property<DateTimeOffset?>("CancellationRequestedAt")
                         .HasColumnType("timestamp with time zone")

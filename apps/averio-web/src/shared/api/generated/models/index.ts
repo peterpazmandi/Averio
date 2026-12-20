@@ -18,6 +18,7 @@ export * from './AuthenticatorSetupResponse';
 export * from './BillingAcceptanceRequest';
 export * from './BillingCancellationRequest';
 export * from './BillingCheckoutView';
+export * from './BillingEngagementRequest';
 export * from './BillingNominationRequest';
 export * from './BillingPortalView';
 export * from './BoundaryCashFlowResponse';

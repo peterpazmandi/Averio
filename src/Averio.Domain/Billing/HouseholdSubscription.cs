@@ -20,6 +20,7 @@ public sealed class HouseholdSubscription
     public DateTimeOffset? FirstUnpaidRenewalAt { get; private set; }
     public DateTimeOffset? CancellationRequestedAt { get; private set; }
     public DateTimeOffset? CancellationConfirmedAt { get; private set; }
+    public bool CancellationMayBeResumed { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset NextSyncAt { get; private set; }
     public void ScheduleSync(DateTimeOffset next) => NextSyncAt = next;
@@ -68,12 +69,29 @@ public sealed class HouseholdSubscription
         Version = Guid.NewGuid();
     }
 
-    public void RequestCancellation(DateTimeOffset now)
+    public void RequestCancellation(DateTimeOffset now, bool allowResume = false)
     {
-        if (!IsCurrent || Status == SubscriptionStatus.Revoked || CancellationRequestedAt.HasValue) return;
+        if (!IsCurrent || Status == SubscriptionStatus.Revoked) return;
+        if (CancellationRequestedAt.HasValue)
+        {
+            // A departure/owner requirement can strengthen an existing voluntary cancellation.
+            if (!allowResume && CancellationMayBeResumed) { CancellationMayBeResumed = false; NextSyncAt = now; Version = Guid.NewGuid(); }
+            return;
+        }
+        CancellationMayBeResumed = allowResume;
         CancellationRequestedAt = now;
         NextSyncAt = now;
         Version = Guid.NewGuid();
+    }
+    public bool ObserveRenewalResumed()
+    {
+        if (!IsCurrent || Status == SubscriptionStatus.Revoked || !CancellationMayBeResumed || CancellationConfirmedAt is null) return false;
+        CancellationRequestedAt = null;
+        CancellationConfirmedAt = null;
+        CancellationMayBeResumed = false;
+        Status = PaidThrough is null ? SubscriptionStatus.Pending : FirstUnpaidRenewalAt.HasValue ? SubscriptionStatus.PastDue : SubscriptionStatus.Active;
+        Version = Guid.NewGuid();
+        return true;
     }
     public void ConfirmCancellation(DateTimeOffset now)
     {
@@ -84,6 +102,7 @@ public sealed class HouseholdSubscription
     }
     public void Revoke(DateTimeOffset now)
     {
+        CancellationMayBeResumed = false;
         CancellationRequestedAt ??= now;
         Status = SubscriptionStatus.Revoked;
         NextSyncAt = now;

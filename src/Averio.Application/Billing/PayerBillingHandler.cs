@@ -6,11 +6,11 @@ namespace Averio.Application.Billing;
 
 public sealed record PayerPurchaseView(Guid Id, string HouseholdLabel, string Status, string Environment,
     DateTimeOffset? PaidThrough, DateTimeOffset? AccessUntil, bool CancellationRequested,
-    bool CancellationConfirmed, bool CanRequestCancellation);
+    bool CancellationConfirmed, bool CanRequestCancellation, bool CanOpenPortal, bool IsCurrent);
 
 // A former payer keeps their purchase administration, never the old household's financial access.
 public sealed class PayerBillingHandler(ICurrentUser actor, IHouseholdBillingRepository billing,
-    IUnitOfWork unit, TimeProvider clock, BillingOptions options)
+    IUnitOfWork unit, TimeProvider clock, BillingOptions options, StripeOptions stripe)
 {
     private Guid User => actor.UserId ?? throw new AuthenticationFailedException();
     public async Task<IReadOnlyList<PayerPurchaseView>> ListAsync(int skip, CancellationToken ct)
@@ -20,7 +20,7 @@ public sealed class PayerBillingHandler(ICurrentUser actor, IHouseholdBillingRep
         return purchases.Select(x => new PayerPurchaseView(x.Id, x.HouseholdLabel,
             x.Status.ToString(), x.Environment, x.PaidThrough, x.AccessUntil(), x.CancellationRequestedAt.HasValue,
             x.CancellationConfirmedAt.HasValue, x.IsCurrent && x.CancellationRequestedAt is null
-                && x.Status is not (SubscriptionStatus.Canceled or SubscriptionStatus.Revoked))).ToArray();
+                && x.Status is not (SubscriptionStatus.Canceled or SubscriptionStatus.Revoked), stripe.Enabled && x.Provider == "stripe", x.IsCurrent)).ToArray();
     }
     public async Task RequestCancellationAsync(Guid id, CancellationToken ct)
     {
@@ -29,8 +29,10 @@ public sealed class PayerBillingHandler(ICurrentUser actor, IHouseholdBillingRep
         if (purchase is null || purchase.Environment != options.Environment) throw new NotFoundException("purchase", id);
         await billing.LockHouseholdAsync(purchase.HouseholdId, ct);
         purchase = await billing.PurchaseAsync(id, User, ct) ?? throw new NotFoundException("purchase", id);
-        purchase.RequestCancellation(clock.GetUtcNow());
+        var firstRequest = purchase.CancellationRequestedAt is null;
+        purchase.RequestCancellation(clock.GetUtcNow(), allowResume: true);
         await unit.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        if (firstRequest) BillingMetrics.Record("cancellation_requested", options.Environment);
     }
 }
