@@ -1,5 +1,25 @@
 # Averio Current State
 
+2026-12-19 billing navigation update: Premium uses one Household plan card for access, usage
+and plan comparison, followed by billing-manager setup. My purchases lives in the shared Profile
+section menu and mobile picker. Active members retain AppShell; former payers retain standalone
+user-scoped access. Empty states and contextual original-payer links are localized. See ADR-073.
+
+## Premium billing UI - 2026-12-17
+
+2026-12-18 update: Stripe requests now pin `2026-12-16.endive`, with modern invoice/payment
+verification, paginated refund/dispute linkage and legacy checkout recovery protection.
+Apply `20261218135910_StripeEndiveCheckoutContract` and predecessors before updated API/Worker startup.
+Keep the sandbox's matching default; its display name can remain Averio. See [ADR-072](decisions/ADR-072-stripe-endive-upgrade.md).
+
+PR4 adds household Premium settings and a self-only My purchases page, including manager
+nomination/acceptance, sandbox hosted checkout, verified return states, renewal cancellation and
+original-payer portal access after departure. EN/DE/HU screens follow the shared responsive UI.
+Billing remains default-off and test-only. The review update adds migration
+`20261217132553_BillingCancellationRecovery`, guided payer setup, payment recovery, monthly scan
+usage, benefit previews and aggregate measurement; see ADR-071.
+See [local and integration testing](premium-billing-testing.md) and [ADR-070](decisions/ADR-070-premium-billing-ui.md).
+
 ## Deployment pipeline — 2026-11-11
 
 Release creation, per-component versioning, AMD64/ARM64 image publication, explicit

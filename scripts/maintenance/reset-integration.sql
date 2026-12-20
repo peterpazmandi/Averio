@@ -69,7 +69,7 @@ BEGIN
     RAISE EXCEPTION 'Unexpected public table inventory; review reset script before use';
   END IF;
   IF (SELECT max("MigrationId") FROM public."__EFMigrationsHistory")
-       IS DISTINCT FROM '20261217065311_StripeBillingDelivery' THEN
+       IS DISTINCT FROM '20261218135910_StripeEndiveCheckoutContract' THEN
     RAISE EXCEPTION 'Unexpected migration version; review reset script before use';
   END IF;
 END

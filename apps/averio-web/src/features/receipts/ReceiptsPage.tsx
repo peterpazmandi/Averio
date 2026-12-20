@@ -163,6 +163,7 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
                 </div>
                 <p>{t('receipts.quotaReset', { date: new Date(quota.resetsAt).toLocaleString(i18n.resolvedLanguage ?? i18n.language) })}</p>
                 {exhausted && <p className="text-amber-900 dark:text-amber-200">{t('receipts.quotaExhausted')}</p>}
+                {quota.enabled && quota.monthlyLimit !== null && <Link to="/app/premium" className="inline-flex min-h-11 items-center gap-2 font-semibold text-emerald-700 underline dark:text-emerald-300"><ConceptIcon name="crown" />{t('billing.unlimited')}</Link>}
             </div>}
             {quota && <p className="text-xs text-slate-600 dark:text-slate-300">{t((quota.postedImageRetentionDays ?? 0) > 0 ? 'receipts.retentionHelp' : 'receipts.temporaryHelp', { days: quota.postedImageRetentionDays })}</p>}
             {capabilities.isPending && <p role="status">{t('common.status.loading')}</p>}

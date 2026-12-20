@@ -1,3 +1,4 @@
+import { billingEN, billingDE, billingHU } from './locales/billing';
 import { goalsEN, goalsDE, goalsHU } from './locales/goals';
 import { statisticsEN, statisticsDE, statisticsHU } from './locales/statistics';
 import { moneyBackEN, moneyBackDE, moneyBackHU } from './locales/moneyBack';
@@ -47,15 +48,15 @@ void i18n
     .init({
         resources: {
             en: {
-                translation: { ...en, goals: goalsEN, stats: statisticsEN, profile: profileEN, environment: environmentEN, importTools: importToolsEN, imports: importsEN, importHistory: importHistoryEN, landing: landingEN, receipts: receiptsEN, transactionLinks: transactionLinksEN,
+                translation: { ...en, billing: billingEN, goals: goalsEN, stats: statisticsEN, profile: profileEN, environment: environmentEN, importTools: importToolsEN, imports: importsEN, importHistory: importHistoryEN, landing: landingEN, receipts: receiptsEN, transactionLinks: transactionLinksEN,
             itemRefunds: itemRefundsEN, reimbursements: reimbursementsEN, recurring: recurringEN, savedViews: savedViewsEN, categorySpending: categorySpendingEN, invitations: invitationsEN, householdSettings: householdSettingsEN, activities: activitiesEN, iconNames: iconNamesEN, accountOwnership: accountOwnershipEN, accountManagement: accountManagementEN, transactionManagement: transactionManagementEN, transfers: transfersEN, personalMoney: personalMoneyEN, moneyBack: moneyBackEN, categoryManagement: categoryManagementEN, systemCategories: systemCategoriesEN, concept: conceptEN },
             },
             de: {
-                translation: { ...de, goals: goalsDE, stats: statisticsDE, profile: profileDE, environment: environmentDE, importTools: importToolsDE, imports: importsDE, importHistory: importHistoryDE, landing: landingDE, receipts: receiptsDE, transactionLinks: transactionLinksDE,
+                translation: { ...de, billing: billingDE, goals: goalsDE, stats: statisticsDE, profile: profileDE, environment: environmentDE, importTools: importToolsDE, imports: importsDE, importHistory: importHistoryDE, landing: landingDE, receipts: receiptsDE, transactionLinks: transactionLinksDE,
             itemRefunds: itemRefundsDE, reimbursements: reimbursementsDE, recurring: recurringDE, savedViews: savedViewsDE, categorySpending: categorySpendingDE, invitations: invitationsDE, householdSettings: householdSettingsDE, activities: activitiesDE, iconNames: iconNamesDE, accountOwnership: accountOwnershipDE, accountManagement: accountManagementDE, transactionManagement: transactionManagementDE, transfers: transfersDE, personalMoney: personalMoneyDE, moneyBack: moneyBackDE, categoryManagement: categoryManagementDE, systemCategories: systemCategoriesDE, concept: conceptDE },
             },
             hu: {
-                translation: { ...hu, goals: goalsHU, stats: statisticsHU, profile: profileHU, environment: environmentHU, importTools: importToolsHU, imports: importsHU, importHistory: importHistoryHU, landing: landingHU, receipts: receiptsHU, transactionLinks: transactionLinksHU,
+                translation: { ...hu, billing: billingHU, goals: goalsHU, stats: statisticsHU, profile: profileHU, environment: environmentHU, importTools: importToolsHU, imports: importsHU, importHistory: importHistoryHU, landing: landingHU, receipts: receiptsHU, transactionLinks: transactionLinksHU,
             itemRefunds: itemRefundsHU, reimbursements: reimbursementsHU, recurring: recurringHU, savedViews: savedViewsHU, categorySpending: categorySpendingHU, invitations: invitationsHU, householdSettings: householdSettingsHU, activities: activitiesHU, iconNames: iconNamesHU, accountOwnership: accountOwnershipHU, accountManagement: accountManagementHU, transactionManagement: transactionManagementHU, transfers: transfersHU, personalMoney: personalMoneyHU, moneyBack: moneyBackHU, categoryManagement: categoryManagementHU, systemCategories: systemCategoriesHU, concept: conceptHU },
             },
         },

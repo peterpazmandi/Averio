@@ -555,7 +555,7 @@ export function StatisticsPage({ userId, householdId, filters, onFilter }: Props
                                     <p>{t('stats.boundaryHelp')}</p>
                                 )
                             ) : panel === 'upgrade' ? (
-                                <p>{t('stats.premiumHelp')}</p>
+                                <div className="space-y-4"><p>{t('stats.premiumHelp')}</p><Link to="/app/premium" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white focus-visible:outline-2"><ConceptIcon name="crown" />{t('billing.title')}</Link></div>
                             ) : (
                                 <div className="grid gap-5">
                                     <div className="flex flex-wrap gap-2 text-xs font-semibold" aria-label={t('stats.reportContext')}>
