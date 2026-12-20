@@ -2,6 +2,7 @@
 /* eslint-disable */
 export * from './AcceptInvitationRequest';
 export * from './AcceptInvitationResponse';
+export * from './AccountChangeResponse';
 export * from './AccountCutoverRequest';
 export * from './AccountOwnerOptionsResponse';
 export * from './AccountOwnerResponse';
@@ -191,6 +192,8 @@ export * from './SaveTransactionViewRequest';
 export * from './SavedTransactionViewResponse';
 export * from './SavedViewFilterRequest';
 export * from './SavingsTargetRequest';
+export * from './SetAccountBalanceRequest';
+export * from './SetAccountBalanceResponse';
 export * from './StatisticsCategory';
 export * from './StatisticsEntry';
 export * from './StatisticsGoal';

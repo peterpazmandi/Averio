@@ -19,6 +19,7 @@ public sealed class AccountsController(
     GetAccountsHandler listHandler,
     ArchiveAccountHandler archiveHandler,
     RestoreAccountHandler restoreHandler,
+    Averio.Application.Accounts.Common.AccountChangeHandler changes,
     Averio.Application.Accounts.UpdateAccount.UpdateAccountHandler updateHandler)
     : ControllerBase
 {
@@ -73,6 +74,26 @@ public sealed class AccountsController(
 
         return Ok(AccountResponseMapper.From(result));
     }
+
+    [HttpPut("{accountId:guid}/balance")]
+    [ProducesResponseType(typeof(SetAccountBalanceResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<SetAccountBalanceResponse>> SetBalance(Guid householdId, Guid accountId,
+        SetAccountBalanceRequest request, CancellationToken cancellationToken)
+    {
+        var updatedAt = await changes.SetBalanceAsync(householdId, accountId,
+            DecimalAmountMapper.ParseBalance(request.Balance, nameof(request.Balance)),
+            DecimalAmountMapper.ParseExpectedBalance(request.ExpectedBalance),
+            request.ExpectedUpdatedAt, cancellationToken);
+        return Ok(new SetAccountBalanceResponse(updatedAt));
+    }
+
+    [HttpGet("{accountId:guid}/history")]
+    public async Task<ActionResult<IReadOnlyList<AccountChangeResponse>>> History(
+        Guid householdId, Guid accountId, CancellationToken cancellationToken)
+        => Ok((await changes.ListAsync(householdId, accountId, cancellationToken))
+            .Select(x => new AccountChangeResponse(x.Id, x.Kind, x.Field, x.Before,
+                x.After, DecimalAmountMapper.Format(x.Delta), x.EffectiveDate,
+                x.CreatedAt, x.ActorMemberId, x.ActorName)).ToArray());
 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<AccountResponse>>> GetAll(

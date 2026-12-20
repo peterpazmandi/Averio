@@ -19,4 +19,7 @@ export const accountsQueryKeys = {
         'detail',
         accountId,
     ] as const,
+    history: (userId: string, householdId: string, accountId: string) => [
+        ...accountsQueryKeys.household(userId, householdId), 'history', accountId,
+    ] as const,
 };

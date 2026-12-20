@@ -9,7 +9,8 @@ public sealed class ArchiveAccountHandler(
     IHouseholdRepository householdRepository,
     IAccountRepository accountRepository,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IAccountChangeRepository? changes = null)
 {
     public async Task HandleAsync(
         Guid householdId,
@@ -31,7 +32,7 @@ public sealed class ArchiveAccountHandler(
                 householdId);
 
         var membership = household.Members.Single(
-            member => member.UserId == userId);
+            member => member.UserId == userId && member.LeftAtUtc is null);
 
         var account =
             await accountRepository.GetVisibleByIdAsync(
@@ -48,7 +49,12 @@ public sealed class ArchiveAccountHandler(
             throw new ForbiddenException();
         }
 
-        account.Archive(timeProvider.GetUtcNow());
+        var wasActive = account.Status == Averio.Domain.Accounts.AccountStatus.Active;
+        var now = timeProvider.GetUtcNow();
+        account.Archive(now);
+        if (wasActive) changes?.Add(Averio.Domain.Accounts.AccountChange.Record(householdId, accountId,
+            membership.Id, "Archived", null, "Active", "Archived", 0m,
+            DateOnly.FromDateTime(now.UtcDateTime), now));
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await writeTransaction.CommitAsync(cancellationToken);

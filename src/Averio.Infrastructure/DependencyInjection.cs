@@ -101,6 +101,7 @@ public static class DependencyInjection
         services.AddScoped<IHouseholdRepository, HouseholdRepository>();
         services.AddScoped<Averio.Application.Households.Invitations.IHouseholdHistoryRepository, HouseholdHistoryRepository>();
         services.AddScoped<IAccountRepository, AccountRepository>();
+        services.AddScoped<IAccountChangeRepository, AccountChangeRepository>();
         services.AddScoped<IAccountBalanceReader, AccountBalanceReader>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddScoped<Averio.Application.Categories.ManageCategories.ICategoryPinRepository, CategoryPinRepository>();

@@ -265,6 +265,8 @@
   </data>
   <data name="Error_AccountArchived" xml:space="preserve"><value>Reactivate the account before editing it.</value></data>
   <data name="Error_AccountChanged" xml:space="preserve"><value>This account changed. Reload it and try again.</value></data>
+  <data name="Error_AccountBalanceChanged" xml:space="preserve"><value>The tracked balance has changed. Review the latest balance before correcting it.</value></data>
+  <data name="Error_AccountBalanceDateFuture" xml:space="preserve"><value>Balance corrections are available from the account opening date onward.</value></data>
   <data name="Validation_TransactionAccountRequired" xml:space="preserve"><value>Select an account.</value></data>
   <data name="Validation_TransactionKindInvalid" xml:space="preserve"><value>Select a valid transaction type.</value></data>
   <data name="Validation_TransactionVisibilityInvalid" xml:space="preserve"><value>Select a valid transaction visibility.</value></data>
