@@ -13,6 +13,7 @@ interface Item {
     categoryId: string;
     amount: string;
     receiptDiscountAmount?: string;
+    discountAmount?: string;
 }
 
 interface Props {
@@ -21,6 +22,7 @@ interface Props {
     targets: readonly string[];
     eligible: readonly (readonly string[])[];
     proposal: readonly Item[] | null;
+    reviewedTotal: string;
     assigned: boolean;
     pending: boolean;
     busy: boolean;
@@ -32,13 +34,19 @@ interface Props {
     onApply: () => void;
 }
 
-export function ReceiptDiscountEditor({ items, discounts, targets, eligible, proposal, assigned, pending, busy,
+export function ReceiptDiscountEditor({ items, discounts, targets, eligible, proposal, reviewedTotal, assigned, pending, busy,
     currency, language, categoryName, onTarget, onEligible, onApply }: Props) {
     const { t } = useTranslation();
     const receiptLevel = targets.some(target => target === receiptDiscountScope);
     const money = (value: string) => currency ? formatDecimalAmount(value, currency, language) : value;
     const before = proposal ? sumDecimalAmounts(proposal.map(item => subtractDecimalAmounts(item.amount, item.receiptDiscountAmount || '0'))) : '0';
     const savings = proposal ? negateDecimalAmount(sumDecimalAmounts(proposal.map(item => item.receiptDiscountAmount || '0'))) : '0';
+    const gross = sumDecimalAmounts(items.map(item => subtractDecimalAmounts(
+        normalizeReceiptAmount(item.amount) || '0', normalizeReceiptAmount(item.discountAmount || '0') || '0')));
+    const expected = sumDecimalAmounts([gross, ...discounts.map(discount => normalizeReceiptAmount(discount.amount ?? '') || '0')]);
+    const reviewed = normalizeReceiptAmount(reviewedTotal);
+    const gap = reviewed ? subtractDecimalAmounts(expected, reviewed) : null;
+    const missing = targets.some(target => !target) || targets.some((target, index) => target === receiptDiscountScope && !eligible[index]?.length);
     return <fieldset className="grid min-w-0 gap-3 rounded-xl border border-emerald-300 p-3 dark:border-emerald-800" disabled={busy}>
         <legend className="px-1 font-semibold">{t('receipts.kinds.Discount')}</legend>
         <div className="flex items-center gap-1">
@@ -104,8 +112,13 @@ export function ReceiptDiscountEditor({ items, discounts, targets, eligible, pro
                 </table>
             </div>
         </section>}
-        {receiptLevel && !proposal && <p role="status" className="text-sm text-amber-900 dark:text-amber-200">{t('receipts.ux.voucherInvalid')}</p>}
-        <AverioButton disabled={busy || !proposal} onClick={onApply}>{t(assigned ? 'receipts.ux.reassignDiscounts' : 'receipts.ux.applyDiscounts')}</AverioButton>
+        {!proposal && <div role="status" id="receipt-discount-blocker" className="grid gap-1 text-sm text-amber-900 dark:text-amber-200">
+            {missing && <p>{t('receipts.ux.missingDiscountTarget')}</p>}
+            {gap !== null && gap !== '0' && <p>{t(gap.startsWith('-') ? 'receipts.ux.discountGapBelow' : 'receipts.ux.discountGapAbove',
+                { amount: money(gap.replace(/^-/, '')), expected: money(expected), total: money(reviewed!) })}</p>}
+            {!missing && (gap === null || gap === '0') && <p>{t('receipts.ux.discountInvalidAmounts')}</p>}
+        </div>}
+        <AverioButton disabled={busy || !proposal} aria-describedby={!proposal ? 'receipt-discount-blocker' : undefined} onClick={onApply}>{t(assigned ? 'receipts.ux.reassignDiscounts' : 'receipts.ux.applyDiscounts')}</AverioButton>
         {pending && <p role="status" className="text-sm text-amber-900 dark:text-amber-200">{t('receipts.ux.discountsPending')}</p>}
     </fieldset>;
 }
