@@ -104,8 +104,10 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         });
         assert.equal(await amount.inputValue(), '12.50');
         await amount.fill('0');
+        await page.waitForFunction(() => document.querySelector('input[id$="-amount"]')?.getAttribute('aria-invalid') === 'true');
         assert.equal(await done.isDisabled(), true, 'An invalid item cannot be marked checked.');
         await amount.fill('12.50');
+        await page.getByRole('dialog', { name: 'Review receipt', exact: true }).locator('footer').getByText(/602\.50/).waitFor();
         assert.match(await page.getByRole('dialog', { name: 'Review receipt', exact: true }).locator('footer').innerText(), /602\.50/, 'Typing updates React state and the exact total, not only the input DOM value.');
         console.log('Large receipt input-to-paint (60 items / 180 categories), ms:', durations.map(Math.round));
         await page.screenshot({ path: path.join(artifacts, 'large-receipt-item-sheet.png') });
