@@ -478,7 +478,9 @@ export function TransactionEditor({
         return normalized !== null && normalized !== '0' && !normalized.startsWith('-');
     };
     const validReviewedItem = (item: EditorItem) => validReceiptAmount(item.amount)
-        || (normalizeReceiptAmount(item.amount) === '0' && !!item.discountAmount?.startsWith('-'));
+        || (normalizeReceiptAmount(item.amount) === '0' && !!item.originalAmount
+            && normalizeReceiptAmount(item.originalAmount) !== '0'
+            && normalizeReceiptAmount(item.discountAmount || '') === '-' + normalizeReceiptAmount(item.originalAmount));
     const difference = receiptDraft && validReceiptAmount(reviewedTotal) && resolvedItems.every(validReviewedItem)
         ? subtractDecimalAmounts(total, normalizeReceiptAmount(reviewedTotal)!) : null;
     const manualReceipt = !receiptDraft && !transaction && !rule && !recurring && kind === 'Expense';
@@ -518,7 +520,7 @@ export function TransactionEditor({
     const manualPending = manualReceipt && manualDiscounts.length > 0 && manualDiscountSignature !== manualDiscountApplied;
     const receiptValid = receiptDraft
         ? reviewConfirmed && !discountAssignmentsChanged && receiptCurrency === currency && receiptReconciles(reviewedTotal, resolvedItems)
-        : !manualPending;
+        : !manualPending && (!manualReceipt || !manualDiscounts.length || resolvedItems.every(validReviewedItem));
     const pendingDiscountEdits = discountAssignmentsChanged
         && (Object.keys(discountTargets).length > 0 || Object.keys(discountEligibleItems).length > 0);
     const dirty = Boolean(receiptDraft || receiptEvidence) && (editSnapshot !== initialSnapshot || pendingDiscountEdits);
@@ -550,7 +552,7 @@ export function TransactionEditor({
 
         // Zero-net lines remain in review as evidence but are not ledger items.
         const postingItems = receiptDraft || manualReceipt
-            ? resolvedItems.filter(item => !(normalizeReceiptAmount(item.amount) === '0' && item.discountAmount?.startsWith('-')))
+            ? resolvedItems.filter(item => !(normalizeReceiptAmount(item.amount) === '0' && validReviewedItem(item)))
             : resolvedItems;
         const mappedItems = postingItems.map(item => ({
             existingItemId: transaction?.items.some(old => old.id === item.key) ? item.key : null,
