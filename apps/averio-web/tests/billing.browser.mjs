@@ -80,7 +80,7 @@ try {
         await selfDialog.getByText(copy.purchaseConsent.split('{{price}}')[1], { exact: false }).waitFor();
         assert.equal(await selfDialog.getByRole('button', { name: copy.checkoutAction, exact: true }).count(), 1);
         assert.equal(writes.length, 0, 'Opening self-payment confirmation makes no mutation');
-        await selfDialog.getByRole('button', { name: copy.close, exact: true }).click();
+        await selfDialog.locator('footer').getByRole('button', { name: copy.close, exact: true }).click();
         await selfDialog.waitFor({ state: 'hidden' });
         assert.equal(writes.length, 0, 'Canceling self-payment makes no mutation');
         await button(copy.payMyself).click();
