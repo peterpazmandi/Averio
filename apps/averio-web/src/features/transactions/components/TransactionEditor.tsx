@@ -1045,7 +1045,6 @@ export function TransactionEditor({
                     {!resolvedAccountId && <p>{t('receipts.ux.chooseAccount')}</p>}
                     {receiptCurrency !== currency && <p>{t('receipts.ux.currencyMismatch')}</p>}
                     {resolvedItems.some(item => !validReviewedItem(item) || !item.description.trim()) && <p>{t('receipts.ux.invalidItemsDetailed')}</p>}
-                    {discountAssignmentsChanged && <p>{t('receipts.ux.discountsPending')}</p>}
                     {!reviewConfirmed && <p>{t('receipts.ux.confirmReviewFirst')}</p>}
                 </div>}
                 {canAssignDiscounts && <ReceiptDiscountEditor items={items} discounts={extractedDiscounts}
