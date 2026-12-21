@@ -10,11 +10,12 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         localStorage.setItem('i18nextLng', 'en');
         document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('dark'));
     });
-    const categories = Array.from({ length: 180 }, (_, index) => ({
+    const categories = [{ id: 'other', name: 'Other', kind: 'Expense', systemKey: 'uncategorized', isArchived: false },
+        ...Array.from({ length: 180 }, (_, index) => ({
         id: `category-${index}`, name: `Category ${index}`, kind: 'Expense',
         parentId: index >= 20 ? `category-${index % 20}` : null,
         systemKey: null, icon: 'folder', isArchived: false, isPinned: false,
-    }));
+    }))];
     const receipt = { id: 'large', status: 'Ready', version: 'v1', attempts: 1,
         createdAt: '2026-11-01T08:00:00Z', expiresAt: '2026-11-08T08:00:00Z', imageAvailable: false,
         draft: { merchant: 'Weekly groceries', date: '2026-11-01', currency: 'EUR', total: '600', warnings: [],
