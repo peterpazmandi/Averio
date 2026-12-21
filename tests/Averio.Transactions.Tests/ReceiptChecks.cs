@@ -20,6 +20,14 @@ internal static class ReceiptChecks
         Check(draft.Total == "9000.00" && draft.Currency == "HUF" && draft.Lines[1].Amount == "-1000.00", "exact amounts");
         Check(draft.Lines[2].Kind == "Payment" && draft.Warnings.Contains("review_required"), "payment stays separate");
         Check(!draft.Warnings.Contains("items_total_mismatch"), "discounts reconcile without counting payment twice");
+        var charges = ReceiptDraftValidation.Validate(new ReceiptDraft("TESCO", "2026-12-20", "HUF", "390", [
+            new("MINIMUM KOSÁR DÍJ", "750", "Other"), new("Kiszállítási díj", "390", "Other"),
+            new("Min basket charge pr", "-750", "Discount")], []));
+        Check(charges.Lines[0].Kind == "Item" && charges.Lines[1].Kind == "Item"
+            && !charges.Warnings.Contains("items_total_mismatch"), "printed positive checkout charges stay reviewable");
+        var unknownCharge = ReceiptDraftValidation.Validate(charges with { Lines = [new("MINIMUM KOSÁR DÍJ", null, "Other")] });
+        Check(unknownCharge.Lines[0].Kind == "Other" && unknownCharge.Warnings.Contains("items_incomplete"),
+            "never infer a missing charge amount from a promotion");
         var rowPairs = new ReceiptDraft("Shop", "2026-10-26", "HUF", "4516", [
             new("Vegyes viragmez", "1999", "Item"), new("Narancsle 100%", "599", "Item"),
             new("Visszav.dij KF 1db", "50", "Deposit"), new("Coca-Cola 0,5l", "419", "Item"),
