@@ -172,8 +172,14 @@ export function receiptReconciles(total: string, items: readonly { amount: strin
     const amounts = items.map(item => normalizeReceiptAmount(item.amount));
     return reviewed !== null && !reviewed.startsWith('-') && reviewed !== '0'
         && items.length > 0 && items.length <= 100
-        && amounts.every((amount, index) => amount !== null && !amount.startsWith('-')
-            && (amount !== '0' || (items[index] as DiscountedReceiptItem).discountAmount?.startsWith('-')))
+        && amounts.every((amount, index) => {
+            if (amount === null || amount.startsWith('-')) return false;
+            if (amount !== '0') return true;
+            const item = items[index] as DiscountedReceiptItem;
+            const gross = normalizeReceiptAmount(item.originalAmount || '');
+            const discount = normalizeReceiptAmount(item.discountAmount || '');
+            return gross !== null && gross !== '0' && discount === '-' + gross;
+        })
         && amounts.some(amount => amount !== '0')
         && sumDecimalAmounts(amounts as string[]) === reviewed;
 }
