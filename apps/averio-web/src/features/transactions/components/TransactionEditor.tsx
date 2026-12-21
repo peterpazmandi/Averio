@@ -957,6 +957,10 @@ export function TransactionEditor({
                                     : item.discountAmount.replace(/^-/, '') })}
                                 {' · '}{[...new Set(item.receiptDiscountIndices ?? [])].map(discountIndex => extractedDiscounts[discountIndex]?.description).filter(Boolean).join(', ')}
                             </p>}
+                            {canManagePersonalMoney(item) && (amountToScaled(personalAmount(item)) ?? 0n) > 0n &&
+                                <p className="truncate text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                                    {t('personalMoney.itemChargeAmount')}: {formatDecimalAmount(scaledToAmount(amountToScaled(personalAmount(item)) ?? 0n), currency, language)}
+                                </p>}
                             <p className={'text-xs font-semibold ' + (checked ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-200')}>
                                 {checked ? t('receipts.ux.checked') : invalid ? t('receipts.ux.checkItem') : t('receipts.ux.notChecked')}
                             </p>
