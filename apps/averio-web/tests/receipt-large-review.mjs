@@ -62,6 +62,14 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         assert.equal(await cards.nth(0).getByText('Checked', { exact: true }).isVisible(), true);
         assert.match(await cards.nth(0).innerText(), /Category 179/);
         assert.equal(await firstEdit.evaluate(button => button === document.activeElement), true, 'Closing the sheet returns focus to the edited row.');
+        await page.getByRole('group', { name: 'Receipt review views' }).getByRole('button', { name: 'Needs attention (59)' }).click();
+        assert.equal(await cards.count(), 59, 'Checked items leave the attention queue.');
+        await page.getByRole('group', { name: 'Receipt review views' }).getByRole('button', { name: 'All items' }).click();
+        const search = page.getByRole('searchbox', { name: 'Find an item' });
+        await search.fill('Product 42');
+        assert.equal(await cards.count(), 1, 'Search filters the long receipt without changing source row numbers.');
+        assert.match(await cards.first().innerText(), /42\. Product 42/);
+        await search.fill('');
         await cards.nth(1).getByRole('button', { name: 'Edit', exact: true }).click();
         assert.equal(await description.inputValue(), 'Product 2');
         await done.click();
