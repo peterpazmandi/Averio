@@ -419,6 +419,7 @@ try {
         await reassignDiscounts.click();
         assert.equal(await page.getByRole('button', { name: copy.confirm, exact: true }).isDisabled(), true);
         if (!mobile) await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
+        if (mobile) await page.getByRole('group', { name: copy.ux.mobileSections }).getByRole('button', { name: copy.ux.allItemsTab }).click();
         if (mobile) await openItem();
         assert.equal(await page.locator('input[id$="-amount"]').nth(0).inputValue(), '8', 'Previous discount restored on its old item.');
         assert.equal(await page.getByRole('checkbox', { name: new RegExp(copy.rememberCategory) }).first().isChecked(), false);
