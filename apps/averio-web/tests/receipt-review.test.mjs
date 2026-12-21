@@ -75,7 +75,10 @@ test('receipt-voucher eligibility, minor units and largest-remainder rounding ar
         [{ amount: '-0.03' }], [whole([0, 1])], '199999999999999.95', 'EUR');
     assert.equal(large.map(item => item.amount).join(), '99999999999999.97,99999999999999.98', 'No floating-point conversion for large amounts.');
     for (const eligible of [[], [0, 0], [-1], [3]]) assert.equal(assignReceiptDiscounts(items, [{ amount: '-60' }], [whole(eligible)], '290', 'HUF'), null);
-    assert.equal(assignReceiptDiscounts(items, [{ amount: '-100' }], [whole([0])], '250', 'HUF'), null, 'Zero-priced items remain unsupported.');
+    const fullyDiscounted = assignReceiptDiscounts(items, [{ amount: '-100' }], [whole([0])], '250', 'HUF');
+    assert.equal(fullyDiscounted[0].amount, '0', 'A fully discounted line stays visible in review.');
+    assert.equal(receiptReconciles('250', fullyDiscounted), true);
+    assert.equal(receiptReconciles('250', [{ amount: '0' }, { amount: '250' }]), false, 'An unexplained zero item is invalid.');
     assert.equal(assignReceiptDiscounts(items, [{ amount: '-0.5' }], [whole([0, 1])], '349.5', 'HUF'), null);
     assert.equal(assignReceiptDiscounts(items, [{ amount: '-0.001' }], [whole([0, 1])], '349.999', 'EUR'), null);
     assert.equal(assignReceiptDiscounts(items, [{ amount: '-60' }], [whole([0, 1])], '291', 'HUF'), null, 'A proposal must reconcile exactly.');
@@ -105,7 +108,7 @@ test('receipt review retains each product and deposit price in source order', ()
     const items = receiptItems(draft);
     assert.deepEqual(Array.from(items, item => [item.originalDescription, item.amount]), pairs.map(([description, amount]) => [description, amount]));
     assert.equal(receiptReconciles(draft.total, items), true);
-    assert.equal(items[2].canRememberCategory, false);
+    assert.equal(items[2].canRememberCategory, true, 'Deposit category memory uses the printed deposit description.');
     draft.lines[1].amount = '1999';
     assert.equal(receiptReconciles(draft.total, receiptItems(draft)), false);
     assert.equal(receiptItems(draft)[1].amount, '1999', 'Do not invent a correction from the expected total.');
@@ -228,7 +231,7 @@ test('category suggestions remain unapplied and source indices survive non-item 
     assert.equal(items[0].receiptLineIndex, 1);
     assert.equal(items[0].rememberCategory, false);
     assert.equal(items[0].canRememberCategory, true);
-    assert.equal(items[1].canRememberCategory, false);
+    assert.equal(items[1].canRememberCategory, true);
 });
 test('only item and deposit observations prefill expenses, with discounts and payment lines retained in evidence', () => {
     const draft = { lines: ['Item', 'Deposit', 'Discount', 'Tax', 'Subtotal', 'Payment', 'Other']
