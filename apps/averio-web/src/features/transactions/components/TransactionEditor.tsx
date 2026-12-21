@@ -535,7 +535,7 @@ export function TransactionEditor({
     const discountReviewCount = receiptDraft ? extractedDiscounts.filter((_, index) => !appliedDiscountTarget(index)
         || discountTarget(index) !== appliedDiscountTarget(index)).length : 0;
     const visibleReceiptEntries = resolvedItems.map((item, index) => ({ item, index })).filter(({ item, index }) =>
-        !mobileReceipt || !receiptDraft || ((mobileReceiptView !== 'attention' || itemNeedsReview(item))
+        !mobileReceipt || !receiptDraft || item.key === receiptItemKey || ((mobileReceiptView !== 'attention' || itemNeedsReview(item))
         && (receiptSearch.trim() === '' || `${index + 1} ${item.description} ${item.originalDescription || ''}`
             .toLocaleLowerCase().includes(receiptSearch.trim().toLocaleLowerCase()))));
     const nextReviewItem = (key: string) => {
