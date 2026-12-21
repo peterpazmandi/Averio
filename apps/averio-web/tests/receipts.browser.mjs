@@ -120,7 +120,7 @@ try {
         await page.getByRole('button', { name: copy.retry, exact: true }).click();
         await page.getByRole('button', { name: copy.review, exact: true }).click();
         const reviewDialog = page.getByRole('dialog', { name: copy.review, exact: true });
-        const shortcuts = reviewDialog.getByRole('navigation', { name: copy.review });
+        const shortcuts = reviewDialog.getByRole('navigation', { name: mobile ? copy.ux.mobileSections : copy.review });
         for (const [label, heading] of [[copy.ux.jumpItems, copy.itemsStep], [copy.ux.jumpTotal, copy.confirmStep], [copy.ux.jumpDetails, copy.detailsStep]]) {
             await shortcuts.getByRole('button', { name: label, exact: true }).click();
             assert.equal(await reviewDialog.getByRole('heading', { name: heading, exact: true }).evaluate(element => element === document.activeElement), true);
