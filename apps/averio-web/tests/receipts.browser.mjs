@@ -152,8 +152,9 @@ try {
         if (!mobile) await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
         await page.getByText(copy.ux.correctTotal, { exact: true }).click();
         assert.equal(await page.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '9.00');
-        // Photo inspection is reachable from the fixed editor footer.
-        await page.getByRole('dialog', { name: copy.review, exact: true }).locator('footer').getByRole('button', { name: copy.expandPhoto, exact: true }).click();
+        // On mobile, photo inspection sits near the compact receipt summary.
+        const photoAction = page.getByRole('dialog', { name: copy.review, exact: true });
+        await (mobile ? photoAction : photoAction.locator('footer')).getByRole('button', { name: copy.expandPhoto, exact: true }).click();
         const zoom = page.getByRole('dialog', { name: copy.expandPhoto, exact: true }).getByRole('slider', { name: copy.zoom, exact: true });
         const zoomLabel = zoom.locator('..');
         assert.equal(await zoomLabel.locator('output').textContent(), '100%');
