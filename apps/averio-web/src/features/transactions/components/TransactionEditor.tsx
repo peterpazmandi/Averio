@@ -1045,8 +1045,6 @@ export function TransactionEditor({
                     {!resolvedAccountId && <p>{t('receipts.ux.chooseAccount')}</p>}
                     {receiptCurrency !== currency && <p>{t('receipts.ux.currencyMismatch')}</p>}
                     {resolvedItems.some(item => !validReviewedItem(item) || !item.description.trim()) && <p>{t('receipts.ux.invalidItemsDetailed')}</p>}
-                    {difference !== null && difference !== '0' && <p>{t(difference.startsWith('-') ? 'receipts.itemsBelow' : 'receipts.itemsAbove',
-                        { amount: formatDecimalAmount(difference.replace(/^-/, ''), receiptCurrency || 'EUR', language) })}</p>}
                     {discountAssignmentsChanged && <p>{t('receipts.ux.discountsPending')}</p>}
                     {!reviewConfirmed && <p>{t('receipts.ux.confirmReviewFirst')}</p>}
                 </div>}
