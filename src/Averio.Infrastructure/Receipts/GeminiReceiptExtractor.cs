@@ -49,6 +49,9 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
         use its printed extended total once, not a second item or a second copy of the unit price.
         Return bottle/container return-fee lines (e.g. Visszav.dij, Visszav.díj, Pfand) as Deposit,
         separate from the adjacent drink. Read the actual fee; never assume a fixed deposit amount.
+        Preserve positive basket charges, service fees and surcharge rows as Item lines even if a
+        later negative Discount cancels their entire amount (e.g. MINIMUM KOSAR DIJ +750 and
+        Min basket charge promotion -750). Do not merge or omit either printed line.
         Before returning, visually recheck EVERY description/amount pair against the image, especially
         the first two products, deposit/drink transitions, repeated rows and quantity continuations.
         Compare the item/deposit/discount sum with the printed payable total as a cross-check, excluding
