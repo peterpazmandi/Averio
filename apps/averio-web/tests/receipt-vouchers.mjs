@@ -61,7 +61,7 @@ export async function verifyReceiptVouchers(browser, url, copies) {
             await page.goto(url);
             await page.getByRole('button', { name: copy.review, exact: true }).click();
             if (width <= 600) await page.getByRole('group', { name: copy.ux.mobileSections })
-                .getByRole('button', { name: copy.ux.discountsTab.replace('{{count}}', '3') }).click();
+                .getByRole('button', { name: copy.ux.discountsTab.replace('{{count}}', '5') }).click();
             const target = amount => page.getByLabel(copy.ux.discountTarget
                 .replace('{{description}}', 'CC UTALVANY ' + amount + ' Ft').replace('{{amount}}', '-' + amount), { exact: true });
             if (width <= 600 && !await target('600').isVisible())
