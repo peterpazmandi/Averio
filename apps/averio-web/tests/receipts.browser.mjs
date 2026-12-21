@@ -199,7 +199,8 @@ try {
         assert.equal(await confirm.isDisabled(), true, 'A mismatched item total cannot be confirmed.');
         if (mobile) await openItem();
         assert.equal(await page.locator('input[id$="-amount"]').inputValue(), '9', 'Unique matching discount prefills the net item amount.');
-        await page.getByText(copy.discountsSuggested, { exact: true }).waitFor();
+        if (mobile) await sheet.getByText(copy.discountApplied.replace('{{gross}}', '10.00').replace('{{discount}}', '-1.00'), { exact: true }).waitFor();
+        else await page.getByText(copy.discountsSuggested, { exact: true }).waitFor();
         await page.getByText(copy.originalLine.replace('{{description}}', 'FOOD APPLES'), { exact: true }).waitFor();
         const remember = page.getByRole('checkbox', { name: new RegExp(copy.rememberCategory) });
         if (manualCategory) {
