@@ -139,7 +139,7 @@ try {
         if (language === 'hu' && !dark && width === 320) {
             await page.setViewportSize({ width: 320, height: 480 });
             const editor = page.getByRole('dialog');
-            assert.equal(await editor.locator('footer [role="status"]').isVisible(), false);
+            assert.equal(await editor.locator('footer [role="status"]').isVisible(), true, 'Manual entry keeps the total in the mobile action footer.');
             assert.equal(await editor.locator('header + div').getByText(transactionCopy.total, { exact: true }).isVisible(), true,
                 'The item total remains available in the form.');
             const saveBox = await editor.locator('footer button[type="submit"]').boundingBox();
