@@ -60,15 +60,25 @@ export async function verifyReceiptVouchers(browser, url, copies) {
         try {
             await page.goto(url);
             await page.getByRole('button', { name: copy.review, exact: true }).click();
+            if (width <= 600) await page.getByRole('group', { name: copy.ux.mobileSections })
+                .getByRole('button', { name: copy.ux.discountsTab.replace('{{count}}', '3') }).click();
             const target = amount => page.getByLabel(copy.ux.discountTarget
                 .replace('{{description}}', 'CC UTALVANY ' + amount + ' Ft').replace('{{amount}}', '-' + amount), { exact: true });
+            if (width <= 600 && !await target('600').isVisible())
+                await page.locator('summary').filter({ hasText: 'CC UTALVANY 600 Ft' }).click();
             await target('600').selectOption({ label: copy.ux.wholeReceipt });
             await page.keyboard.press('Escape');
             const unsaved = page.getByRole('dialog', { name: copy.unsavedTitle, exact: true });
             await unsaved.waitFor();
             await unsaved.getByRole('button', { name: copy.keepEditing, exact: true }).click();
+            if (width <= 600) {
+                const voucher = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: 'CC UTALVANY 600 Ft' }) }).first();
+                if (!await voucher.evaluate(element => element.open)) await voucher.locator('summary').first().click();
+            }
             assert.equal(await target('600').inputValue(), '__receipt__', 'Unapplied voucher selections survive cancelled dismissal.');
             await page.getByRole('button', { name: copy.ux.applyCategories.replace('{{count}}', '4'), exact: true }).click();
+            if (width <= 600 && !await target('500').isVisible())
+                await page.locator('summary').filter({ hasText: 'CC UTALVANY 500 Ft' }).click();
             await target('500').selectOption({ label: copy.ux.wholeReceipt });
             const preview = page.getByRole('region', { name: copy.ux.voucherPreview, exact: true });
             await preview.waitFor();
@@ -88,6 +98,8 @@ export async function verifyReceiptVouchers(browser, url, copies) {
             await page.getByRole('button', { name: copy.ux.reassignDiscounts, exact: true }).click();
             const expectedAmounts = ['260', '260', '476', '2019', ...(withDeposit ? ['50'] : [])];
             if (width <= 600) {
+                await page.getByRole('group', { name: copy.ux.mobileSections })
+                    .getByRole('button', { name: copy.ux.allItemsTab }).click();
                 const sheet = page.getByRole('dialog', { name: copy.ux.editItem, exact: true });
                 const cards = page.locator('[data-receipt-item]');
                 for (const [index, amount] of expectedAmounts.entries()) {
