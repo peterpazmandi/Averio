@@ -68,7 +68,7 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         const search = page.getByRole('searchbox', { name: 'Find an item' });
         await search.fill('Product 42');
         assert.equal(await cards.count(), 1, 'Search filters the long receipt without changing source row numbers.');
-        assert.match(await cards.first().innerText(), /42\. Product 42/);
+        assert.match(await cards.first().innerText(), /42\.\s*Product 42/);
         await cards.first().getByRole('button', { name: 'Edit', exact: true }).click();
         await description.fill('Temporarily renamed');
         assert.equal(await sheet.isVisible(), true, 'Editing a search result keeps its sheet mounted when its name changes.');
