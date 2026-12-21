@@ -28,13 +28,14 @@ interface Props {
     busy: boolean;
     currency: string;
     language: string;
+    mobile?: boolean;
     categoryName: (id: string) => string;
     onTarget: (index: number, target: string) => void;
     onEligible: (index: number, keys: string[]) => void;
     onApply: () => void;
 }
 
-export function ReceiptDiscountEditor({ items, discounts, targets, eligible, proposal, reviewedTotal, assigned, pending, busy,
+export function ReceiptDiscountEditor({ items, discounts, targets, eligible, proposal, reviewedTotal, assigned, pending, busy, mobile = false,
     currency, language, categoryName, onTarget, onEligible, onApply }: Props) {
     const { t } = useTranslation();
     const receiptLevel = targets.some(target => target === receiptDiscountScope);
@@ -47,6 +48,34 @@ export function ReceiptDiscountEditor({ items, discounts, targets, eligible, pro
     const reviewed = normalizeReceiptAmount(reviewedTotal);
     const gap = reviewed ? subtractDecimalAmounts(expected, reviewed) : null;
     const missing = targets.some(target => !target) || targets.some((target, index) => target === receiptDiscountScope && !eligible[index]?.length);
+    const discountControls = (discount: { description: string; amount: string | null }, index: number) => <>
+        <AverioField>{t('receipts.ux.discountTarget', { description: discount.description, amount: discount.amount })}
+            <AverioSelect aria-label={t('receipts.ux.discountTarget', { description: discount.description, amount: discount.amount })}
+                value={targets[index]} onChange={event => onTarget(index, event.target.value)}>
+                <option value="">{t('receipts.ux.chooseDiscountTarget')}</option>
+                <option value={receiptDiscountScope}>{t('receipts.ux.wholeReceipt')}</option>
+                {items.map((item, itemIndex) => <option key={item.key} value={item.key}>{itemIndex + 1}. {item.description} · {item.amount}</option>)}
+            </AverioSelect>
+        </AverioField>
+        {targets[index] === receiptDiscountScope && <>
+            <div className="flex items-center gap-1">
+                <span className="text-sm font-semibold">{t('receipts.ux.wholeReceipt')}</span>
+                <InfoPopover label={t('receipts.ux.wholeReceipt')}>{t('receipts.ux.wholeReceiptHelp')}</InfoPopover>
+            </div>
+            <details>
+                <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">{t('receipts.ux.eligibleItems', { count: eligible[index].length })}</summary>
+                <fieldset className="grid min-w-0 gap-1">
+                    <legend className="sr-only">{t('receipts.ux.eligibilityFor', { description: discount.description, amount: discount.amount })}</legend>
+                    {items.map(item => <label key={item.key} className="flex min-h-11 items-center gap-2 text-sm">
+                        <input type="checkbox" className="size-4 shrink-0 accent-emerald-500" checked={eligible[index].includes(item.key)}
+                            onChange={event => onEligible(index, event.target.checked
+                                ? [...eligible[index], item.key] : eligible[index].filter(key => key !== item.key))} />
+                        <span className="min-w-0 break-words">{item.description}</span>
+                    </label>)}
+                </fieldset>
+            </details>
+        </>}
+    </>;
     return <fieldset className="grid min-w-0 gap-3 rounded-xl border border-emerald-300 p-3 dark:border-emerald-800" disabled={busy}>
         <legend className="px-1 font-semibold">{t('receipts.kinds.Discount')}</legend>
         <div className="flex items-center gap-1">
@@ -55,33 +84,19 @@ export function ReceiptDiscountEditor({ items, discounts, targets, eligible, pro
             })}</p>
             <InfoPopover label={t('receipts.kinds.Discount')}>{t('receipts.ux.discountAssignmentHelp')}</InfoPopover>
         </div>
-        {discounts.map((discount, index) => <div key={index} className="grid min-w-0 gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-            <AverioField>{t('receipts.ux.discountTarget', { description: discount.description, amount: discount.amount })}
-                <AverioSelect aria-label={t('receipts.ux.discountTarget', { description: discount.description, amount: discount.amount })}
-                    value={targets[index]} onChange={event => onTarget(index, event.target.value)}>
-                    <option value="">{t('receipts.ux.chooseDiscountTarget')}</option>
-                    <option value={receiptDiscountScope}>{t('receipts.ux.wholeReceipt')}</option>
-                    {items.map((item, itemIndex) => <option key={item.key} value={item.key}>{itemIndex + 1}. {item.description} · {item.amount}</option>)}
-                </AverioSelect>
-            </AverioField>
-            {targets[index] === receiptDiscountScope && <>
-                <div className="flex items-center gap-1">
-                    <span className="text-sm font-semibold">{t('receipts.ux.wholeReceipt')}</span>
-                    <InfoPopover label={t('receipts.ux.wholeReceipt')}>{t('receipts.ux.wholeReceiptHelp')}</InfoPopover>
-                </div>
-                <details>
-                    <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">{t('receipts.ux.eligibleItems', { count: eligible[index].length })}</summary>
-                    <fieldset className="grid min-w-0 gap-1">
-                        <legend className="sr-only">{t('receipts.ux.eligibilityFor', { description: discount.description, amount: discount.amount })}</legend>
-                        {items.map(item => <label key={item.key} className="flex min-h-11 items-center gap-2 text-sm">
-                            <input type="checkbox" className="size-4 shrink-0 accent-emerald-500" checked={eligible[index].includes(item.key)}
-                                onChange={event => onEligible(index, event.target.checked
-                                    ? [...eligible[index], item.key] : eligible[index].filter(key => key !== item.key))} />
-                            <span className="min-w-0 break-words">{item.description}</span>
-                        </label>)}
-                    </fieldset>
-                </details>
-            </>}
+        {discounts.map((discount, index) => mobile ? <details key={index} open={!targets[index] || undefined}
+            className="min-w-0 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+            <summary className="min-h-11 cursor-pointer list-item break-words font-semibold">
+                <span className="mr-2 text-slate-500 dark:text-slate-400">{index + 1}.</span>{discount.description}
+                <span className="ml-2 whitespace-nowrap text-emerald-700 dark:text-emerald-300">{discount.amount}</span>
+                <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-300">
+                    {targets[index] === receiptDiscountScope ? t('receipts.ux.wholeReceipt')
+                        : items.find(item => item.key === targets[index])?.description || t('receipts.ux.chooseDiscountTarget')}
+                </span>
+            </summary>
+            <div className="mt-2 grid gap-2">{discountControls(discount, index)}</div>
+        </details> : <div key={index} className="grid min-w-0 gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+            {discountControls(discount, index)}
         </div>)}
         {receiptLevel && proposal && <section className="grid min-w-0 gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 dark:border-emerald-900 dark:bg-emerald-950/20"
             aria-label={t('receipts.ux.voucherPreview')}>
