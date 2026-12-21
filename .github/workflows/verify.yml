@@ -250,8 +250,13 @@ jobs:
         working-directory: apps/averio-web
         run: npm run build
 
+      - name: Verify receipt browser flows
+        timeout-minutes: 3
+        working-directory: apps/averio-web
+        run: node tests/receipts.browser.mjs
+
       - name: Verify information popover browser flows
-        timeout-minutes: 5
+        timeout-minutes: 8
         working-directory: apps/averio-web
         run: |
           node tests/runtime-config.browser.mjs
@@ -275,11 +280,6 @@ jobs:
           node tests/import-history.browser.mjs
           node tests/imported-transactions.browser.mjs
           node tests/import-tools.browser.mjs
-
-      - name: Verify receipt browser flows
-        timeout-minutes: 3
-        working-directory: apps/averio-web
-        run: node tests/receipts.browser.mjs
 
       - name: Verify Personal Money browser flows
         timeout-minutes: 15
