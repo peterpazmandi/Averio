@@ -96,7 +96,7 @@ export async function verifyReceiptVouchers(browser, url, copies) {
                     if (withDeposit && index === expectedAmounts.length - 1) {
                         const remember = sheet.getByRole('checkbox', { name: copy.rememberCategory, exact: true });
                         assert.equal(await remember.isVisible(), true);
-                        assert.equal(await remember.isDisabled(), true, 'A deposit cannot teach a category rule.');
+                        assert.equal(await remember.isDisabled(), true, 'A deposit needs a category before remembering it.');
                     }
                     await sheet.getByRole('button', { name: copy.ux.done, exact: true }).click();
                 }
