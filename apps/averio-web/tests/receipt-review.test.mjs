@@ -79,6 +79,8 @@ test('receipt-voucher eligibility, minor units and largest-remainder rounding ar
     assert.equal(fullyDiscounted[0].amount, '0', 'A fully discounted line stays visible in review.');
     assert.equal(receiptReconciles('250', fullyDiscounted), true);
     assert.equal(receiptReconciles('250', [{ amount: '0' }, { amount: '250' }]), false, 'An unexplained zero item is invalid.');
+    assert.equal(receiptReconciles('250', [{ ...fullyDiscounted[0], originalAmount: '101' }, fullyDiscounted[1]]), false,
+        'Typing zero into a partially discounted item does not make it fully discounted.');
     assert.equal(assignReceiptDiscounts(items, [{ amount: '-0.5' }], [whole([0, 1])], '349.5', 'HUF'), null);
     assert.equal(assignReceiptDiscounts(items, [{ amount: '-0.001' }], [whole([0, 1])], '349.999', 'EUR'), null);
     assert.equal(assignReceiptDiscounts(items, [{ amount: '-60' }], [whole([0, 1])], '291', 'HUF'), null, 'A proposal must reconcile exactly.');
