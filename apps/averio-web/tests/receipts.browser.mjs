@@ -397,16 +397,21 @@ try {
         const applyCategories = page.getByRole('button', { name: copy.ux.applyCategories.replace('{{count}}', '1'), exact: true });
         await applyCategories.click();
         await page.getByRole('button', { name: copy.ux.applyCategories.replace('{{count}}', '0'), exact: true }).waitFor();
+        const discountItemKeys = mobile ? await page.locator('[data-receipt-item]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-receipt-item'))) : [];
+        if (mobile) await page.getByRole('group', { name: copy.ux.mobileSections })
+            .getByRole('button', { name: copy.ux.discountsTab.replace('{{count}}', '1') }).click();
         const applyDiscounts = page.getByRole('button', { name: copy.ux.applyDiscounts, exact: true });
         assert.equal(await applyDiscounts.isDisabled(), true);
         const assignment = page.getByLabel(copy.ux.discountTarget.replace('{{description}}', 'Coupon').replace('{{amount}}', '-1.00'), { exact: true });
-        await assignment.selectOption(await page.locator('[data-receipt-item]').nth(0).getAttribute('data-receipt-item'));
+        if (mobile && !await assignment.isVisible()) await page.locator('summary').filter({ hasText: 'Coupon' }).click();
+        await assignment.selectOption(mobile ? discountItemKeys[0] : await page.locator('[data-receipt-item]').nth(0).getAttribute('data-receipt-item'));
         assert.equal(await applyDiscounts.isEnabled(), true);
         await applyDiscounts.click();
         const reassignDiscounts = page.getByRole('button', { name: copy.ux.reassignDiscounts, exact: true });
         await reassignDiscounts.waitFor();
+        if (mobile && !await assignment.isVisible()) await page.locator('summary').filter({ hasText: 'Coupon' }).click();
         assert.equal(await assignment.isVisible(), true, 'Assignments remain editable after applying discounts.');
-        await assignment.selectOption(await page.locator('[data-receipt-item]').nth(1).getAttribute('data-receipt-item'));
+        await assignment.selectOption(mobile ? discountItemKeys[1] : await page.locator('[data-receipt-item]').nth(1).getAttribute('data-receipt-item'));
         await page.getByText(copy.ux.discountsPending, { exact: true }).waitFor();
         assert.equal(await page.getByRole('checkbox', { name: copy.reviewConsent }).isDisabled(), true);
         await reassignDiscounts.click();
