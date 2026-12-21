@@ -374,10 +374,19 @@ try {
         await page.getByText(copy.manualHelp, { exact: true }).waitFor();
         await page.locator('input[id$="-description"]').fill('Manual groceries');
         await page.locator('input[id$="-amount"]').fill('4.50');
+        await page.getByRole('button', { name: copy.ux.addManualDiscount, exact: true }).click();
+        assert.equal(await page.locator('button[type="submit"][form="transaction-editor"]').isDisabled(), true,
+            'An unapplied manual discount must not silently disappear.');
+        await page.getByLabel(copy.ux.manualDiscountName, { exact: true }).fill('Store promotion');
+        await page.getByLabel(copy.ux.manualDiscountAmount, { exact: true }).fill('0.50');
+        const manualTarget = page.getByLabel(copy.ux.discountTarget.replace('{{description}}', 'Store promotion').replace('{{amount}}', '-0.50'),
+            { exact: true });
+        await manualTarget.selectOption(await manualTarget.locator('option').nth(2).getAttribute('value'));
+        await page.getByRole('button', { name: copy.ux.applyDiscounts, exact: true }).click();
         await page.locator('button[type="submit"][form="transaction-editor"]').click();
         await page.getByText(copy.manualHelp, { exact: true }).waitFor({ state: 'hidden' });
         assert.equal(manualPosts.length, 1);
-        assert.equal(manualPosts[0].items[0].amount, '4.50');
+        assert.equal(manualPosts[0].items[0].amount, '4');
         assert.equal(monthlyUsed, beforeManual, 'Manual recovery must not consume scan quota.');
         assert.equal(uploads.length, 2);
         // Unmatched discounts have an explicit recovery flow; applying category
