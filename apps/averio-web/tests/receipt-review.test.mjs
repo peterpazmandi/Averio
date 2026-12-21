@@ -78,6 +78,11 @@ test('receipt-voucher eligibility, minor units and largest-remainder rounding ar
     const fullyDiscounted = assignReceiptDiscounts(items, [{ amount: '-100' }], [whole([0])], '250', 'HUF');
     assert.equal(fullyDiscounted[0].amount, '0', 'A fully discounted line stays visible in review.');
     assert.equal(receiptReconciles('250', fullyDiscounted), true);
+    const basketCharge = assignReceiptDiscounts([{ amount: '750', description: 'Minimum basket' }, { amount: '60115', description: 'Shopping' }],
+        [{ amount: '-750' }], [0], '60115', 'HUF');
+    assert.equal(basketCharge[0].amount, '0', 'A manually added basket charge can be fully discounted.');
+    assert.equal(basketCharge[0].originalAmount, '750');
+    assert.equal(receiptReconciles('60115', basketCharge), true);
     assert.equal(receiptReconciles('250', [{ amount: '0' }, { amount: '250' }]), false, 'An unexplained zero item is invalid.');
     assert.equal(receiptReconciles('250', [{ ...fullyDiscounted[0], originalAmount: '101' }, fullyDiscounted[1]]), false,
         'Typing zero into a partially discounted item does not make it fully discounted.');
