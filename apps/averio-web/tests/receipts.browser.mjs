@@ -142,6 +142,7 @@ try {
         assert.equal(await page.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '8');
         if (mobile) await openItem();
         await page.locator('input[id$="-amount"]').fill('0');
+        await page.waitForFunction(() => document.querySelector('input[id$="-amount"]')?.getAttribute('aria-invalid') === 'true');
         assert.equal(await page.locator('input[id$="-amount"]').getAttribute('aria-invalid'), 'true');
         await page.getByText(copy.invalidItemAmount, { exact: true }).waitFor();
         if (mobile) await dismissSheet();
