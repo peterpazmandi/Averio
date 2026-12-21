@@ -28,7 +28,7 @@ export function receiptItems(draft: ReceiptDraft) {
     // Never silently truncate a large receipt into a smaller expense.
     if (lines.length > 100) return [];
     const items = lines.map(line => ({
-        receiptLineIndex: line.lineIndex, isReceiptDeposit: line.kind === 'Deposit', canRememberCategory: line.kind === 'Item', rememberCategory: false,
+        receiptLineIndex: line.lineIndex, isReceiptDeposit: line.kind === 'Deposit', canRememberCategory: true, rememberCategory: false,
         suggestedCategoryId: line.suggestedCategoryId ?? undefined,
         categorySuggestionSource: line.categorySuggestionSource ?? undefined,
         description: line.suggestedDescription?.trim() || line.description,
@@ -135,13 +135,15 @@ export function assignReceiptDiscounts<T extends DiscountedReceiptItem>(
     const normalizedWeights = proposal.map(item => normalizeReceiptAmount(item.amount));
     if (normalizedWeights.some(amount => amount === null)) return null;
     const weights = normalizedWeights.map(amount => toScaledDecimal(amount!));
-    if (weights.some(weight => weight <= 0n)) return null;
+    // A product can be fully discounted. It contributes no weight to a
+    // receipt-wide voucher, but remains visible as printed evidence in review.
+    if (weights.some(weight => weight < 0n)) return null;
     const quantum = currency === 'HUF' ? 10000n : currency === 'EUR' || currency === 'USD' ? 100n : null;
     if (receiptGroups.size && quantum === null) return null;
     for (const group of receiptGroups.values()) {
         if (group.amount % quantum! !== 0n) return null;
         const weightTotal = group.eligible.reduce((sum, index) => sum + weights[index], 0n);
-        if (group.amount >= weightTotal) return null;
+        if (group.amount > weightTotal) return null;
         const units = group.amount / quantum!;
         const shares = group.eligible.map(index => ({
             index, units: units * weights[index] / weightTotal, remainder: units * weights[index] % weightTotal,
@@ -170,7 +172,9 @@ export function receiptReconciles(total: string, items: readonly { amount: strin
     const amounts = items.map(item => normalizeReceiptAmount(item.amount));
     return reviewed !== null && !reviewed.startsWith('-') && reviewed !== '0'
         && items.length > 0 && items.length <= 100
-        && amounts.every(amount => amount !== null && amount !== '0' && !amount.startsWith('-'))
+        && amounts.every((amount, index) => amount !== null && !amount.startsWith('-')
+            && (amount !== '0' || (items[index] as DiscountedReceiptItem).discountAmount?.startsWith('-')))
+        && amounts.some(amount => amount !== '0')
         && sumDecimalAmounts(amounts as string[]) === reviewed;
 }
 
