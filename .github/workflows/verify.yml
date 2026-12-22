@@ -264,13 +264,14 @@ jobs:
           node tests/info-popover.browser.mjs
           node tests/helper-pages.browser.mjs
           node tests/statistics.browser.mjs
-          node tests/billing.browser.mjs
-          node tests/billing-recovery.browser.mjs
 
-      - name: Verify billing profile navigation
+      - name: Verify billing browser flows and profile navigation
         timeout-minutes: 5
         working-directory: apps/averio-web
-        run: node tests/billing-navigation.browser.mjs
+        run: |
+          node tests/billing.browser.mjs
+          node tests/billing-recovery.browser.mjs
+          node tests/billing-navigation.browser.mjs
 
       - name: Verify XLSX import browser flows
         timeout-minutes: 10

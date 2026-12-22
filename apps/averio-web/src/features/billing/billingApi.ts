@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { BillingApi, HouseholdCheckoutsApi, PayerBillingApi, StripeCheckoutsApi, StripePortalApi } from '../../shared/api/generated';
 import { generatedApiConfiguration } from '../../shared/api/generatedApiConfiguration';
+import { ApiError } from '../../shared/api/ApiError';
 
 const household = new BillingApi(generatedApiConfiguration);
 const checkout = new HouseholdCheckoutsApi(generatedApiConfiguration);
@@ -37,6 +38,25 @@ export const billingActions = {
     cancelPurchase: (id: string) => purchases.apiV1BillingPurchasesIdCancellationRequestsPost({ id }),
     portal: (id: string) => portal.apiV1BillingPurchasesIdPortalSessionsPost({ id }),
 };
+
+/** One explicit consent covers self-nomination, acceptance and opening checkout. */
+export async function startSelfCheckout(householdId: string, memberId: string, userId: string,
+    expectedVersion: string, isCurrentSession: () => boolean) {
+    if (!isCurrentSession()) return;
+    await billingActions.nominate(householdId, memberId, expectedVersion);
+    if (!isCurrentSession()) return;
+    const nominated = await household.apiV1HouseholdsHouseholdIdBillingGet({ householdId });
+    if (!isCurrentSession()) return;
+    if (!nominated.canAccept || nominated.nomineeUserId !== userId || !nominated.checkoutEnabled)
+        throw new ApiError('Billing changed', 409, 'billing_changed');
+    await billingActions.accept(householdId, nominated.version);
+    if (!isCurrentSession()) return;
+    const accepted = await household.apiV1HouseholdsHouseholdIdBillingGet({ householdId });
+    if (!isCurrentSession()) return;
+    if (!accepted.isBillingManager || accepted.managerUserId !== userId || !accepted.canStartCheckout)
+        throw new ApiError('Billing changed', 409, 'billing_changed');
+    return billingActions.create(householdId);
+}
 
 // Never accept a redirect target from route search, local storage or a provider error message.
 export function hostedBillingUrl(value: string, destination: 'checkout' | 'portal') {

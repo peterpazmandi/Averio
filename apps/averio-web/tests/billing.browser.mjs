@@ -29,13 +29,14 @@ try {
         console.log('Checking billing', language, width, dark);
         const page = await browser.newPage({ viewport: { width, height: 900 } });
         const errors = [], writes = [], reads = [];
-        let view = initial(), fail = false, conflict = false, purchases = [];
+        let view = initial(), fail = false, conflict = false, purchases = [], validCheckout = true;
         page.on('pageerror', e => { errors.push(e.message); console.error('Billing page error:', e.message); });
         await page.addInitScript(({ language, dark }) => {
             localStorage.setItem('i18nextLng', language);
             localStorage.setItem('averio.theme', dark ? 'dark' : 'light');
             document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.toggle('dark', dark));
         }, { language, dark });
+        await page.route('https://checkout.stripe.com/**', route => route.fulfill({ contentType: 'text/html', body: '<p>Hosted Stripe checkout</p>' }));
         await page.route('**/api/v1/**', async route => {
             const request = route.request(), pathname = new URL(request.url()).pathname;
             const json = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
@@ -44,9 +45,13 @@ try {
                 writes.push({ pathname, body: request.postDataJSON() });
                 await pause(120);
                 if (conflict) return json({ code: 'billing_changed', title: 'Billing changed', status: 409 }, 409);
-                if (pathname.endsWith('/manager-nomination')) { view = { ...view, canAccept: true, nomineeDisplayName: 'Alex' }; return route.fulfill({ status: 204 }); }
-                if (pathname.endsWith('/manager')) { view = { ...view, canAccept: false, isBillingManager: true, canStartCheckout: true }; return route.fulfill({ status: 204 }); }
-                if (pathname.endsWith('/checkouts')) return json({ id, status: 'Open', householdId: 'home', checkoutUrl: 'https://attacker.example/checkout' });
+                if (pathname.endsWith('/manager-nomination')) {
+                    const self = request.postDataJSON().memberId === 'member';
+                    view = { ...view, canAccept: self, nomineeUserId: self ? 'user' : 'other-user', nomineeDisplayName: self ? 'Alex' : 'Sam', version: '33333333-3333-4333-8333-333333333333' };
+                    return route.fulfill({ status: 204 });
+                }
+                if (pathname.endsWith('/manager')) { view = { ...view, canAccept: false, isBillingManager: true, managerUserId: 'user', canStartCheckout: true }; return route.fulfill({ status: 204 }); }
+                if (pathname.endsWith('/checkouts')) return json({ id, status: 'Open', householdId: 'home', checkoutUrl: validCheckout ? 'https://checkout.stripe.com/c/pay/fixture' : 'https://attacker.example/checkout' });
                 if (pathname.endsWith('/cancellation-requests')) { view = { ...view, cancellationRequested: true, canRequestCancellation: false }; return route.fulfill({ status: 202 }); }
             }
             reads.push(pathname);
@@ -54,7 +59,10 @@ try {
             if (pathname.endsWith('/billing/purchases')) return json(purchases);
             if (pathname.includes('/billing/checkouts/')) return json({ id, status: 'Completed', checkoutUrl: null, householdId: 'old-home' });
             if (pathname.endsWith('/billing')) return fail ? json({ status: 503 }, 503) : json(view);
-            if (pathname.endsWith('/households/home')) return json({ id: 'home', name: 'Test household', role: 'owner', version, members: [{ id: 'member', displayName: 'Alex', role: 'owner', isCurrentUser: true, joinedAtUtc: '2026-01-01T00:00:00Z' }] });
+            if (pathname.endsWith('/households/home')) return json({ id: 'home', name: 'Test household', role: 'owner', version, members: [
+                { id: 'member', displayName: 'Alex', role: 'owner', isCurrentUser: true, joinedAtUtc: '2026-01-01T00:00:00Z' },
+                { id: 'other', displayName: 'Sam', role: 'member', isCurrentUser: false, joinedAtUtc: '2026-01-01T00:00:00Z' },
+            ] });
             return json([]);
         });
         const button = name => page.getByRole('button', { name, exact: true });
@@ -65,14 +73,39 @@ try {
         assert.equal(await page.locator('html').evaluate(el => el.classList.contains('dark')), dark);
         assert.equal(await page.getByText(copy.confirmed, { exact: true }).count(), 0, 'Return URL cannot prove payment');
         assert.equal(await button(copy.upgrade).count(), 0, 'Owner must accept nomination first');
-        await page.getByRole('combobox').selectOption('member');
+        // Self-payment has one confirmation, including responsibility, price and renewal consent.
+        await button(copy.payMyself).click();
+        const selfDialog = page.getByRole('dialog');
+        await selfDialog.getByText(copy.selfPayConsent, { exact: true }).waitFor();
+        await selfDialog.getByText(copy.purchaseConsent.split('{{price}}')[1], { exact: false }).waitFor();
+        assert.equal(await selfDialog.getByRole('button', { name: copy.checkoutAction, exact: true }).count(), 1);
+        assert.equal(writes.length, 0, 'Opening self-payment confirmation makes no mutation');
+        await selfDialog.locator('footer').getByRole('button', { name: copy.close, exact: true }).click();
+        await selfDialog.waitFor({ state: 'hidden' });
+        assert.equal(writes.length, 0, 'Canceling self-payment makes no mutation');
+        await button(copy.payMyself).click();
+        await page.getByRole('dialog').getByRole('button', { name: copy.checkoutAction, exact: true }).click();
+        await page.waitForURL('https://checkout.stripe.com/**');
+        assert.deepEqual(writes.map(x => x.pathname.split('/').at(-1)), ['manager-nomination', 'manager', 'checkouts']);
+        assert.equal(writes[1].body.expectedVersion, '33333333-3333-4333-8333-333333333333');
+        // Choosing someone else still needs nomination and their separate acceptance.
+        view = initial(); validCheckout = false; writes.length = 0;
+        await page.goto(base);
+        await page.getByText(copy.inactive, { exact: true }).waitFor();
+        assert.equal(await page.getByRole('combobox').locator('option[value="member"]').count(), 0, 'Self is handled by the dedicated payment action');
+        await page.getByRole('combobox').selectOption('other');
         await button(copy.nominate).click();
         assert.equal(writes.length, 0, 'Opening confirmation makes no mutation');
         await page.keyboard.press('Escape');
         await page.getByRole('dialog').waitFor({ state: 'hidden' });
         await button(copy.nominate).click(); await confirm();
         assert.equal(writes.at(-1).body.expectedVersion, version);
-        assert.equal(writes.at(-1).body.memberId, 'member');
+        assert.equal(writes.at(-1).body.memberId, 'other');
+        assert.equal(writes.length, 1, 'Nominating someone else does not accept or create checkout');
+        assert.equal(await button(copy.accept).count(), 0, 'Only the nominee can accept');
+        // Simulate this user subsequently receiving a nomination from the owner.
+        view = { ...view, canAccept: true, nomineeUserId: 'user', nomineeDisplayName: 'Alex' };
+        await button(copy.refresh).click();
         await button(copy.accept).click(); await confirm();
         await button(copy.upgrade).waitFor();
         // A server error/malicious destination never navigates the user off-site.
@@ -95,7 +128,7 @@ try {
         assert.equal(await page.getByText(copy.confirmed, { exact: true }).count(), 0);
         view = initial(); conflict = true;
         await page.goto(base);
-        await page.getByRole('combobox').selectOption('member');
+        await page.getByRole('combobox').selectOption('other');
         await button(copy.nominate).click(); await confirm();
         await page.getByText(copy.changed, { exact: true }).waitFor();
         conflict = false; fail = true;
@@ -115,5 +148,5 @@ try {
         assert.deepEqual(errors, [], `${language}/${width}/${dark} runtime errors`);
         await page.close();
     }
-    console.log('PASS billing consent, return verification, redirect safety, cancellation intent, conflicts/retry, former payer isolation; EN/DE/HU at 320/1440px in light/dark');
+    console.log('PASS single-confirmation self-payment, separate nomination/acceptance, billing consent, return verification, redirect safety, cancellation intent, conflicts/retry, former payer isolation; EN/DE/HU at 320/1440px in light/dark');
 } finally { await browser?.close(); server.kill(); }
