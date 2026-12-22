@@ -164,7 +164,7 @@ try {
         assert.equal(await page.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '8', 'Autosaved review resumes on another visit.');
         if (mobile) await openItem();
         if (!mobile) await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
-        await page.locator('input[id$="-amount"]').fill('10');
+        await page.locator('input[id$="-amount"]').fill('9');
         if (mobile) await dismissSheet();
         await page.getByText(copy.ux.correctTotal, { exact: true }).click();
         await page.getByLabel(copy.reviewedTotal, { exact: true }).fill('9.00');

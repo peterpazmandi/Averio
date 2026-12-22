@@ -489,6 +489,8 @@ export function TransactionEditor({
     }, [receiptReviewScanId, reviewPayload, saveReview]);
     async function dismissReview() {
         if (!receiptReviewScanId) { onCancel(); return; }
+        (document.activeElement as HTMLElement | null)?.blur();
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
         try { await saveReview(latestPayload.current); onCancel(); }
         catch { setReviewSaveState(reviewConflict.current ? 'conflict' : 'failed'); }
     }
@@ -1110,7 +1112,10 @@ export function TransactionEditor({
                         </div>
                     </div>}
                     {sheetOpen ? <AverioDialog open animated title={t('receipts.ux.editItem')}
-                        closeLabel={t('common.actions.close')} onDismiss={() => setReceiptItemKey(null)}
+                        closeLabel={t('common.actions.close')} onDismiss={() => {
+                            (document.activeElement as HTMLElement | null)?.blur();
+                            setReceiptItemKey(null);
+                        }}
                         actions={<>
                             {receiptPhotoAction}
                             {nextReviewItem(item.key) && <AverioButton disabled={busy || invalid} onClick={() => {
