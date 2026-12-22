@@ -30,7 +30,7 @@ public sealed record ReceiptScanResult(Guid Id, string Status, Guid Version, int
     bool SharedForReview = false, bool CanManage = true);
 public sealed record ReceiptCapabilities(bool Enabled, int MaxUploadBytes, int? MonthlyLimit = 0,
     int MonthlyUsed = 0, DateTimeOffset? ResetsAt = null, int PostedImageRetentionDays = 0);
-public sealed record ReceiptReviewState(Guid? Version, JsonElement? Data, DateTimeOffset? UpdatedAt);
+public sealed record ReceiptReviewState(Guid? Version, object? Data, DateTimeOffset? UpdatedAt);
 public sealed record SaveReceiptReviewRequest(Guid ScanVersion, Guid? ExpectedVersion, JsonElement Data);
 public sealed record SetReceiptSharingRequest(Guid ExpectedVersion, bool Shared);
 public interface IReceiptImageNormalizer { Task<byte[]> NormalizeAsync(Stream input, CancellationToken ct); }

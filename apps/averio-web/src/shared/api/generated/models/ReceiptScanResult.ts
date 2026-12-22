@@ -75,7 +75,13 @@ export interface ReceiptScanResult {
      * 
      */
     matchingReceiptId?: string | null;
+    /**
+     * 
+     */
     sharedForReview?: boolean;
+    /**
+     * 
+     */
     canManage?: boolean;
 }
 

@@ -280,7 +280,7 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
             !expired && scan.Status == ReceiptScanStatus.Ready && scan.DraftJson is not null
                 ? JsonSerializer.Deserialize<ReceiptDraft>(scan.DraftJson) : null, scan.PostedTransactionId,
             !expired && scan.DocumentDeletedAt is null && scan.Status is not (ReceiptScanStatus.Discarded or ReceiptScanStatus.Uploading),
-            scan.SharedForReview);
+            SharedForReview: scan.SharedForReview);
     }
     private static BusinessRuleException Invalid() => new("receipt_invalid", "Error_ReceiptInvalid");
     private static ConflictException Conflict() => new("receipt_changed", "Error_ReceiptChanged");

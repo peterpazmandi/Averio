@@ -768,10 +768,8 @@ export function TransactionEditor({
 
     function openReviewedTotal() {
         if (receiptTotalDetails.current) receiptTotalDetails.current.open = true;
-        requestAnimationFrame(() => {
-            const input = receiptTotalDetails.current?.querySelector('input');
-            input?.scrollIntoView({ block: 'center' }); input?.focus({ preventScroll: true });
-        });
+        const input = receiptTotalDetails.current?.querySelector('input');
+        input?.scrollIntoView({ block: 'center' }); input?.focus({ preventScroll: true });
     }
 
     const receiptDiscountEditor = canAssignDiscounts && <ReceiptDiscountEditor items={items} discounts={extractedDiscounts}
