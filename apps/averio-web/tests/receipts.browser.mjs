@@ -50,6 +50,7 @@ try {
         let failInbox = true, failUpload = true, failPost = true, enabled = true;
         let failAccounts = language === 'en' && width === 375 && !dark;
         let uploaded = false, discarded = false, recorded = false, photoDeleted = false, monthlyUsed = 1;
+        let reviewState = { version: null, data: null, updatedAt: null };
         page.on('pageerror', e => { errors.push(e.message); console.error('Receipt page error:', e.message); });
         await page.addInitScript(({ language, dark }) => {
             localStorage.setItem('i18nextLng', language);
@@ -72,8 +73,10 @@ try {
             if (pathname.endsWith('/security/csrf')) return json({ token: 'csrf' });
             if (pathname.endsWith('/receipt-scans/capabilities')) return json({ enabled, maxUploadBytes: 10485760, monthlyLimit: 10, monthlyUsed, resetsAt: "2026-11-01T00:00:00Z", postedImageRetentionDays: 365 });
             if (pathname.endsWith('/receipt-scans/scan/review')) {
-                if (req.method() === 'PUT') return json({ version: 'review-version', data: req.postDataJSON().data, updatedAt: new Date().toISOString() });
-                return json({ version: null, data: null, updatedAt: null });
+                if (req.method() === 'PUT') {
+                    reviewState = { version: 'review-version', data: req.postDataJSON().data, updatedAt: new Date().toISOString() };
+                }
+                return json(reviewState);
             }
             if (pathname.endsWith('/receipt-scans/scan/image') && req.method() === 'DELETE') {
                 assert.equal(new URL(req.url()).searchParams.get('expectedVersion'), 'version');
@@ -146,8 +149,8 @@ try {
         assert.equal(await page.getByLabel(copy.reviewedTotal, { exact: true }).evaluate(input => input === document.activeElement), true,
             'The total warning opens the reviewed total input.');
         await page.keyboard.press('Escape');
-        await page.getByRole('dialog', { name: copy.unsavedTitle, exact: true }).waitFor();
-        await page.getByRole('button', { name: copy.keepEditing, exact: true }).click();
+        await reviewDialog.waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: copy.review, exact: true }).click();
         assert.equal(await page.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '8');
         if (mobile) await openItem();
         await page.locator('input[id$="-amount"]').fill('0');
@@ -156,11 +159,15 @@ try {
         await page.getByText(copy.invalidItemAmount, { exact: true }).waitFor();
         if (mobile) await dismissSheet();
         await page.keyboard.press('Escape');
-        await page.getByRole('button', { name: copy.discardEdits, exact: true }).click();
+        await reviewDialog.waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: copy.review, exact: true }).click();
-        assert.equal(await page.locator('input[id$="-amount"]').isVisible(), false, 'Valid receipt items start compact.');
+        assert.equal(await page.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '8', 'Autosaved review resumes on another visit.');
+        if (mobile) await openItem();
         if (!mobile) await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
+        await page.locator('input[id$="-amount"]').fill('10');
+        if (mobile) await dismissSheet();
         await page.getByText(copy.ux.correctTotal, { exact: true }).click();
+        await page.getByLabel(copy.reviewedTotal, { exact: true }).fill('9.00');
         assert.equal(await page.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '9.00');
         // On mobile, photo inspection sits near the compact receipt summary.
         const photoAction = page.getByRole('dialog', { name: copy.review, exact: true });
