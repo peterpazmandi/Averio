@@ -27,7 +27,7 @@ try {
             if (pathname.endsWith('/engagement')) return route.fulfill({ status: 204 });
             if (pathname.endsWith('/checkouts')) return json(await model.create());
             if (pathname.endsWith('/portal-sessions')) return json(await model.portal());
-            if (pathname.endsWith('/manager-nomination')) { model.view = { ...model.view, canAccept: true, version: id }; return route.fulfill({ status: 204 }); }
+            if (pathname.endsWith('/manager-nomination')) { model.view = { ...model.view, canAccept: true, nomineeUserId: 'user', version: id }; return route.fulfill({ status: 204 }); }
             if (pathname.endsWith('/manager')) { model.view = { ...model.view, canAccept: false, isBillingManager: true, canStartCheckout: true }; return route.fulfill({ status: 204 }); }
             model.reads.push(pathname);
             await model.beforeRead(pathname);
@@ -104,9 +104,6 @@ try {
         model.view = { ...model.view, canNominate: true, isBillingManager: false, canStartCheckout: false };
         await page.goto(base);
         await page.getByRole('button', { name: 'I will pay for our household', exact: true }).click();
-        await page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();
-        await page.getByRole('dialog', { name: 'Accept billing responsibility?', exact: true }).waitFor();
-        await page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();
         await page.getByRole('dialog', { name: 'Start Premium for your household?', exact: true }).waitFor();
         await page.getByRole('dialog').getByRole('button', { name: 'Continue to Stripe', exact: true }).click();
         await page.waitForURL('https://checkout.stripe.com/**');
@@ -128,5 +125,5 @@ try {
         await page.goto(base); await page.getByText('Alex', { exact: true }).waitFor();
         assert.equal(await page.getByText('Not assigned', { exact: true }).count(), 0); await page.close();
     }
-    console.log('PASS stale-attempt recovery, late checkout/portal redirects, session invalidation, guided consent, verified success, benefit preview, usage and payment recovery');
+    console.log('PASS stale-attempt recovery, late checkout/portal redirects, session invalidation, single self-payment consent, verified success, benefit preview, usage and payment recovery');
 } finally { await browser?.close(); server.kill(); }
