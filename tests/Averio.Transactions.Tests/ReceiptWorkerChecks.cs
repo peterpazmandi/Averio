@@ -259,6 +259,10 @@ internal static class ReceiptWorkerChecks
         public Task<bool> QueueAsync(Guid id, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<ReceiptScan>> ListAsync(Guid h, Guid m, int skip, CancellationToken ct) => throw new NotSupportedException();
         public Task<int> CountReadyAsync(Guid h, Guid m, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> SaveReviewAsync(Guid h, Guid m, Guid id, Guid scanVersion, Guid? expectedVersion,
+            string json, Guid nextVersion, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> SetSharingAsync(Guid h, Guid m, Guid id, Guid expectedVersion, Guid? expectedReviewVersion,
+            bool shared, string? reviewJson, Guid? reviewVersion, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<ReceiptScan?> GetAsync(Guid h, Guid m, Guid id, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> DiscardAsync(Guid id, Guid version, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
     }
