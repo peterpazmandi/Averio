@@ -1,0 +1,48 @@
+import { apiFetch } from '../../shared/api/apiFetch';
+import type { ReceiptScanResult } from '../../shared/api/generated';
+
+// Editor state is a view model, never a trusted transaction or ledger input.
+export interface SavedReceiptReview {
+    accountId: string;
+    merchant: string;
+    note: string;
+    activityId: string;
+    occurredOn: string;
+    receiptCurrency: string;
+    reviewedTotal: string;
+    visibility: 'Household' | 'Private';
+    items: Array<{
+        key: string; description: string; categoryId: string; amount: string; personalAmount: string | null;
+        receiptLineIndex?: number; canRememberCategory?: boolean; rememberCategory?: boolean;
+        suggestedCategoryId?: string; categorySuggestionSource?: string; originalDescription?: string;
+        originalAmount?: string; discountAmount?: string; receiptDiscountIndices?: number[];
+        receiptLevelDiscountIndices?: number[]; receiptDiscountAmount?: string;
+        productDiscountAmount?: string; isReceiptDeposit?: boolean;
+    }>;
+    selectedLabelIds: string[];
+    checkedItems: Record<string, string>;
+    discountTargets: Record<number, string>;
+    discountEligibleItems: Record<number, string[]>;
+}
+
+export interface ReceiptReviewState {
+    version: string | null;
+    data: SavedReceiptReview | null;
+    updatedAt: string | null;
+}
+
+function path(householdId: string, scanId: string) {
+    return `/api/v1/households/${encodeURIComponent(householdId)}/receipt-scans/${encodeURIComponent(scanId)}/review`;
+}
+
+export const receiptReviewApi = {
+    get: (householdId: string, scanId: string) => apiFetch<ReceiptReviewState>(path(householdId, scanId)),
+    save: (householdId: string, scanId: string, scanVersion: string, expectedVersion: string | null, data: SavedReceiptReview) =>
+        apiFetch<ReceiptReviewState>(path(householdId, scanId), {
+            method: 'PUT', body: JSON.stringify({ scanVersion, expectedVersion, data }),
+        }),
+    setSharing: (householdId: string, scanId: string, expectedVersion: string, shared: boolean) =>
+        apiFetch<ReceiptScanResult>(path(householdId, scanId).replace(/\/review$/, '/sharing'), {
+            method: 'PUT', body: JSON.stringify({ expectedVersion, shared }),
+        }),
+};

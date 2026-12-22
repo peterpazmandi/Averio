@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Averio.Application.Common.Exceptions;
+using Averio.Application.Entitlements;
 using Averio.Application.Receipts;
 using Averio.Application.Transactions.Common;
 using Averio.Application.Transactions.CreateTransaction;
@@ -18,7 +19,7 @@ internal static class ReceiptPostingVerification
     {
         user.UserId = f.OwnerUserId;
         var now = clock.GetUtcNow();
-        Guid accountId, category;
+        Guid accountId, privateAccountId, category;
         using (var scope = provider.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
@@ -26,6 +27,10 @@ internal static class ReceiptPostingVerification
                 AccountScope.Household, AccountVisibility.Household, true, CurrencyCode.Eur, 0,
                 DateOnly.FromDateTime(now.UtcDateTime), now);
             db.Add(account); await db.SaveChangesAsync(); accountId = account.Id;
+            var privateAccount = Account.Create(f.HouseholdId, [f.OwnerMemberId], "Private receipt account", AccountType.Checking,
+                AccountScope.Personal, AccountVisibility.Private, false, CurrencyCode.Eur, 0,
+                DateOnly.FromDateTime(now.UtcDateTime), now);
+            db.Add(privateAccount); await db.SaveChangesAsync(); privateAccountId = privateAccount.Id;
             category = await db.Categories.Where(x => x.IsBase && !x.IsArchived && x.Kind == CategoryKind.Expense).Select(x => x.Id).FirstAsync();
         }
         var command = new CreateTransactionCommand(f.HouseholdId, accountId, TransactionKind.Expense,
@@ -60,14 +65,27 @@ internal static class ReceiptPostingVerification
                 Rules = await db.Set<ReceiptCategoryRule>().AsNoTracking().OrderBy(r => r.HouseholdId).ThenBy(r => r.MatchKey).ToListAsync()
             });
         }
+        async Task<int> ReadyCount()
+        {
+            using var scope = provider.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<ReceiptHandler>().CountReadyAsync(f.HouseholdId, default);
+        }
+        var ownerReadyBefore = await ReadyCount();
+        user.UserId = f.MemberUserId;
+        var memberReadyBefore = await ReadyCount();
+        user.UserId = f.OwnerUserId;
         var ready = await Draft();
+        Check(await ReadyCount() == ownerReadyBefore + 1, "owner's Ready receipt was not counted");
         var before = await Fingerprint();
         user.UserId = f.MemberUserId;
+        Check(await ReadyCount() == memberReadyBefore, "private receipt leaked into another member's badge");
         await Reject<NotFoundException>(() => Post(ready));
         user.UserId = f.OwnerUserId;
         await Reject<ConflictException>(() => Post(ready, version: Guid.NewGuid()));
         await Reject<BusinessRuleException>(() => Post(ready, total: 10m));
         await Reject<BusinessRuleException>(() => Post(ready, currency: "HUF"));
+        await Reject<BusinessRuleException>(() => Post(ready, command with {
+            AccountId = privateAccountId, Visibility = TransactionVisibility.Private }));
         await Reject<BusinessRuleException>(() => Post(ready, command with { Kind = TransactionKind.Income }));
         foreach (var status in new[] { "Uploading", "Queued", "Failed", "Discarded" })
         {
@@ -239,6 +257,47 @@ internal static class ReceiptPostingVerification
             Check(await Post(retained) == retainedId && financialState == await Fingerprint(), "Photo deletion modified the ledger or broke replay");
         }
         finally { clock.Advance(TimeSpan.FromMinutes(-6)); }
+        var sharedScan = await Draft();
+        user.UserId = f.MemberUserId;
+        var memberReadyBeforeShare = await ReadyCount();
+        user.UserId = f.OwnerUserId;
+        ReceiptScanResult sharedState;
+        using (var scope = provider.CreateScope())
+            sharedState = await scope.ServiceProvider.GetRequiredService<ReceiptHandler>()
+                .SetSharingAsync(f.HouseholdId, sharedScan.Id, new(sharedScan.Version, true), default);
+        user.UserId = f.MemberUserId;
+        Check(await ReadyCount() == memberReadyBeforeShare + 1, "shared Ready receipt was not counted for another member");
+        await Reject<ConflictException>(() => Post(sharedScan, command with { Visibility = TransactionVisibility.Private }, version: sharedState.Version));
+        var householdPosting = await Post(sharedScan, version: sharedState.Version);
+        Check(await ReadyCount() == memberReadyBeforeShare, "posted receipt remained in the review count");
+        using (var scope = provider.CreateScope())
+        {
+            var handler = scope.ServiceProvider.GetRequiredService<ReceiptHandler>();
+            await Reject<ConflictException>(() => handler.GetReviewAsync(f.HouseholdId, sharedScan.Id, default));
+            user.UserId = f.OwnerUserId;
+            var posted = await handler.GetAsync(f.HouseholdId, sharedScan.Id, default);
+            Check(posted.PostedTransactionId == householdPosting && posted.SharedForReview, "member posted shared receipt once");
+            await handler.SetSharingAsync(f.HouseholdId, sharedScan.Id, new(posted.Version, false), default);
+        }
+        user.UserId = f.MemberUserId;
+        using (var scope = provider.CreateScope())
+            await Reject<NotFoundException>(() => scope.ServiceProvider.GetRequiredService<ReceiptHandler>().GetAsync(f.HouseholdId, sharedScan.Id, default));
+        user.UserId = f.OwnerUserId;
+        var premiumScan = await Draft();
+        using (var scope = provider.CreateScope())
+        {
+            var grants = scope.ServiceProvider.GetRequiredService<HouseholdEntitlementOptions>();
+            grants.PremiumHouseholds[f.HouseholdId] = clock.GetUtcNow().AddDays(1);
+            try
+            {
+                var privatePosting = await Post(premiumScan, command with {
+                    AccountId = privateAccountId, Visibility = TransactionVisibility.Private });
+                var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+                Check(await db.Transactions.AnyAsync(x => x.Id == privatePosting && x.AccountId == privateAccountId),
+                    "Premium receipt posting did not use the private account");
+            }
+            finally { grants.PremiumHouseholds.Remove(f.HouseholdId); }
+        }
         Console.WriteLine("PASS receipt posting privacy, reconciliation, rollback, concurrency, replay, cleanup and household category rules");
     }
     private static void Check(bool value, string message) { if (!value) throw new Exception(message); }

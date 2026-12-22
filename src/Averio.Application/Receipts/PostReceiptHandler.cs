@@ -1,7 +1,9 @@
 using Averio.Application.Common.Abstractions;
 using Averio.Application.Common.Exceptions;
+using Averio.Application.Entitlements;
 using Averio.Application.Transactions.CreateTransaction;
 using Averio.Domain.Common;
+using Averio.Domain.Accounts;
 using Averio.Domain.Receipts;
 using Averio.Domain.Transactions;
 
@@ -9,7 +11,8 @@ namespace Averio.Application.Receipts;
 
 public sealed class PostReceiptHandler(ICurrentUser user, IHouseholdRepository households,
     IAccountRepository accounts, IReceiptRepository receipts, CreateTransactionHandler transactions,
-    IUnitOfWork uow, TimeProvider clock, ReceiptCategorization? categorization = null)
+    IUnitOfWork uow, TimeProvider clock, IHouseholdEntitlements entitlements,
+    ReceiptCategorization? categorization = null)
 {
     public async Task<Guid> HandleAsync(Guid householdId, Guid receiptId, Guid expectedVersion,
         string currency, decimal reviewedTotal, CreateTransactionCommand command, CancellationToken ct,
@@ -51,6 +54,13 @@ public sealed class PostReceiptHandler(ICurrentUser user, IHouseholdRepository h
             ?? throw new NotFoundException("account", command.AccountId);
         if (account.Currency.Value != currency)
             throw new BusinessRuleException("receipt_currency", "Error_ReceiptCurrency");
+        if (account.Visibility == AccountVisibility.Private
+            && !(await entitlements.GetAsync(householdId, ct)).Allows(HouseholdCapabilities.PrivateReceiptAccount))
+            throw new BusinessRuleException("receipt_private_account_premium_required", "Error_ReceiptPrivateAccountPremiumRequired");
+        if (scan.SharedForReview && (account.Scope != AccountScope.Household
+                || command.Visibility != TransactionVisibility.Household
+                || command.ChargePersonalMoney || command.Items.Any(item => item.PersonalMoneyAmount is > 0)))
+            throw new ConflictException("receipt_changed", "Error_ReceiptChanged");
 
         var id = await transactions.CreateWithinTransactionAsync(command, userId, ct);
         if (selections.Count > 0)

@@ -32,6 +32,7 @@ try {
         const copy = copyModule.exports['receipts' + language.toUpperCase()];
         const moneyCopy = moneyCopyModule.exports['personalMoney' + language.toUpperCase()];
         const hasWallet = language === 'en' && width === 375 && !dark;
+        const premium = language === 'en' && width === 1100 && !dark;
         const page = await browser.newPage({ viewport: { width, height: 900 } });
         const mobile = width <= 600;
         const manualCategory = mobile && dark && language === 'en';
@@ -70,6 +71,10 @@ try {
             if (req.method() === 'OPTIONS') return route.fulfill({ status: 204 });
             if (pathname.endsWith('/security/csrf')) return json({ token: 'csrf' });
             if (pathname.endsWith('/receipt-scans/capabilities')) return json({ enabled, maxUploadBytes: 10485760, monthlyLimit: 10, monthlyUsed, resetsAt: "2026-11-01T00:00:00Z", postedImageRetentionDays: 365 });
+            if (pathname.endsWith('/receipt-scans/scan/review')) {
+                if (req.method() === 'PUT') return json({ version: 'review-version', data: req.postDataJSON().data, updatedAt: new Date().toISOString() });
+                return json({ version: null, data: null, updatedAt: null });
+            }
             if (pathname.endsWith('/receipt-scans/scan/image') && req.method() === 'DELETE') {
                 assert.equal(new URL(req.url()).searchParams.get('expectedVersion'), 'version');
                 photoDeleted = true; return route.fulfill({ status: 204 });
@@ -103,6 +108,7 @@ try {
                 return json([ready(), ...(uploaded ? [queued()] : []), ...(showFailed ? [{ ...ready(), id: 'failed', status: 'Failed', draft: null, postedTransactionId: null, failureCode: 'provider_unavailable', possibleDuplicate: false, imageAvailable: true }] : [])]);
             }
             if (pathname.endsWith('/account-owner-options')) return json({ currentMemberId: 'member', members: [] });
+            if (pathname.endsWith('/billing')) return json({ premium });
             if (pathname.endsWith('/accounts') && failAccounts) { failAccounts = false; return fail(503); }
             if (pathname.endsWith('/accounts')) return json([
                 { id: 'eur', name: 'EUR bank', currency: 'EUR', scope: 'Household', visibility: 'Household', includeInHouseholdReports: true, status: 'Active', owners: [] },
@@ -136,6 +142,9 @@ try {
         // Accidental dismissal must not silently erase reviewed values.
         await page.getByLabel(copy.reviewedTotal, { exact: true }).fill('8');
         await page.getByText(copy.itemsAbove.replace('{{amount}}', new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR' }).format(1)), { exact: true }).waitFor();
+        await page.locator('#receipt-save-blocker').getByRole('button', { name: new RegExp(copy.ux.reviewTotal) }).click();
+        assert.equal(await page.getByLabel(copy.reviewedTotal, { exact: true }).evaluate(input => input === document.activeElement), true,
+            'The total warning opens the reviewed total input.');
         await page.keyboard.press('Escape');
         await page.getByRole('dialog', { name: copy.unsavedTitle, exact: true }).waitFor();
         await page.getByRole('button', { name: copy.keepEditing, exact: true }).click();
@@ -189,15 +198,28 @@ try {
         assert.equal(await dateEntry.evaluate(input => input.validity.patternMismatch), true, 'Impossible calendar dates remain invalid.');
         assert.equal(await page.locator('input[type="date"]').inputValue(), '', 'Invalid localized text cannot retain a stale ISO date.');
         await dateEntry.fill('');
-        const account = page.locator('select').filter({ has: page.locator('option[value="eur"]') });
-        assert.equal(await account.inputValue(), '', 'Receipt review requires an explicit account selection.');
+        const account = page.getByTestId('receipt-account-select');
+        const chooseAccount = async id => { await account.click(); await page.locator(`[data-account-id="${id}"]`).click(); };
+        assert.equal(await account.innerText(), copy.ux.chooseAccount, 'Receipt review requires an explicit account selection.');
+        assert.equal(await page.getByRole('checkbox', { name: copy.reviewConsent }).count(), 0, 'Confirmation waits until corrections are complete.');
         const labelsToggle = page.getByRole('button').filter({ hasText: copy.optionalLabels });
         assert.equal(await labelsToggle.getAttribute('aria-expanded'), 'false');
         await labelsToggle.click();
         await page.getByText(copy.labelsChooseAccount, { exact: true }).waitFor();
-        assert.equal(await account.locator('option[value="huf"]').count(), 0, 'No implicit currency conversion.');
-        await page.getByRole('checkbox', { name: copy.reviewConsent }).check();
+        await account.click();
+        assert.equal(await page.locator('[data-account-id="huf"]').count(), 0, 'No implicit currency conversion.');
+        assert.equal(await page.locator('[data-account-id="private-eur"]').isDisabled(), !premium,
+            'Free households cannot select a private account for a scanned receipt.');
+        assert.equal(await page.locator('[data-account-id="private-eur"] svg').count(), 1, 'The private account has a Premium crown.');
+        if (!premium) await page.getByText(copy.privateAccountPremiumHelp).waitFor();
+        await account.click();
+        assert.equal(await page.getByRole('checkbox', { name: copy.reviewConsent }).count(), 0);
         assert.equal(await confirm.isDisabled(), true, 'A mismatched item total cannot be confirmed.');
+        if (manualCategory) {
+            await page.locator('#receipt-save-blocker').getByRole('button', { name: new RegExp(copy.ux.missingCategory) }).click();
+            await sheet.waitFor();
+            await dismissSheet();
+        }
         if (mobile) await openItem();
         assert.equal(await page.locator('input[id$="-amount"]').inputValue(), '9', 'Unique matching discount prefills the net item amount.');
         if (!mobile) await page.getByText(copy.discountsSuggested, { exact: true }).waitFor();
@@ -236,7 +258,7 @@ try {
         await dateEntry.blur();
         assert.equal(await dateEntry.inputValue(), dateText('28'));
         assert.equal(await page.locator('input[type="date"]').inputValue(), '2026-10-28', 'Localized entry preserves ISO dates for the calendar and API.');
-        await account.selectOption('eur');
+        await chooseAccount('eur');
         await page.getByText(copy.labelsChooseAccount, { exact: true }).waitFor({ state: 'hidden' });
         if (hasWallet) {
             await openItem();
@@ -283,8 +305,8 @@ try {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
         const consent = page.getByRole('checkbox', { name: copy.reviewConsent });
         if (!hasWallet) {
-            for (const accountId of ['private-eur', 'eur']) {
-                await account.selectOption(accountId);
+            for (const accountId of premium ? ['private-eur', 'eur'] : ['eur']) {
+                await chooseAccount(accountId);
                 assert.equal(await consent.isChecked(), false, 'Changing account/privacy invalidates the reviewed intent.');
                 assert.equal(await confirm.isDisabled(), true, 'A changed account requires fresh acknowledgement.');
                 await consent.check();
@@ -415,7 +437,7 @@ try {
         assert.equal(await assignment.isVisible(), true, 'Assignments remain editable after applying discounts.');
         await assignment.selectOption(mobile ? discountItemKeys[1] : await page.locator('[data-receipt-item]').nth(1).getAttribute('data-receipt-item'));
         await page.getByText(copy.ux.discountsPending, { exact: true }).waitFor();
-        assert.equal(await page.getByRole('checkbox', { name: copy.reviewConsent }).isDisabled(), true);
+        assert.equal(await page.getByRole('checkbox', { name: copy.reviewConsent }).count(), 0);
         await reassignDiscounts.click();
         await reassignDiscounts.click();
         assert.equal(await page.getByRole('button', { name: copy.confirm, exact: true }).isDisabled(), true);

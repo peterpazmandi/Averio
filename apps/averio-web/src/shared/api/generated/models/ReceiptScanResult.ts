@@ -75,6 +75,8 @@ export interface ReceiptScanResult {
      * 
      */
     matchingReceiptId?: string | null;
+    sharedForReview?: boolean;
+    canManage?: boolean;
 }
 
 /**
@@ -114,6 +116,8 @@ export function ReceiptScanResultFromJSONTyped(json: any, ignoreDiscriminator: b
         'imageAvailable': json['imageAvailable'] == null ? undefined : json['imageAvailable'],
         'possibleDuplicate': json['possibleDuplicate'] == null ? undefined : json['possibleDuplicate'],
         'matchingReceiptId': json['matchingReceiptId'] === undefined ? undefined : json['matchingReceiptId'] === null ? null : json['matchingReceiptId'],
+        'sharedForReview': json['sharedForReview'] == null ? undefined : json['sharedForReview'],
+        'canManage': json['canManage'] == null ? undefined : json['canManage'],
     };
 }
 
@@ -140,6 +144,8 @@ export function ReceiptScanResultToJSONTyped(value?: ReceiptScanResult | null, i
         'imageAvailable': value['imageAvailable'],
         'possibleDuplicate': value['possibleDuplicate'],
         'matchingReceiptId': value['matchingReceiptId'],
+        'sharedForReview': value['sharedForReview'],
+        'canManage': value['canManage'],
     };
 }
 

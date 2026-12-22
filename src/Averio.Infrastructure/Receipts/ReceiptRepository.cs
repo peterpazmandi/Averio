@@ -9,6 +9,10 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
     private IQueryable<ReceiptScan> Owned(Guid h, Guid m) => db.Set<ReceiptScan>().AsNoTracking()
         .Where(x => x.HouseholdId == h && x.HouseholdMemberId == m
             && db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == m && y.LeftAtUtc == null));
+    private IQueryable<ReceiptScan> Visible(Guid h, Guid m) => db.Set<ReceiptScan>().AsNoTracking()
+        .Where(x => x.HouseholdId == h && (x.HouseholdMemberId == m || x.SharedForReview)
+            && db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == m && y.LeftAtUtc == null)
+            && db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == x.HouseholdMemberId && y.LeftAtUtc == null));
     public Task<ReceiptScan?> FindOperationAsync(Guid h, Guid m, Guid op, CancellationToken ct)
         => Owned(h,m).SingleOrDefaultAsync(x => x.OperationId == op, ct);
     public Task<int> CountUploadsAsync(Guid h, Guid m, DateTimeOffset since, CancellationToken ct)
@@ -49,9 +53,30 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, ReceiptScanStatus.Queued)
                 .SetProperty(x => x.UpdatedAt, now).SetProperty(x => x.Version, Guid.NewGuid()), ct) == 1;
     public async Task<IReadOnlyList<ReceiptScan>> ListAsync(Guid h, Guid m, int skip, CancellationToken ct)
-        => await Owned(h,m).OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Skip(skip).Take(50).ToListAsync(ct);
+        => await Visible(h,m).OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Skip(skip).Take(50).ToListAsync(ct);
+    public Task<int> CountReadyAsync(Guid h, Guid m, DateTimeOffset now, CancellationToken ct)
+        => Visible(h,m).CountAsync(x => x.Status == ReceiptScanStatus.Ready && x.ExpiresAt > now, ct);
     public Task<ReceiptScan?> GetAsync(Guid h, Guid m, Guid id, CancellationToken ct)
-        => Owned(h,m).SingleOrDefaultAsync(x => x.Id == id, ct);
+        => Visible(h,m).SingleOrDefaultAsync(x => x.Id == id, ct);
+    public async Task<bool> SaveReviewAsync(Guid h, Guid m, Guid id, Guid scanVersion, Guid? expectedVersion,
+        string json, Guid nextVersion, DateTimeOffset now, CancellationToken ct)
+        => await db.Set<ReceiptScan>().Where(x => x.HouseholdId == h && (x.HouseholdMemberId == m || x.SharedForReview)
+                && x.Id == id && x.Version == scanVersion && x.ReviewVersion == expectedVersion
+                && x.Status == ReceiptScanStatus.Ready && x.ExpiresAt > now && x.DocumentDeletedAt == null
+                && db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == m && y.LeftAtUtc == null)
+                && db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == x.HouseholdMemberId && y.LeftAtUtc == null))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReviewJson, json)
+                .SetProperty(x => x.ReviewVersion, nextVersion).SetProperty(x => x.ReviewUpdatedAt, now), ct) == 1;
+    public async Task<bool> SetSharingAsync(Guid h, Guid m, Guid id, Guid expectedVersion, Guid? expectedReviewVersion, bool shared,
+        string? reviewJson, Guid? reviewVersion, DateTimeOffset now, CancellationToken ct)
+        => await db.Set<ReceiptScan>().Where(x => x.HouseholdId == h && x.HouseholdMemberId == m
+                && x.Id == id && x.Version == expectedVersion && x.ReviewVersion == expectedReviewVersion
+                && (x.Status == ReceiptScanStatus.Ready || (!shared && x.Status == ReceiptScanStatus.Posted && x.SharedForReview))
+                && x.ExpiresAt > now && x.DocumentDeletedAt == null
+                && db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == m && y.LeftAtUtc == null))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.SharedForReview, shared)
+                .SetProperty(x => x.ReviewJson, reviewJson).SetProperty(x => x.ReviewVersion, reviewVersion)
+                .SetProperty(x => x.Version, Guid.NewGuid()).SetProperty(x => x.UpdatedAt, now), ct) == 1;
     public async Task<bool> DiscardAsync(Guid id, Guid version, DateTimeOffset now, CancellationToken ct)
         => await db.Set<ReceiptScan>().Where(x => x.Id == id && x.Version == version && x.Status != ReceiptScanStatus.Posted)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.FailureCode, x => x.Status == ReceiptScanStatus.Failed ? x.FailureCode ?? "processing_failed" :
@@ -59,6 +84,8 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
                         ? x.FailureCode ?? "scan_cancelled" : x.FailureCode)
                 .SetProperty(x => x.Status, ReceiptScanStatus.Discarded)
                 .SetProperty(x => x.DraftJson, (string?)null).SetProperty(x => x.LeaseToken, (Guid?)null)
+                .SetProperty(x => x.ReviewJson, (string?)null).SetProperty(x => x.ReviewVersion, (Guid?)null)
+                .SetProperty(x => x.ReviewUpdatedAt, (DateTimeOffset?)null)
                 .SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null)
                 .SetProperty(x => x.Version, Guid.NewGuid()).SetProperty(x => x.UpdatedAt, now), ct) == 1;
     public async Task<bool> PostAsync(Guid id, Guid version, Guid transactionId, string confirmationFingerprint, DateTimeOffset now, CancellationToken ct)
@@ -70,6 +97,8 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
                 .SetProperty(x => x.ExpiresAt, x => x.ObjectKey.StartsWith("receipt-images/")
                     ? now.AddDays(options == null ? 365 : options.PostedImageRetentionDays) : x.ExpiresAt)
                 .SetProperty(x => x.DraftJson, (string?)null)
+                .SetProperty(x => x.ReviewJson, (string?)null).SetProperty(x => x.ReviewVersion, (Guid?)null)
+                .SetProperty(x => x.ReviewUpdatedAt, (DateTimeOffset?)null)
                 .SetProperty(x => x.Version, Guid.NewGuid()).SetProperty(x => x.UpdatedAt, now), ct) == 1;
     public async Task<ReceiptScan?> ClaimAsync(DateTimeOffset now, CancellationToken ct)
     {
@@ -141,6 +170,8 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
                 .SetProperty(x => x.Status, x => x.Status == ReceiptScanStatus.Posted ? ReceiptScanStatus.Posted : ReceiptScanStatus.Discarded)
                 .SetProperty(x => x.NextAttemptAt, now.AddMinutes(2))
                 .SetProperty(x => x.DraftJson, (string?)null).SetProperty(x => x.LeaseToken, (Guid?)null)
+                .SetProperty(x => x.ReviewJson, (string?)null).SetProperty(x => x.ReviewVersion, (Guid?)null)
+                .SetProperty(x => x.ReviewUpdatedAt, (DateTimeOffset?)null)
                 .SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null)
                 .SetProperty(x => x.Version, Guid.NewGuid()).SetProperty(x => x.UpdatedAt, now), ct) == 1;
     public async Task DeferCleanupAsync(Guid id, DateTimeOffset retryAt, CancellationToken ct)

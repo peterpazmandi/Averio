@@ -20,6 +20,10 @@ public sealed class ReceiptScan
     public DateTimeOffset? LeaseUntil { get; private set; }
     public DateTimeOffset NextAttemptAt { get; private set; }
     public string? DraftJson { get; private set; }
+    public string? ReviewJson { get; private set; }
+    public bool SharedForReview { get; private set; }
+    public Guid? ReviewVersion { get; private set; }
+    public DateTimeOffset? ReviewUpdatedAt { get; private set; }
     public string? FailureCode { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }

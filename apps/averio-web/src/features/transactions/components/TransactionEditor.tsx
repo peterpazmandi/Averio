@@ -5,10 +5,15 @@ import type { RecurringReimbursementConfiguration } from '../../../shared/api/ge
 import type { ReceiptDraft, RememberReceiptCategoryRequest } from '../../../shared/api/generated';
 import { assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, suggestReceiptCategory, suggestReceiptDiscountItem } from '../../receipts/receiptReview';
 import { ReceiptDiscountEditor, receiptDiscountScope } from '../../receipts/ReceiptDiscountEditor';
+import { receiptReviewApi } from '../../receipts/receiptReviewApi';
+import { ReceiptAccountSelect } from '../../receipts/ReceiptAccountSelect';
+import { billingQueries } from '../../billing/billingApi';
+import type { SavedReceiptReview } from '../../receipts/receiptReviewApi';
+import { ApiError } from '../../../shared/api/ApiError';
 import { getCategoryDisplayName } from '../categoryLocalization';
 import type { ReactNode } from 'react';
 import { InfoPopover } from '../../../shared/components/ui/InfoPopover';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AverioDateInput } from '../../../shared/components/ui/AverioDateInput';
 import { formatDateInput } from '../../../shared/date/localizedDate';
 import type { RecurringRuleResponse, SaveRecurringRuleRequest } from '../../../shared/api/generated';
@@ -50,6 +55,11 @@ interface Props {
     personalRelation?: PersonalMoneyRelation;
     initialKind?: TransactionKind;
     receiptDraft?: ReceiptDraft;
+    savedReceiptReview?: SavedReceiptReview;
+    receiptReviewRevision?: string | null;
+    receiptReviewScanId?: string;
+    receiptScanVersion?: string;
+    sharedReceipt?: boolean;
     receiptEvidence?: ReactNode;
     receiptPhotoAction?: ReactNode;
     receiptComparison?: ReactNode;
@@ -98,10 +108,8 @@ function isMobileReceiptLayout() {
     return window.matchMedia(mobileReceiptQuery).matches;
 }
 
-let nextItemKey = 1;
-
 function itemKey() {
-    return `transaction-item-${nextItemKey++}`;
+    return `transaction-item-${crypto.randomUUID()}`;
 }
 
 function todayIso() {
@@ -156,7 +164,8 @@ export function TransactionEditor({
     transaction: initialTransaction,
     personalRelation,
     initialKind = 'Expense',
-    receiptDraft, receiptEvidence, receiptPhotoAction, receiptComparison, onSaveReceipt,
+    receiptDraft, receiptEvidence, receiptPhotoAction, receiptComparison, onSaveReceipt, savedReceiptReview,
+    receiptReviewRevision, receiptReviewScanId, receiptScanVersion, sharedReceipt,
     recurringRule: initialRule,
     initialRecurring = false,
     initialReimbursement = false,
@@ -187,15 +196,15 @@ export function TransactionEditor({
     const busy = parentBusy || submitting || refundRefresh === 'pending';
     const { t, i18n } = useTranslation();
     const queryClient = useQueryClient();
-    const [receiptCurrency, setReceiptCurrency] = useState(receiptDraft?.currency ?? '');
-    const [reviewedTotal, setReviewedTotal] = useState(receiptDraft?.total ?? '');
+    const [receiptCurrency, setReceiptCurrency] = useState(savedReceiptReview?.receiptCurrency ?? receiptDraft?.currency ?? '');
+    const [reviewedTotal, setReviewedTotal] = useState(savedReceiptReview?.reviewedTotal ?? receiptDraft?.total ?? '');
     const [reviewConfirmed, setReviewConfirmed] = useState(false);
-    const [discountTargets, setDiscountTargets] = useState<Record<number, string>>({});
-    const [discountEligibleItems, setDiscountEligibleItems] = useState<Record<number, string[]>>({});
+    const [discountTargets, setDiscountTargets] = useState<Record<number, string>>(savedReceiptReview?.discountTargets ?? {});
+    const [discountEligibleItems, setDiscountEligibleItems] = useState<Record<number, string[]>>(savedReceiptReview?.discountEligibleItems ?? {});
     const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
     const [receiptItemKey, setReceiptItemKey] = useState<string | null>(null);
     const mobileReceipt = useSyncExternalStore(subscribeToMobileReceiptLayout, isMobileReceiptLayout);
-    const [checkedItems, setCheckedItems] = useState<Record<string, string>>({});
+    const [checkedItems, setCheckedItems] = useState<Record<string, string>>(savedReceiptReview?.checkedItems ?? {});
     const [mobileReceiptView, setMobileReceiptView] = useState<'attention' | 'all' | 'discounts'>(() =>
         receiptDraft && !receiptReconciles(receiptDraft.total ?? '', receiptItems(receiptDraft)) ? 'attention' : 'all');
     const [receiptSearch, setReceiptSearch] = useState('');
@@ -203,31 +212,34 @@ export function TransactionEditor({
     const receiptDetailsHeading = useRef<HTMLHeadingElement>(null);
     const receiptItemsHeading = useRef<HTMLHeadingElement>(null);
     const receiptTotalHeading = useRef<HTMLHeadingElement>(null);
+    const receiptTotalDetails = useRef<HTMLDetailsElement>(null);
     const accounts = useQuery(accountsQueries.list(userId, householdId, !!rule));
     const owners = useQuery(accountsQueries.ownerOptions(userId, householdId));
+    const receiptBilling = useQuery({ ...billingQueries.household(userId, householdId), enabled: !!receiptDraft });
     const writableAccounts = useMemo(() => (accounts.data ?? []).filter(account =>
         account.id === rule?.accountId || (account.status === 'Active'
         && (!transaction || account.currency === transaction.currency)
         && (!receiptDraft || account.currency === receiptCurrency)
+        && (!sharedReceipt || account.scope === 'Household')
         && (
             account.scope === 'Household'
             || account.owners.some(owner =>
                 owner.householdMemberId === owners.data?.currentMemberId)
-        ))), [accounts.data, owners.data?.currentMemberId, transaction, rule, receiptDraft, receiptCurrency]);
+        ))), [accounts.data, owners.data?.currentMemberId, transaction, rule, receiptDraft, receiptCurrency, sharedReceipt]);
 
-    const firstAccountId = rule?.accountId ?? transaction?.accountId ?? (receiptDraft ? '' : writableAccounts[0]?.id) ?? '';
+    const firstAccountId = savedReceiptReview?.accountId ?? rule?.accountId ?? transaction?.accountId ?? (receiptDraft ? '' : writableAccounts[0]?.id) ?? '';
     const [accountId, setAccountId] = useState(firstAccountId);
     const [kind, setKind] = useState<TransactionKind>((rule?.kind as TransactionKind | undefined) ?? transaction?.kind ?? initialKind);
     const [visibility, setVisibility] = useState<TransactionVisibility>(
-        (rule?.visibility as TransactionVisibility | undefined) ?? transaction?.visibility ?? 'Household',
+        savedReceiptReview?.visibility ?? (rule?.visibility as TransactionVisibility | undefined) ?? transaction?.visibility ?? 'Household',
     );
-    const [merchant, setMerchant] = useState(rule?.merchant ?? transaction?.merchant ?? receiptDraft?.merchant ?? '');
-    const [note, setNote] = useState(rule?.note ?? transaction?.note ?? '');
-    const [activityId, setActivityId] = useState(rule?.activityId ?? transaction?.activityId ?? '');
+    const [merchant, setMerchant] = useState(savedReceiptReview?.merchant ?? rule?.merchant ?? transaction?.merchant ?? receiptDraft?.merchant ?? '');
+    const [note, setNote] = useState(savedReceiptReview?.note ?? rule?.note ?? transaction?.note ?? '');
+    const [activityId, setActivityId] = useState(savedReceiptReview?.activityId ?? rule?.activityId ?? transaction?.activityId ?? '');
     const activities = useQuery(activityQueries.list(userId, householdId));
-    const [occurredOn, setOccurredOn] = useState(rule?.startsOn ?? transaction?.occurredOn ?? receiptDraft?.date ?? (receiptDraft ? '' : initialRecurring ? new Date().toISOString().slice(0, 10) : todayIso()));
+    const [occurredOn, setOccurredOn] = useState(savedReceiptReview?.occurredOn ?? rule?.startsOn ?? transaction?.occurredOn ?? receiptDraft?.date ?? (receiptDraft ? '' : initialRecurring ? new Date().toISOString().slice(0, 10) : todayIso()));
     const [items, setItems] = useState<EditorItem[]>(() =>
-        receiptDraft && receiptItems(receiptDraft).length ? receiptItems(receiptDraft).map(item => ({ ...item, key: itemKey(), personalAmount: null })) : rule ? rule.items.map(item => ({ key: itemKey(), ...item, personalAmount: null })) : transaction?.items.length
+        savedReceiptReview?.items?.length ? savedReceiptReview.items : receiptDraft && receiptItems(receiptDraft).length ? receiptItems(receiptDraft).map(item => ({ ...item, key: itemKey(), personalAmount: null })) : rule ? rule.items.map(item => ({ key: itemKey(), ...item, personalAmount: null })) : transaction?.items.length
             ? savedEditorItems(transaction)
             : [{
                 key: itemKey(),
@@ -242,7 +254,7 @@ export function TransactionEditor({
     const refundProtected = transaction?.items.some(i => i.hasRefundHistory) ?? false;
     const refundedTotal = sumDecimalAmounts(transaction?.items.map(i => i.refundedAmount ?? '0') ?? []);
     const [selectedLabelIds, setSelectedLabelIds] = useState<string[]>(
-        () => rule?.labelIds ?? transaction?.labels.map(label => label.id) ?? [],
+        () => savedReceiptReview?.selectedLabelIds ?? rule?.labelIds ?? transaction?.labels.map(label => label.id) ?? [],
     );
     const [newLabelName, setNewLabelName] = useState('');
     const [newLabelScope, setNewLabelScope] = useState<LabelScope>('Household');
@@ -253,7 +265,8 @@ export function TransactionEditor({
     const [categoryEditorRevision, setCategoryEditorRevision] = useState(0);
     const categoryMutations = useCategoryMutations(userId, householdId);
 
-    const resolvedAccountId = receiptDraft ? (writableAccounts.some(a => a.id === accountId) ? accountId : '') : accountId || writableAccounts[0]?.id || '';
+    const resolvedAccountId = receiptDraft ? (writableAccounts.some(a => a.id === accountId
+        && (a.visibility !== 'Private' || receiptBilling.data?.premium)) ? accountId : '') : accountId || writableAccounts[0]?.id || '';
     const account = writableAccounts.find(item => item.id === resolvedAccountId);
     const forcedVisibility: TransactionVisibility | undefined =
         account?.visibility === 'Private'
@@ -267,7 +280,7 @@ export function TransactionEditor({
 
     const wallet = useQuery({ ...personalMoneyQueries.mine(userId, householdId),
         enabled: !rule && kind === 'Expense' });
-    const canChargePersonalMoney = !recurring && kind === 'Expense'
+    const canChargePersonalMoney = !sharedReceipt && !recurring && kind === 'Expense'
         && ((account?.scope === 'Household' && account.visibility === 'Household'
             && account.includeInHouseholdReports && effectiveVisibility === 'Household')
             || (account?.scope === 'Personal' && account.visibility === 'Private'
@@ -435,6 +448,50 @@ export function TransactionEditor({
 
     const editSnapshot = editorSnapshot({ accountId, kind, merchant, note, activityId, occurredOn, items, selectedLabelIds, visibility, receiptCurrency, reviewedTotal });
     const [initialSnapshot, setInitialSnapshot] = useState(editSnapshot);
+    const [reviewSaveState, setReviewSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed' | 'conflict'>(savedReceiptReview ? 'saved' : 'idle');
+    const reviewSavingDisabled = useRef(false);
+    const reviewConflict = useRef(false);
+    const reviewVersion = useRef(receiptReviewRevision ?? null);
+    const reviewQueue = useRef<Promise<void>>(Promise.resolve());
+    const reviewPayload = receiptReviewScanId ? JSON.stringify({
+        accountId, merchant, note, activityId, occurredOn, receiptCurrency, reviewedTotal, visibility,
+        items, selectedLabelIds, checkedItems, discountTargets, discountEligibleItems,
+    }) : '';
+    const lastSavedPayload = useRef(reviewPayload);
+    const latestPayload = useRef(reviewPayload);
+    useEffect(() => { latestPayload.current = reviewPayload; }, [reviewPayload]);
+    const saveReview = useCallback((payload: string): Promise<void> => {
+        if (!receiptReviewScanId || !receiptScanVersion || reviewSavingDisabled.current || payload === lastSavedPayload.current)
+            return reviewQueue.current;
+        if (reviewConflict.current) return Promise.reject(new Error('Receipt review was changed elsewhere.'));
+        setReviewSaveState('saving');
+        const next = reviewQueue.current.then(async () => {
+            if (payload === lastSavedPayload.current) return;
+            const result = await receiptReviewApi.save(householdId, receiptReviewScanId, receiptScanVersion,
+                reviewVersion.current, JSON.parse(payload) as SavedReceiptReview);
+            reviewVersion.current = result.version;
+            lastSavedPayload.current = payload;
+            if (latestPayload.current === payload) setReviewSaveState('saved');
+        }).catch(reason => {
+            if (reason instanceof ApiError && reason.status === 409) {
+                reviewConflict.current = true;
+                setReviewSaveState('conflict');
+            } else setReviewSaveState('failed');
+            throw reason;
+        });
+        reviewQueue.current = next.catch(() => undefined);
+        return next;
+    }, [householdId, receiptReviewScanId, receiptScanVersion]);
+    useEffect(() => {
+        if (!receiptReviewScanId || reviewSavingDisabled.current || reviewPayload === lastSavedPayload.current) return;
+        const timer = window.setTimeout(() => { void saveReview(reviewPayload).catch(() => undefined); }, 600);
+        return () => window.clearTimeout(timer);
+    }, [receiptReviewScanId, reviewPayload, saveReview]);
+    async function dismissReview() {
+        if (!receiptReviewScanId) { onCancel(); return; }
+        try { await saveReview(latestPayload.current); onCancel(); }
+        catch { setReviewSaveState(reviewConflict.current ? 'conflict' : 'failed'); }
+    }
     async function refreshAfterRefund(origin: 'refund' | 'payment' = 'refund', outcomeUnknown = false) {
         if (!transaction) return;
         setRefreshKind(origin);
@@ -528,8 +585,10 @@ export function TransactionEditor({
             !item.categoryId && t('receipts.ux.missingCategory'),
             !validReviewedItem(item) && t('receipts.ux.invalidAmount'),
         ].filter(Boolean);
-        return reasons.length ? [`${index + 1}. ${item.description || t('transactionManagement.itemDescription')}: ${reasons.join(', ')}`] : [];
+        return reasons.length ? [{ key: item.key, index, name: item.description || t('transactionManagement.itemDescription'), reasons }] : [];
     }) : [];
+    const reviewCorrectionsComplete = !!receiptDraft && invalidReviewedItems.length === 0 && difference === '0'
+        && !!resolvedAccountId && !!occurredOn && receiptCurrency === currency && !discountAssignmentsChanged;
     const receiptValid = receiptDraft
         ? reviewConfirmed && !discountAssignmentsChanged && receiptCurrency === currency && receiptReconciles(reviewedTotal, resolvedItems)
             && invalidReviewedItems.length === 0
@@ -553,15 +612,15 @@ export function TransactionEditor({
         const index = resolvedItems.findIndex(item => item.key === key);
         return [...resolvedItems.slice(index + 1), ...resolvedItems.slice(0, index)].find(item => itemNeedsReview(item));
     };
-    const dirty = Boolean(receiptDraft || receiptEvidence) && (editSnapshot !== initialSnapshot || pendingDiscountEdits);
+    const dirty = Boolean(receiptEvidence && !receiptDraft) && (editSnapshot !== initialSnapshot || pendingDiscountEdits);
     const [confirmClose, setConfirmClose] = useState(false);
-    function dismiss() { if (dirty) setConfirmClose(true); else onCancel(); }
+    function dismiss() { if (dirty) setConfirmClose(true); else void dismissReview(); }
     useEffect(() => {
-        if (!dirty) return;
+        if (!dirty && !(receiptReviewScanId && reviewPayload !== lastSavedPayload.current)) return;
         const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);
-    }, [dirty]);
+    }, [dirty, receiptReviewScanId, reviewPayload]);
 
     function submittedAmount(value: string) {
         // Keep receipt validation and all monetary request fields on the same
@@ -604,7 +663,7 @@ export function TransactionEditor({
                 (amountToScaled(item.personalMoneyAmount) === null ||
                 (amountToScaled(item.personalMoneyAmount) ?? 0n) > (amountToScaled(item.amount) ?? 0n)))) {
             setError(receiptDraft && invalidReviewedItems.length
-                ? t('receipts.ux.invalidItemsNumbered', { items: invalidReviewedItems.join('; ') })
+                ? t('receipts.ux.invalidItemsNumbered', { items: invalidReviewedItems.map(item => `${item.index + 1}. ${item.name}: ${item.reasons.join(', ')}`).join('; ') })
                 : t('transactionManagement.itemsInvalid'));
             return;
         }
@@ -627,6 +686,7 @@ export function TransactionEditor({
                 && item.receiptLineIndex !== undefined && !categoryMemoryIssue(item)
                 ? [{ lineIndex: item.receiptLineIndex, itemIndex }] : []);
             const save = onSaveReceipt ? (request: TransactionInputDto) => onSaveReceipt(request, receiptCurrency, submittedAmount(reviewedTotal), remembered) : onSave;
+            if (onSaveReceipt) await saveReview(latestPayload.current);
             await save?.({
                 accountId: resolvedAccountId,
                 kind,
@@ -642,6 +702,7 @@ export function TransactionEditor({
                     ? { activityId: activityId || null, expectedVersion: transaction?.activityAssignmentVersion ?? emptyAssignmentVersion }
                     : null,
             }, transaction?.updatedAt);
+            if (onSaveReceipt) reviewSavingDisabled.current = true;
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : t('errors.genericDescription'));
         } finally { setSubmitting(false); }
@@ -693,6 +754,26 @@ export function TransactionEditor({
         heading?.focus({ preventScroll: true });
     }
 
+    function openInvalidItem(key: string) {
+        if (mobileReceipt) {
+            setMobileReceiptView('all'); setReceiptSearch(''); setReceiptItemKey(key);
+        } else {
+            setExpandedItems(current => new Set(current).add(key));
+            requestAnimationFrame(() => {
+                const heading = document.getElementById(key + '-heading');
+                heading?.scrollIntoView({ block: 'center' }); heading?.focus({ preventScroll: true });
+            });
+        }
+    }
+
+    function openReviewedTotal() {
+        if (receiptTotalDetails.current) receiptTotalDetails.current.open = true;
+        requestAnimationFrame(() => {
+            const input = receiptTotalDetails.current?.querySelector('input');
+            input?.scrollIntoView({ block: 'center' }); input?.focus({ preventScroll: true });
+        });
+    }
+
     const receiptDiscountEditor = canAssignDiscounts && <ReceiptDiscountEditor items={items} discounts={extractedDiscounts}
         targets={extractedDiscounts.map((_, index) => discountTarget(index))}
         eligible={extractedDiscounts.map((_, index) => discountEligibility(index))}
@@ -719,6 +800,8 @@ export function TransactionEditor({
                     ? t('receipts.ux.differenceShort', { amount: formatDecimalAmount(difference.replace(/^-/, ''), receiptCurrency || 'EUR', language) })
                     : t(difference === '0' ? 'receipts.reconciled' : 'receipts.ux.checkTotal')}</span>
                 {!resolvedAccountId && <span className="hidden min-[601px]:block">{t('receipts.ux.chooseAccount')}</span>}
+                {receiptReviewScanId && reviewSaveState !== 'idle' && <span className={reviewSaveState === 'failed' || reviewSaveState === 'conflict' ? 'text-red-700 dark:text-red-300' : 'text-slate-600 dark:text-slate-300'}>{t('receipts.autoSave.' + reviewSaveState)}</span>}
+                {receiptReviewScanId && reviewSaveState === 'conflict' && <AverioButton onClick={onCancel}>{t('receipts.autoSave.reopen')}</AverioButton>}
             </div>}
             {!receiptDraft && <div className={reviewLayout ? 'mr-auto min-w-0 text-xs min-[601px]:text-sm' : 'mr-auto hidden min-w-0 text-sm min-[601px]:block'} role="status">
                 <span className="block">{t(refundProtected ? 'itemRefunds.net' : recurring ? 'recurring.amount' : 'transactionManagement.total')}</span>
@@ -739,7 +822,7 @@ export function TransactionEditor({
             {(!receiptDraft || !mobileReceipt) && <AverioButton disabled={busy} onClick={dismiss}>{t('common.actions.cancel')}</AverioButton>}
             <AverioButton type="submit" form="transaction-editor" variant={stopped ? 'danger' : 'primary'}
                 className={reviewLayout ? 'max-[600px]:min-w-0 max-[600px]:flex-1' : ''}
-                disabled={busy || refundLocked || !receiptValid || !resolvedAccountId || (!!receiptDraft && (!occurredOn || resolvedItems.some(item => !item.description.trim() || !validReviewedItem(item)))) || (Boolean(receiptDraft) && (accounts.isError || owners.isError || categories.isError)) || writableAccounts.length === 0 || categories.isPending || (stopped && !stopConsent)}>
+                disabled={busy || refundLocked || !receiptValid || !resolvedAccountId || (!!receiptDraft && (!occurredOn || resolvedItems.some(item => !item.description.trim() || !validReviewedItem(item)))) || (Boolean(receiptDraft) && (accounts.isError || owners.isError || categories.isError || !receiptBilling.data)) || writableAccounts.length === 0 || categories.isPending || (stopped && !stopConsent)}>
                 {t(busy ? 'transactionManagement.saving' : receiptDraft ? 'receipts.confirm' : recurring ? 'recurring.save' : 'transactionManagement.save')}
             </AverioButton>
         </>}>
@@ -813,7 +896,7 @@ export function TransactionEditor({
             {receiptEvidence && <AverioCard className="grid gap-3">
                 {receiptEvidence}
             </AverioCard>}
-            {receiptDraft && [accounts, owners, categories].map((query, index) => query.isError && <AverioCard key={index} className="grid gap-2">
+            {receiptDraft && [accounts, owners, categories, receiptBilling].map((query, index) => query.isError && <AverioCard key={index} className="grid gap-2">
                 <p role="alert" className="text-sm text-red-700 dark:text-red-300">{query.error.message}</p>
                 <div><AverioButton disabled={query.isFetching} onClick={() => void query.refetch()}>{t('receipts.retry')}</AverioButton></div>
             </AverioCard>)}
@@ -847,10 +930,15 @@ export function TransactionEditor({
                         {['EUR', 'USD', 'HUF'].map(code => <option key={code}>{code}</option>)}
                     </AverioSelect></AverioField>
                     </>}
-                    <AverioField>{t('transactionManagement.account')}<AverioSelect aria-label={t('transactionManagement.account')} value={resolvedAccountId} aria-describedby={paymentProtected ? "payment-protection" : undefined} disabled={busy || !!rule || refundProtected || paymentProtected} required onChange={e => { setAccountId(e.target.value); setItems(current => current.map(i => ({ ...i, personalAmount: null }))); }}>
+                    {receiptDraft ? <ReceiptAccountSelect accounts={writableAccounts} value={resolvedAccountId}
+                        premium={receiptBilling.data?.premium ?? false} disabled={busy || receiptBilling.isPending || receiptBilling.isError}
+                        onChange={id => { setAccountId(id); setReviewConfirmed(false); setItems(current => current.map(i => ({ ...i, personalAmount: null }))); }} />
+                        : <AverioField>{t('transactionManagement.account')}<AverioSelect aria-label={t('transactionManagement.account')} value={resolvedAccountId} aria-describedby={paymentProtected ? "payment-protection" : undefined} disabled={busy || !!rule || refundProtected || paymentProtected} required onChange={e => { setAccountId(e.target.value); setItems(current => current.map(i => ({ ...i, personalAmount: null }))); }}>
                         <option value="" disabled>{t('transactionManagement.account')}</option>
                         {writableAccounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>)}
-                    </AverioSelect>{receiptDraft && accounts.isSuccess && owners.isSuccess && writableAccounts.length === 0 && <span className="text-sm">{t('receipts.noAccount')}</span>}</AverioField>
+                    </AverioSelect></AverioField>}
+                    {receiptDraft && accounts.isSuccess && owners.isSuccess && writableAccounts.length === 0 && <span className="text-sm">{t('receipts.noAccount')}</span>}
+                    {receiptDraft && receiptBilling.isPending && <span role="status" className="text-sm">{t('common.status.loading')}</span>}
                     {receiptDraft ? <div className="grid min-w-0 gap-[7px]">
                         <AverioField htmlFor={dateInputId}>{t('transactionManagement.date')}</AverioField>
                         <AverioDateInput id={dateInputId} value={occurredOn} required disabled={busy}
@@ -971,7 +1059,7 @@ export function TransactionEditor({
                         className={reviewLayout ? 'p-0! ' + (checked ? 'border-emerald-400! bg-emerald-50! dark:border-emerald-700! dark:bg-emerald-950/40!' : expanded ? 'ring-1 ring-primary-500/50' : '') : undefined}>
                     {receiptDraft && mobileReceipt && <div className="flex min-h-16 items-center gap-2 p-2.5">
                         <div className="min-w-0 flex-1">
-                            <p id={item.key + '-heading'} className="truncate font-semibold" title={item.description}>
+                            <p id={item.key + '-heading'} tabIndex={-1} className="truncate font-semibold" title={item.description}>
                                 <span className="mr-2 text-slate-500 dark:text-slate-400">{index + 1}.</span>{item.description || t('transactionManagement.itemDescription')}
                             </p>
                             <p className="truncate text-xs text-slate-600 dark:text-slate-300">
@@ -999,7 +1087,7 @@ export function TransactionEditor({
                     </div>}
                     {receiptDraft && !mobileReceipt && <div className={"flex items-start justify-between gap-3 rounded-t-[14px] p-3 sm:p-4 " + (expanded ? "border-b border-primary-500/25 bg-primary-500/10" : "")}>
                         <div className="min-w-0">
-                            <p id={item.key + '-heading'} className="break-words font-semibold"><span aria-hidden="true" className="mr-2 inline-flex size-6 items-center justify-center rounded-full bg-slate-100 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">{index + 1}</span>{item.description || t('transactionManagement.itemDescription')}</p>
+                            <p id={item.key + '-heading'} tabIndex={-1} className="break-words font-semibold"><span aria-hidden="true" className="mr-2 inline-flex size-6 items-center justify-center rounded-full bg-slate-100 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">{index + 1}</span>{item.description || t('transactionManagement.itemDescription')}</p>
                             <p className="text-xs">{item.categoryId === uncategorizedId ? t('receipts.ux.checkCategory') : getCategoryDisplayName((categories.data ?? []).find(c => c.id === item.categoryId) ?? { name: '', systemKey: null }, t) || t('receipts.ux.checkCategory')}</p>
                             {checked && <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100">
                                 <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="m4 10 4 4 8-8" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -1170,26 +1258,48 @@ export function TransactionEditor({
             {receiptDraft && <AverioCard className="grid gap-4">
                 <h3 ref={receiptTotalHeading} tabIndex={-1} className="scroll-mt-2 font-bold">{t('receipts.confirmStep')}</h3>
                 <div className="grid items-end gap-3 sm:grid-cols-2">
-                    <details><summary className="cursor-pointer py-3 font-semibold">{t('receipts.ux.correctTotal')}</summary>
+                    <details ref={receiptTotalDetails}><summary className="cursor-pointer py-3 font-semibold">{t('receipts.ux.correctTotal')}</summary>
                     <p className="mb-2 text-xs">{t('receipts.ux.correctTotalHelp')}</p>
                     <AverioField>{t('receipts.reviewedTotal')}<AverioInput required inputMode="decimal" aria-label={t('receipts.reviewedTotal')}
                         value={reviewedTotal} disabled={busy} onChange={event => { setReviewedTotal(event.target.value); setReviewConfirmed(false); }} /></AverioField></details>
                     <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900"><p className="text-sm">{t('receipts.itemsTotal')}</p><p className="text-xl font-bold">{currency ? formatDecimalAmount(total, currency, language) : total}</p></div>
                 </div>
                 <p className="text-sm">{t('receipts.extractedTotal', { amount: receiptDraft.total ?? '—', currency: receiptDraft.currency ?? '' })}</p>
-                {difference !== null && difference !== '0' && <p role="status" className="font-semibold text-amber-900 dark:text-amber-200">{t(difference.startsWith('-') ? 'receipts.itemsBelow' : 'receipts.itemsAbove',
-                    { amount: formatDecimalAmount(difference.replace(/^-/, ''), receiptCurrency || 'EUR', language) })}</p>}
-                <p className={'rounded-xl p-3 text-sm ' + (receiptReconciles(reviewedTotal, resolvedItems) ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200' : 'bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200')} role="status">{t(receiptReconciles(reviewedTotal, resolvedItems) ? 'receipts.reconciled' : 'receipts.ux.checkItems')}</p>
-                {!receiptValid && <div role="status" id="receipt-save-blocker" className="grid gap-1 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                    <strong>{t('receipts.ux.cannotConfirmYet')}</strong>
-                    {!resolvedAccountId && <p>{t('receipts.ux.chooseAccount')}</p>}
-                    {receiptCurrency !== currency && <p>{t('receipts.ux.currencyMismatch')}</p>}
-                    {invalidReviewedItems.length > 0 && <p>{t('receipts.ux.invalidItemsNumbered', { items: invalidReviewedItems.join('; ') })}</p>}
-                    {!reviewConfirmed && <p>{t('receipts.ux.confirmReviewFirst')}</p>}
+                {reviewCorrectionsComplete && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" role="status">{t('receipts.reconciled')}</p>}
+                {!reviewCorrectionsComplete && <div role="status" id="receipt-save-blocker" className="grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100">
+                    <strong className="text-base">{invalidReviewedItems.length
+                        ? t(invalidReviewedItems.length === 1 ? 'receipts.ux.oneItemNeedsAttention' : 'receipts.ux.itemsNeedAttention', { count: invalidReviewedItems.length })
+                        : t('receipts.ux.cannotConfirmYet')}</strong>
+                    {invalidReviewedItems.length > 0 && <ul className="grid gap-2">{invalidReviewedItems.map(item => <li key={item.key}>
+                        <button type="button" className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg border border-amber-300 bg-white p-3 text-left hover:border-amber-600 focus-visible:outline-2 focus-visible:outline-emerald-500 dark:border-amber-800 dark:bg-slate-900 dark:hover:border-amber-500"
+                            onClick={() => openInvalidItem(item.key)}>
+                            <span className="min-w-0 flex-1"><span className="block font-semibold [overflow-wrap:anywhere]">{item.index + 1}. {item.name}</span>
+                                <span className="block text-xs">{item.reasons.join(', ')}</span></span>
+                            <span className="shrink-0 font-semibold text-emerald-700 dark:text-emerald-300">{t('receipts.ux.edit')} →</span>
+                        </button>
+                    </li>)}</ul>}
+                    {difference !== null && difference !== '0' && <button type="button" className="flex min-h-11 w-full flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-white p-3 text-left focus-visible:outline-2 focus-visible:outline-emerald-500 dark:border-amber-800 dark:bg-slate-900"
+                        onClick={openReviewedTotal}>
+                        <span className="min-w-0 flex-1 font-semibold">{t(difference.startsWith('-') ? 'receipts.itemsBelow' : 'receipts.itemsAbove',
+                            { amount: formatDecimalAmount(difference.replace(/^-/, ''), receiptCurrency || 'EUR', language) })}</span>
+                        <span className="ml-auto shrink-0 text-emerald-700 dark:text-emerald-300">{t('receipts.ux.reviewTotal')} →</span>
+                    </button>}
+                    {!validReceiptAmount(reviewedTotal) && <button type="button" className="min-h-11 text-left font-semibold underline" onClick={openReviewedTotal}>{t('receipts.ux.correctTotal')}</button>}
+                    {!resolvedAccountId && <button type="button" className="min-h-11 text-left font-semibold underline" onClick={() => { jumpToReceiptSection(receiptDetailsHeading.current); document.querySelector<HTMLButtonElement>('[data-testid="receipt-account-select"]')?.focus(); }}>{t('receipts.ux.chooseAccount')}</button>}
+                    {resolvedAccountId && receiptCurrency !== currency && <p>{t('receipts.ux.currencyMismatch')}</p>}
+                    {!occurredOn && <button type="button" className="min-h-11 text-left font-semibold underline" onClick={() => {
+                        document.getElementById(dateInputId)?.scrollIntoView({ block: 'center' });
+                        document.getElementById(dateInputId)?.focus();
+                    }}>{t('receipts.ux.checkDate')}</button>}
+                    {discountAssignmentsChanged && <button type="button" className="min-h-11 text-left font-semibold underline" onClick={() => {
+                        if (mobileReceipt) setMobileReceiptView('discounts');
+                        jumpToReceiptSection(mobileReceipt ? receiptItemsHeading.current : receiptTotalHeading.current);
+                    }}>{t('receipts.ux.discountsPending')}</button>}
                 </div>}
                 {!mobileReceipt && receiptDiscountEditor}
-                <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" name="receipt-review-confirmation" className="size-4 shrink-0 accent-emerald-500" checked={reviewConfirmed} disabled={busy || discountAssignmentsChanged}
+                {reviewCorrectionsComplete && <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" name="receipt-review-confirmation" className="size-4 shrink-0 accent-emerald-500" checked={reviewConfirmed} disabled={busy}
                     onChange={event => setReviewConfirmed(event.target.checked)} />{t('receipts.reviewConsent')}</label>
+                }
             </AverioCard>}
             {error && <div role="alert" className="grid gap-1 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"><strong>{t('receipts.ux.cannotConfirmYet')}</strong><p>{error} {rule && t('recurring.updatedElsewhere')}</p></div>}
         </form>

@@ -117,8 +117,8 @@ export async function verifyReceiptVouchers(browser, url, copies) {
                 assert.deepEqual(await page.locator('input[id$="-amount"]').evaluateAll(inputs => inputs.map(input => input.value)),
                     expectedAmounts, 'Net item prices include vouchers exactly once.');
             }
-            const account = page.locator('select').filter({ has: page.locator('option[value="huf"]') });
-            await account.selectOption('huf');
+            await page.getByTestId('receipt-account-select').click();
+            await page.locator('[data-account-id="huf"]').click();
             await page.getByRole('checkbox', { name: copy.reviewConsent }).check();
             await page.getByRole('button', { name: copy.confirm, exact: true }).click();
             await page.getByRole('dialog', { name: copy.review, exact: true }).waitFor({ state: 'hidden' });

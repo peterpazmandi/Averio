@@ -17,6 +17,10 @@ public sealed class ReceiptsController(ReceiptHandler handler, PostReceiptHandle
     public Task<ReceiptCapabilities> Capabilities(Guid householdId, CancellationToken ct)
         => handler.CapabilitiesAsync(householdId, ct);
 
+    [HttpGet("review-count")]
+    public Task<int> ReviewCount(Guid householdId, CancellationToken ct)
+        => handler.CountReadyAsync(householdId, ct);
+
     [HttpPost("{id:guid}/transaction")]
     public async Task<CreateTransactionResponse> Post(Guid householdId, Guid id, PostReceiptRequest request, CancellationToken ct)
     {
@@ -44,6 +48,14 @@ public sealed class ReceiptsController(ReceiptHandler handler, PostReceiptHandle
         => handler.ListAsync(householdId, skip, ct);
     [HttpGet("{id:guid}")]
     public Task<ReceiptScanResult> Get(Guid householdId, Guid id, CancellationToken ct) => handler.GetAsync(householdId, id, ct);
+    [HttpGet("{id:guid}/review")]
+    public Task<ReceiptReviewState> GetReview(Guid householdId, Guid id, CancellationToken ct) => handler.GetReviewAsync(householdId, id, ct);
+    [HttpPut("{id:guid}/review")]
+    public Task<ReceiptReviewState> SaveReview(Guid householdId, Guid id, SaveReceiptReviewRequest request, CancellationToken ct)
+        => handler.SaveReviewAsync(householdId, id, request, ct);
+    [HttpPut("{id:guid}/sharing")]
+    public Task<ReceiptScanResult> SetSharing(Guid householdId, Guid id, SetReceiptSharingRequest request, CancellationToken ct)
+        => handler.SetSharingAsync(householdId, id, request, ct);
     [HttpGet("{id:guid}/image")]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "image/jpeg")]
     public async Task<IActionResult> Image(Guid householdId, Guid id, CancellationToken ct)

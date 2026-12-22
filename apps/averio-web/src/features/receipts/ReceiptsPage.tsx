@@ -18,6 +18,8 @@ import { createTransaction } from '../transactions/api/transactionApi';
 import type { TransactionInputDto } from '../transactions/api/transactionApi';
 import { createReceiptObserver, receiptLog, receiptRequest } from './receiptDiagnostics';
 import { receiptKeys, receiptQueries, receiptsApi } from './receiptQueries';
+import { receiptReviewApi } from './receiptReviewApi';
+import type { SavedReceiptReview } from './receiptReviewApi';
 
 const pending = new Set(['Uploading', 'Queued', 'Processing']);
 
@@ -29,16 +31,21 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
     const [selection, setSelection] = useState<{ file: File; operationId: string } | null>(null);
     const [fileError, setFileError] = useState('');
     const [notice, setNotice] = useState('');
+    const [reviewLoadError, setReviewLoadError] = useState('');
     const [captureOpen, setCaptureOpen] = useState(false);
     const [history, setHistory] = useState(false);
     const [status, setStatus] = useState('');
     const [page, setPage] = useState(0);
     const [recentId, setRecentId] = useState<string | null>(null);
     const [review, setReview] = useState<ReceiptScanResult | null>(null);
+    const [savedReview, setSavedReview] = useState<SavedReceiptReview | undefined>();
+    const [reviewRevision, setReviewRevision] = useState<string | null>(null);
+    const [loadingReviewId, setLoadingReviewId] = useState<string | null>(null);
     const [manual, setManual] = useState<ReceiptScanResult | null>(null);
     const [matching, setMatching] = useState<string | null>(null);
     const [photo, setPhoto] = useState<ReceiptScanResult | null>(null);
     const [discard, setDiscard] = useState<ReceiptScanResult | null>(null);
+    const [sharing, setSharing] = useState<ReceiptScanResult | null>(null);
     const [observeScans] = useState(() => createReceiptObserver());
     const observedQuotaStates = useRef(new Map<string, string>());
     const capabilities = useQuery(receiptQueries.capabilities(userId, householdId));
@@ -75,6 +82,11 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
         onSuccess: async (_, scan) => { if (scan.id === recentId) { setRecentId(null); setSelection(null); } setDiscard(null); await refresh(); },
         onError: refresh,
     });
+    const updateSharing = useMutation({
+        mutationFn: (scan: ReceiptScanResult) => receiptReviewApi.setSharing(householdId, scan.id, scan.version, !scan.sharedForReview),
+        onSuccess: async () => { setSharing(null); await refresh(); },
+        onError: refresh,
+    });
     const post = useMutation({
         mutationFn: ({ scan, request, currency, reviewedTotal, rememberCategoryRules }: { scan: ReceiptScanResult; request: TransactionInputDto; currency: string; reviewedTotal: string; rememberCategoryRules: RememberReceiptCategoryRequest[] }) =>
             receiptRequest('scan.confirm', { scanId: scan.id }, () => receiptsApi.apiV1HouseholdsHouseholdIdReceiptScansIdTransactionPost({ householdId, id: scan.id,
@@ -103,11 +115,21 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
     }, [inbox.data, inbox.dataUpdatedAt, observeScans]);
     useEffect(() => {
         const rows = inbox.data?.pages.flat() ?? [];
+        const previous = observedQuotaStates.current;
+        const readyChanged = rows.some(scan => (scan.status === 'Ready' || previous.get(scan.id) === 'Ready')
+            && previous.get(scan.id) !== scan.status);
         const completed = rows.some(scan => !pending.has(scan.status)
-            && observedQuotaStates.current.get(scan.id) !== scan.status);
+            && previous.get(scan.id) !== scan.status);
         observedQuotaStates.current = new Map(rows.map(scan => [scan.id, scan.status]));
         if (completed) void cache.invalidateQueries({ queryKey: receiptQueries.capabilities(userId, householdId).queryKey });
-    }, [inbox.data, cache, userId, householdId]);
+        const countKey = receiptQueries.reviewCount(userId, householdId).queryKey;
+        if (inbox.data && !inbox.hasNextPage) {
+            // All visible pages are loaded: keep the menu in sync with this inbox
+            // even if an older API does not expose the dedicated count endpoint.
+            const unique = new Map(rows.map(scan => [scan.id, scan]));
+            cache.setQueryData(countKey, [...unique.values()].filter(scan => scan.status === 'Ready').length);
+        } else if (readyChanged) void cache.invalidateQueries({ queryKey: countKey });
+    }, [inbox.data, inbox.hasNextPage, cache, userId, householdId]);
     useEffect(() => {
         receiptLog('inbox.mounted');
         return () => receiptLog('inbox.unmounted');
@@ -143,6 +165,17 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
         const operationId = crypto.randomUUID();
         receiptLog('photo.selected', { operationId, bytes: file.size });
         setSelection({ file, operationId });
+    }
+    async function openReview(scan: ReceiptScanResult) {
+        setLoadingReviewId(scan.id);
+        setReviewLoadError('');
+        try {
+            const state = await receiptReviewApi.get(householdId, scan.id);
+            setSavedReview(state.data ?? undefined);
+            setReviewRevision(state.version);
+            post.reset(); setReview(scan);
+        } catch { setSavedReview(undefined); setReviewRevision(null); setReviewLoadError(t('receipts.autoSave.loadFailed')); }
+        finally { setLoadingReviewId(null); }
     }
     return <section className="grid gap-4" aria-labelledby="receipts-title">
         <header className="flex flex-wrap items-center justify-between gap-3">
@@ -194,6 +227,7 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
         {quota && <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300"><span>{t(quota.monthlyLimit === null ? 'receipts.quotaUnlimited' : 'receipts.quota', { used: quota.monthlyUsed, limit: quota.monthlyLimit })}</span>{exhausted && !captureOpen && <span role="status">{t('receipts.quotaExhausted')}</span>}{capabilities.isSuccess && !quota.enabled && !captureOpen && <span role="status">{t('receipts.disabled')}</span>}</div>}
         {!captureOpen && capabilities.isError && <p role="alert">{capabilities.error.message} <AverioButton onClick={() => void capabilities.refetch()}>{t('receipts.retry')}</AverioButton></p>}
         {!recent && notice && <p role="status" className="text-sm text-emerald-800 dark:text-emerald-200">{notice}</p>}
+        {reviewLoadError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{reviewLoadError}</p>}
         {inbox.isPending && <p role="status">{t('common.status.loading')}</p>}
         {inbox.isError && <p role="alert">{inbox.error.message} <AverioButton onClick={() => void inbox.refetch()}>{t('receipts.retry')}</AverioButton></p>}
         <AverioCard className="p-0!">
@@ -244,13 +278,14 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
                 {scan.status === 'Uploading' && <p className="text-sm">{t('receipts.uploadRecovery')}</p>}
                 <details className="sm:col-start-2 sm:row-start-1 sm:row-span-4 sm:self-center" open={history ? undefined : true}><summary hidden={!history} className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{t('receipts.overview.details')}</summary>
                 <div className="flex flex-wrap gap-2">
-                    {scan.status === 'Ready' && scan.draft && <AverioButton variant="primary" onClick={() => { post.reset(); setReview(scan); }}>{t('receipts.review')}</AverioButton>}
+                    {scan.status === 'Ready' && scan.draft && <AverioButton variant="primary" disabled={loadingReviewId !== null} onClick={() => void openReview(scan)}>{t('receipts.review')}</AverioButton>}
+                    {(scan.status === 'Ready' || scan.status === 'Posted' && scan.sharedForReview) && scan.canManage !== false && <AverioButton onClick={() => { updateSharing.reset(); setSharing(scan); }}>{t(scan.sharedForReview ? 'receipts.stopSharing' : 'receipts.shareReview')}</AverioButton>}
                     {scan.status === 'Posted' && scan.imageAvailable && <>
                         <AverioButton onClick={() => setPhoto(scan)}>{t('receipts.viewPhoto')}</AverioButton>
-                        <AverioButton disabled={remove.isPending} onClick={() => { remove.reset(); setDiscard(scan); }}>{t('receipts.deletePhoto')}</AverioButton>
+                        {scan.canManage !== false && <AverioButton disabled={remove.isPending} onClick={() => { remove.reset(); setDiscard(scan); }}>{t('receipts.deletePhoto')}</AverioButton>}
                     </>}
                     {scan.status === 'Posted' && scan.postedTransactionId && <Link to="/app/transactions" search={{ transaction: scan.postedTransactionId }} className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-emerald-700 focus-visible:outline-2 dark:text-emerald-300"><ConceptIcon name="transactions" />{t('receipts.openTransaction')}</Link>}
-                    {!['Posted', 'Discarded', 'Expired'].includes(scan.status) && <AverioButton disabled={remove.isPending} onClick={() => { remove.reset(); setDiscard(scan); }}>{t('receipts.discard')}</AverioButton>}
+                    {!['Posted', 'Discarded', 'Expired'].includes(scan.status) && scan.canManage !== false && <AverioButton disabled={remove.isPending} onClick={() => { remove.reset(); setDiscard(scan); }}>{t('receipts.discard')}</AverioButton>}
                 </div></details>
 
             </li>)}
@@ -266,15 +301,25 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
             {inbox.hasNextPage && <p className="px-4 pb-4 text-xs text-slate-600 dark:text-slate-300">{t('receipts.overview.olderHelp')}</p>}
         </AverioCard>
         {review?.draft && <TransactionEditor key={review.id} userId={userId} householdId={householdId} transaction={null}
-            receiptDraft={review.draft} receiptEvidence={<ReceiptEvidence householdId={householdId} scan={review} onMatch={() => setMatching(review.id)} />}
+            receiptDraft={review.draft} savedReceiptReview={savedReview} receiptReviewRevision={reviewRevision}
+            receiptReviewScanId={review.id} receiptScanVersion={review.version} sharedReceipt={review.sharedForReview}
+            receiptEvidence={<ReceiptEvidence householdId={householdId} scan={review} onMatch={() => setMatching(review.id)} />}
             receiptPhotoAction={review.imageAvailable ? <ReceiptPhoto householdId={householdId} scan={review} buttonOnly /> : undefined}
             receiptComparison={review.imageAvailable ? <ReceiptPhoto householdId={householdId} scan={review} comparison /> : undefined}
-            onSaveReceipt={(request, currency, reviewedTotal, rememberCategoryRules) => post.mutateAsync({ scan: review, request, currency, reviewedTotal, rememberCategoryRules }).then(() => undefined)}
+            onSaveReceipt={async (request, currency, reviewedTotal, rememberCategoryRules) => {
+                await post.mutateAsync({ scan: review, request, currency, reviewedTotal, rememberCategoryRules });
+            }}
             busy={post.isPending} onCancel={() => setReview(null)} />}
         {manual && <TransactionEditor key={'manual-' + manual.id} userId={userId} householdId={householdId} transaction={null}
             receiptEvidence={<><p>{t('receipts.manualHelp')}</p><ReceiptPhoto householdId={householdId} scan={manual} /></>}
             receiptPhotoAction={<ReceiptPhoto householdId={householdId} scan={manual} buttonOnly />}
             onSave={request => manualSave.mutateAsync(request).then(() => undefined)} busy={manualSave.isPending} onCancel={() => setManual(null)} />}
+        {sharing && <AverioDialog open title={t(sharing.sharedForReview ? 'receipts.stopSharing' : 'receipts.shareReview')} closeLabel={t('common.actions.close')}
+            onDismiss={() => setSharing(null)} actions={<><AverioButton onClick={() => setSharing(null)}>{t('common.actions.cancel')}</AverioButton>
+                <AverioButton variant="primary" disabled={updateSharing.isPending} onClick={() => updateSharing.mutate(sharing)}>{t(sharing.sharedForReview ? 'receipts.stopSharing' : 'receipts.shareReview')}</AverioButton></>}>
+            <p>{t(sharing.sharedForReview ? 'receipts.stopSharingConfirm' : 'receipts.shareReviewConfirm')}</p>
+            {updateSharing.isError && <p role="alert" className="text-red-700 dark:text-red-300">{updateSharing.error.message}</p>}
+        </AverioDialog>}
         {matching && <MatchingReceipt userId={userId} householdId={householdId} id={matching} onClose={() => setMatching(null)} />}
         {photo && <AverioDialog open title={t('receipts.viewPhoto')} closeLabel={t('common.actions.close')} onDismiss={() => setPhoto(null)} actions={<AverioButton onClick={() => setPhoto(null)}>{t('common.actions.close')}</AverioButton>}>
             <p className="mb-3 text-sm">{t('receipts.imageExpires', { date: new Date(photo.expiresAt).toLocaleDateString(i18n.resolvedLanguage ?? i18n.language) })}</p>

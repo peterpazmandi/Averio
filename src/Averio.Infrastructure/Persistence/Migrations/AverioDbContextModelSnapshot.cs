@@ -1873,6 +1873,25 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("posted_transaction_id");
 
+                    b.Property<string>("ReviewJson")
+                        .HasMaxLength(262144)
+                        .HasColumnType("character varying(262144)")
+                        .HasColumnName("review_json");
+
+                    b.Property<Guid?>("ReviewVersion")
+                        .HasColumnType("uuid")
+                        .HasColumnName("review_version");
+
+                    b.Property<DateTimeOffset?>("ReviewUpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("review_updated_at");
+
+                    b.Property<bool>("SharedForReview")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("shared_for_review");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1913,6 +1932,8 @@ namespace Averio.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_receipt_confirmation_fingerprint", "confirmation_fingerprint IS NULL OR (status = 'Posted' AND confirmation_fingerprint ~ '^[0-9a-f]{64}$')");
 
                             t.HasCheckConstraint("ck_receipt_draft", "(status = 'Ready') = (draft_json IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_receipt_review", "(review_json IS NULL AND review_version IS NULL AND review_updated_at IS NULL) OR (status = 'Ready' AND review_json IS NOT NULL AND review_version IS NOT NULL AND review_updated_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_receipt_expiry", "expires_at > created_at");
 

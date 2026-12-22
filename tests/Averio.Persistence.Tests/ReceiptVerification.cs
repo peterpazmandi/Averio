@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Averio.Application.Common.Abstractions;
 using Averio.Application.Common.Exceptions;
 using Averio.Application.Receipts;
@@ -88,6 +89,40 @@ internal static class ReceiptVerification
         var result = await Get(ready.Id);
         Check(await Usage() == initialUsage + 1, "successful extraction consumes one slot");
         Check(result.Status == "Ready" && result.Draft!.Total == "9.00" && result.Draft.Lines[1].Amount == "-1.00", "ready draft");
+        var reviewData = JsonSerializer.SerializeToElement(new {
+            accountId = "", merchant = "Reviewed shop", note = "", activityId = "", occurredOn = "2026-12-22",
+            receiptCurrency = "EUR", reviewedTotal = "9", visibility = "Household",
+            items = new[] { new { key = "line-one", description = "Bread", categoryId = "", amount = "9", personalAmount = (string?)null } },
+            selectedLabelIds = Array.Empty<string>(), checkedItems = new { }, discountTargets = new { }, discountEligibleItems = new { }
+        });
+        ReceiptReviewState firstReview;
+        using (var scope = provider.CreateScope())
+        {
+            var handler = Handler(scope.ServiceProvider);
+            firstReview = await handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, null, reviewData), default);
+            Check((await handler.GetReviewAsync(f.HouseholdId, ready.Id, default)).Data is not null, "review survives another request");
+            await Reject<ConflictException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, null, reviewData), default));
+            result = await handler.SetSharingAsync(f.HouseholdId, ready.Id, new(result.Version, true), default);
+            Check(result.SharedForReview && result.CanManage, "uploader explicitly shares receipt");
+        }
+        user.UserId = f.MemberUserId;
+        using (var scope = provider.CreateScope())
+        {
+            var handler = Handler(scope.ServiceProvider);
+            Check((await handler.GetAsync(f.HouseholdId, ready.Id, default)).CanManage == false, "member can see shared receipt");
+            Check((await handler.GetReviewAsync(f.HouseholdId, ready.Id, default)).Data is not null, "member resumes saved review");
+            await Reject<NotFoundException>(() => handler.DiscardAsync(f.HouseholdId, ready.Id, result.Version, default));
+            var sharedRevision = (await handler.GetReviewAsync(f.HouseholdId, ready.Id, default)).Version;
+            await Reject<ConflictException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id,
+                new(result.Version, firstReview.Version, reviewData), default));
+            _ = await handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, sharedRevision, reviewData), default);
+        }
+        user.UserId = f.OwnerUserId;
+        using (var scope = provider.CreateScope())
+            result = await Handler(scope.ServiceProvider).SetSharingAsync(f.HouseholdId, ready.Id, new(result.Version, false), default);
+        user.UserId = f.MemberUserId;
+        await Reject<NotFoundException>(() => Get(ready.Id));
+        user.UserId = f.OwnerUserId;
         using (var scope = provider.CreateScope()) Check((await Handler(scope.ServiceProvider).ImageAsync(f.HouseholdId, ready.Id, default)).Length > 0, "authorized image");
         await Reject<ConflictException>(() => Discard(ready));
         await Discard(result);
