@@ -444,7 +444,7 @@ try {
         if (mobile && !await assignment.isVisible()) await page.locator('summary').filter({ hasText: 'Coupon' }).click();
         assert.equal(await assignment.isVisible(), true, 'Assignments remain editable after applying discounts.');
         await assignment.selectOption(mobile ? discountItemKeys[1] : await page.locator('[data-receipt-item]').nth(1).getAttribute('data-receipt-item'));
-        await page.getByText(copy.ux.discountsPending, { exact: true }).waitFor();
+        await page.getByRole('button', { name: copy.ux.discountsPending, exact: true }).waitFor();
         assert.equal(await page.getByRole('checkbox', { name: copy.reviewConsent }).count(), 0);
         await reassignDiscounts.click();
         await reassignDiscounts.click();
