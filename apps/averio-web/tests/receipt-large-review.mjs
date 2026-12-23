@@ -43,6 +43,7 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
     try {
         await page.goto(url);
         await page.getByRole('button', { name: 'Review receipt', exact: true }).click();
+        await page.getByRole('group', { name: 'Receipt review views' }).waitFor();
         const cards = page.locator('[data-receipt-item]');
         assert.equal(await cards.count(), 60);
         assert.equal(await cards.locator('input[id$="-amount"]').count(), 0, 'Compact items do not mount hidden editors.');
@@ -83,11 +84,13 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         await description.fill('Temporarily renamed');
         assert.equal(await sheet.isVisible(), true, 'Editing a search result keeps its sheet mounted when its name changes.');
         await description.fill('Product 42');
-        await done.click();
+        await page.keyboard.press('Escape');
+        await sheet.waitFor({ state: 'hidden' });
         await search.fill('');
         await cards.nth(1).getByRole('button', { name: 'Edit', exact: true }).click();
         assert.equal(await description.inputValue(), 'Product 2');
-        await done.click();
+        await page.keyboard.press('Escape');
+        await sheet.waitFor({ state: 'hidden' });
         await firstEdit.click();
         assert.equal(await cards.nth(0).getAttribute('data-receipt-checked'), 'false');
         assert.equal(await description.inputValue(), 'Edited groceries');
