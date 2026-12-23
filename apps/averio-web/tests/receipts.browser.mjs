@@ -135,7 +135,7 @@ try {
             assert.equal(await reviewDialog.getByRole('heading', { name: heading, exact: true }).evaluate(element => element === document.activeElement), true);
         }
         assert.equal(await reviewDialog.getByRole('complementary', { name: copy.imageAlt }).isVisible(), !mobile, 'Laptop-sized desktop review has a side-by-side photo.');
-        assert.equal(await page.locator('input[id$="-amount"]').isVisible(), false, 'Valid receipt items start compact.');
+        assert.equal(await page.locator('input[id$="-amount"]').isVisible(), !mobile, 'Desktop opens an item that still needs a category.');
         assert.doesNotMatch(await page.getByRole('dialog', { name: copy.review, exact: true }).innerText(), /\breceipts\.[a-zA-Z]/, 'Receipt review must not expose untranslated keys.');
         if (!mobile) await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
         await page.getByText(copy.ux.correctTotal, { exact: true }).click();
