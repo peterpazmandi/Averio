@@ -131,7 +131,8 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         await page.getByRole('dialog', { name: 'Review receipt', exact: true }).waitFor({ state: 'hidden' });
         assert.equal(review.data.items[0].description, 'Edited groceries', 'Close flushes the review to the server.');
         await page.getByRole('button', { name: 'Review receipt', exact: true }).click();
-        await page.getByText('Edited groceries', { exact: true }).first().waitFor();
+        await cards.first().waitFor();
+        assert.match(await cards.first().innerText(), /Edited groceries/, 'Reopening shows the saved item name.');
         assert.equal(await page.locator('[data-receipt-item]').count(), 60, 'Reopening restores the saved long review.');
         assert.deepEqual(errors, []);
     } finally { await page.close(); }
