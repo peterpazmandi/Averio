@@ -11,6 +11,7 @@ public sealed class BillingCheckout
     public string Environment { get; private set; } = "sandbox";
     public string PriceId { get; private set; } = "";
     public int ContractVersion { get; private set; }
+    public string? RequestFrontendBaseUrl { get; private set; }
     public string? SessionId { get; private set; }
     public bool Open { get; private set; } = true;
     public bool CancellationRequested { get; private set; }
@@ -19,9 +20,9 @@ public sealed class BillingCheckout
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset NextAttemptAt { get; private set; }
     public int Attempts { get; private set; }
-    public static BillingCheckout Create(Guid household, Guid payer, string label, string environment, string price, DateTimeOffset now)
+    public static BillingCheckout Create(Guid household, Guid payer, string label, string environment, string price, DateTimeOffset now, string? frontendBaseUrl = null)
         => new() { Id = Guid.NewGuid(), HouseholdId = household, PayerUserId = payer, HouseholdLabel = label,
-            Environment = environment, PriceId = price, ContractVersion = 2, CreatedAt = now, NextAttemptAt = now };
+            Environment = environment, PriceId = price, ContractVersion = frontendBaseUrl is null ? 2 : 3, RequestFrontendBaseUrl = frontendBaseUrl, CreatedAt = now, NextAttemptAt = now };
     public void Bind(string session)
     {
         if (SessionId is not null && SessionId != session) throw new InvalidOperationException("Checkout Session changed.");
