@@ -423,6 +423,7 @@ try {
         // Unmatched discounts have an explicit recovery flow; applying category
         // suggestions remains separate from household learning and recording.
         recorded = false; manualDiscount = true; enabled = true;
+        reviewState = { version: null, data: null, updatedAt: null };
         await page.getByRole('button', { name: copy.refresh, exact: true }).click();
         await page.getByRole('button', { name: copy.review, exact: true }).click();
         const applyCategories = page.getByRole('button', { name: copy.ux.applyCategories.replace('{{count}}', '1'), exact: true });
