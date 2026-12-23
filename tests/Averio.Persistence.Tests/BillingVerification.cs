@@ -27,7 +27,7 @@ internal static class BillingVerification
             Check(initial.SuccessfulReceiptScans >= 0 && initial.ReceiptUsageMonth == Averio.Application.Receipts.ReceiptOptions.MonthStart(now),
                 "Billing usage is a UTC-month successful-scan observation");
             Check(!initial.CanManageBilling && initial.CanNominate && !initial.CanAccept && !initial.CanStartCheckout
-                && !initial.CheckoutEnabled && initial.BillingEnvironment == "sandbox" && initial.CurrentCheckoutId is null,
+                && !initial.NewCheckoutsEnabled && !initial.CheckoutEnabled && initial.BillingEnvironment == "sandbox" && initial.CurrentCheckoutId is null,
                 "Owner sees safe default-off billing actions without implied consent or a checkout");
             using (var scope = provider.CreateScope())
                 await scope.ServiceProvider.GetRequiredService<BillingHandler>().NominateAsync(f.HouseholdId, f.MemberId, Guid.Empty, ct);
@@ -45,6 +45,10 @@ internal static class BillingVerification
                 var accepted = await Read();
                 Check(accepted.IsBillingManager && accepted.CanStartCheckout && !accepted.CanOpenPortal,
                     "Accepted manager may start sandbox checkout but has no portal before a purchase");
+                stripe.NewCheckoutsEnabled = false;
+                var paused = await Read();
+                Check(paused.CheckoutEnabled && !paused.NewCheckoutsEnabled && !paused.CanStartCheckout, "Purchase pause preserves lifecycle availability");
+                stripe.NewCheckoutsEnabled = null;
                 user.UserId = f.OwnerUserId;
                 Check(!(await Read()).CanStartCheckout, "Ownership cannot substitute for accepted payment authority");
                 using (var scope = provider.CreateScope())
@@ -62,7 +66,7 @@ internal static class BillingVerification
             }
             finally
             {
-                stripe.Enabled = false; user.UserId = f.MemberUserId;
+                stripe.Enabled = false; stripe.NewCheckoutsEnabled = null; user.UserId = f.MemberUserId;
                 using var scope = provider.CreateScope();
                 await scope.ServiceProvider.GetRequiredService<AverioDbContext>().Set<BillingCheckout>()
                     .Where(x => x.HouseholdId == f.HouseholdId).ExecuteDeleteAsync(ct);
