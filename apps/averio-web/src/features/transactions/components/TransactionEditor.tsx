@@ -584,7 +584,7 @@ export function TransactionEditor({
     const invalidReviewedItems = receiptDraft ? resolvedItems.flatMap((item, index) => {
         const reasons = [
             !item.description.trim() && t('receipts.ux.missingName'),
-            !item.categoryId && t('receipts.ux.missingCategory'),
+            !items[index].categoryId && t('receipts.ux.missingCategory'),
             !validReviewedItem(item) && t('receipts.ux.invalidAmount'),
         ].filter(Boolean);
         return reasons.length ? [{ key: item.key, index, name: item.description || t('transactionManagement.itemDescription'), reasons }] : [];
@@ -987,7 +987,7 @@ export function TransactionEditor({
                     <span>{t('transactionManagement.amount')} · {currency}</span>
                 </div>
                 {(!mobileReceipt || mobileReceiptView !== 'discounts') && visibleReceiptEntries.map(({ item, index }) => {
-                    const invalid = !!receiptDraft && (!validReviewedItem(item) || !item.description.trim() || !item.categoryId);
+                    const invalid = !!receiptDraft && (!validReviewedItem(item) || !item.description.trim() || !items[index].categoryId);
                     const expanded = !mobileReceipt && (expandedItems.has(item.key) || invalid);
                     const sheetOpen = !!receiptDraft && mobileReceipt && receiptItemKey === item.key;
                     const checkSignature = itemCheckSignature(item);
@@ -1099,7 +1099,7 @@ export function TransactionEditor({
                             {item.receiptDiscountAmount && item.receiptDiscountAmount !== '0' && <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
                                 {t('receipts.ux.voucherShare')}: {formatDecimalAmount(item.receiptDiscountAmount, receiptCurrency || 'EUR', language)}
                             </p>}
-                            {(!validReviewedItem(item) || !item.description.trim() || !item.categoryId) && <p className="text-sm text-amber-800 dark:text-amber-200">{t('receipts.ux.checkItem')}</p>}
+                            {(!validReviewedItem(item) || !item.description.trim() || !items[index].categoryId) && <p className="text-sm text-amber-800 dark:text-amber-200">{t('receipts.ux.checkItem')}</p>}
                         </div>
                         <div className="max-w-[50%] text-right break-words"><strong>{validReviewedItem(item) ? (receiptCurrency ? formatDecimalAmount(normalizeReceiptAmount(item.amount)!, receiptCurrency, language) : item.amount) : '—'}</strong>
                             {mobileReceipt ? <AverioButton className="ml-2" disabled={busy} aria-haspopup="dialog"
