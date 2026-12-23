@@ -82,6 +82,10 @@ export interface HouseholdBillingView {
     /**
      * 
      */
+    newCheckoutsEnabled: boolean;
+    /**
+     * 
+     */
     billingEnvironment: string;
     /**
      * 
@@ -160,6 +164,7 @@ export function instanceOfHouseholdBillingView(value: object): value is Househol
     if (!('premiumUntil' in value) || value['premiumUntil'] === undefined) return false;
     if (!('receiptMonthlyLimit' in value) || value['receiptMonthlyLimit'] === undefined) return false;
     if (!('checkoutEnabled' in value) || value['checkoutEnabled'] === undefined) return false;
+    if (!('newCheckoutsEnabled' in value) || value['newCheckoutsEnabled'] === undefined) return false;
     if (!('billingEnvironment' in value) || value['billingEnvironment'] === undefined) return false;
     if (!('canNominate' in value) || value['canNominate'] === undefined) return false;
     if (!('canAccept' in value) || value['canAccept'] === undefined) return false;
@@ -203,6 +208,7 @@ export function HouseholdBillingViewFromJSONTyped(json: any, ignoreDiscriminator
         'premiumUntil': json['premiumUntil'],
         'receiptMonthlyLimit': json['receiptMonthlyLimit'],
         'checkoutEnabled': json['checkoutEnabled'],
+        'newCheckoutsEnabled': json['newCheckoutsEnabled'],
         'billingEnvironment': json['billingEnvironment'],
         'canNominate': json['canNominate'],
         'canAccept': json['canAccept'],
@@ -247,6 +253,7 @@ export function HouseholdBillingViewToJSONTyped(value?: HouseholdBillingView | n
         'premiumUntil': value['premiumUntil'],
         'receiptMonthlyLimit': value['receiptMonthlyLimit'],
         'checkoutEnabled': value['checkoutEnabled'],
+        'newCheckoutsEnabled': value['newCheckoutsEnabled'],
         'billingEnvironment': value['billingEnvironment'],
         'canNominate': value['canNominate'],
         'canAccept': value['canAccept'],
