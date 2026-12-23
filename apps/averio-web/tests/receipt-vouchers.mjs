@@ -9,6 +9,7 @@ export async function verifyReceiptVouchers(browser, url, copies) {
         page.setDefaultTimeout(15000);
         const errors = [], posts = [];
         let posted = false;
+        let review = { version: null, data: null, updatedAt: null };
         page.on('pageerror', error => errors.push(error.message));
         await page.addInitScript(({ language, dark }) => {
             localStorage.setItem('i18nextLng', language);
@@ -39,6 +40,11 @@ export async function verifyReceiptVouchers(browser, url, copies) {
             if (path.endsWith('/security/csrf')) return json({ token: 'csrf' });
             if (path.endsWith('/receipt-scans/capabilities')) return json({ enabled: true, monthlyLimit: 10, monthlyUsed: 1, maxUploadBytes: 10485760 });
             if (path.endsWith('/receipt-scans')) return json([receipt()]);
+            if (path.endsWith('/receipt-scans/voucher/review')) {
+                if (route.request().method() === 'PUT')
+                    review = { version: `review-${Date.now()}`, data: route.request().postDataJSON().data, updatedAt: new Date().toISOString() };
+                return json(review);
+            }
             if (path.endsWith('/receipt-scans/voucher')) return json(receipt());
             if (path.endsWith('/receipt-scans/voucher/transaction')) {
                 posts.push(route.request().postDataJSON()); posted = true;
@@ -68,14 +74,15 @@ export async function verifyReceiptVouchers(browser, url, copies) {
                 await page.locator('summary').filter({ hasText: 'CC UTALVANY 600 Ft' }).click();
             await target('600').selectOption({ label: copy.ux.wholeReceipt });
             await page.keyboard.press('Escape');
-            const unsaved = page.getByRole('dialog', { name: copy.unsavedTitle, exact: true });
-            await unsaved.waitFor();
-            await unsaved.getByRole('button', { name: copy.keepEditing, exact: true }).click();
+            await page.getByRole('dialog', { name: copy.review, exact: true }).waitFor({ state: 'hidden' });
+            await page.getByRole('button', { name: copy.review, exact: true }).click();
             if (width <= 600) {
+                await page.getByRole('group', { name: copy.ux.mobileSections })
+                    .getByRole('button', { name: copy.ux.discountsTab.replace('{{count}}', '5') }).click();
                 const voucher = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: 'CC UTALVANY 600 Ft' }) }).first();
                 if (!await voucher.evaluate(element => element.open)) await voucher.locator('summary').first().click();
             }
-            assert.equal(await target('600').inputValue(), '__receipt__', 'Unapplied voucher selections survive cancelled dismissal.');
+            assert.equal(await target('600').inputValue(), '__receipt__', 'Unapplied voucher selections survive closing and reopening.');
             await page.getByRole('button', { name: copy.ux.applyCategories.replace('{{count}}', '4'), exact: true }).click();
             if (width <= 600 && !await target('500').isVisible())
                 await page.locator('summary').filter({ hasText: 'CC UTALVANY 500 Ft' }).click();
@@ -109,6 +116,8 @@ export async function verifyReceiptVouchers(browser, url, copies) {
                         const remember = sheet.getByRole('checkbox', { name: copy.rememberCategory, exact: true });
                         assert.equal(await remember.isVisible(), true);
                         assert.equal(await remember.isDisabled(), true, 'A deposit needs a category before remembering it.');
+                        await sheet.getByRole('button', { name: 'Category', exact: true }).click();
+                        await page.getByRole('dialog', { name: 'Category', exact: true }).getByRole('button', { name: /^Home/ }).click();
                     }
                     await sheet.getByRole('button', { name: copy.ux.done, exact: true }).click();
                 }
@@ -116,6 +125,10 @@ export async function verifyReceiptVouchers(browser, url, copies) {
                 await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
                 assert.deepEqual(await page.locator('input[id$="-amount"]').evaluateAll(inputs => inputs.map(input => input.value)),
                     expectedAmounts, 'Net item prices include vouchers exactly once.');
+                if (withDeposit) {
+                    await page.locator('[data-receipt-item]').nth(4).getByRole('button', { name: 'Category', exact: true }).click();
+                    await page.getByRole('dialog', { name: 'Category', exact: true }).getByRole('button', { name: /^Home/ }).click();
+                }
             }
             await page.getByTestId('receipt-account-select').click();
             await page.locator('[data-account-id="huf"]').click();
