@@ -153,6 +153,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
         {view && <>
             {view.billingEnvironment === 'sandbox' && view.checkoutEnabled && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-100">{t('billing.sandbox')}</p>}
             {!view.checkoutEnabled && <p role="status" className="rounded-xl bg-slate-100 px-4 py-3 text-sm dark:bg-slate-800">{t('billing.unavailable')}</p>}
+            {view.checkoutEnabled && !view.newCheckoutsEnabled && <p role="status" className="rounded-xl bg-slate-100 px-4 py-3 text-sm dark:bg-slate-800">{t('billing.purchasesPaused')}</p>}
             {search.billing && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm dark:border-emerald-800 dark:bg-emerald-950">
                 {unrelated ? t('billing.differentHousehold') : verifiedReturn ? t('billing.confirmed') : search.billing === 'cancel' ? t('billing.returnCancel') : t('billing.returned')}
             </div>}
@@ -211,7 +212,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                     <dl className="space-y-3 text-sm"><div><dt className="text-slate-600 dark:text-slate-300">{t('billing.managerName')}</dt><dd className="mt-1 font-semibold">{view.isBillingManager ? t('billing.youManage') : view.managerDisplayName ?? t('billing.unset')}</dd></div>
                         {view.nomineeDisplayName && <div><dt className="text-slate-600 dark:text-slate-300">{t('billing.nominee')}</dt><dd className="mt-1 font-semibold">{view.nomineeDisplayName}</dd></div>}</dl>
                     {view.canAccept && <AverioButton variant="primary" disabled={!writable} onClick={() => setChoice({ kind: 'accept', version: view.version })}>{t('billing.accept')}</AverioButton>}
-                    {view.status === 'Free' && view.checkoutEnabled && view.canNominate && !view.isBillingManager && household.data?.members.some(member => member.isCurrentUser) && <AverioButton variant="primary" disabled={!writable || household.isError} onClick={() => {
+                    {view.status === 'Free' && view.newCheckoutsEnabled && view.canNominate && !view.isBillingManager && household.data?.members.some(member => member.isCurrentUser) && <AverioButton variant="primary" disabled={!writable || household.isError} onClick={() => {
                         const self = household.data?.members.find(member => member.isCurrentUser);
                         if (self) setChoice({ kind: 'selfCheckout', id: self.id, version: view.version });
                     }}>{t('billing.payMyself')}</AverioButton>}
