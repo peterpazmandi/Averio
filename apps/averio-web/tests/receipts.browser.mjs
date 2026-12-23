@@ -457,7 +457,7 @@ try {
         assert.equal(await page.getByRole('checkbox', { name: new RegExp(copy.rememberCategory) }).first().isChecked(), false);
         if (mobile) { await done(); await openItem(1); }
         assert.equal(await page.locator('input[id$="-amount"]').nth(mobile ? 0 : 1).inputValue(), '1', 'Repeated updating applies the discount only once to the new item.');
-        if (mobile) await done();
+        if (mobile) await dismissSheet();
         assert.equal(posts.length, 2, 'Review actions do not record another expense.');
         await page.screenshot({ path: path.join(artifacts, `simplified-${language}-${dark}-${width}.png`), fullPage: true });
         assert.deepEqual(errors, []);
