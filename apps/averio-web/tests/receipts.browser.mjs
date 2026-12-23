@@ -153,6 +153,7 @@ try {
         await page.getByRole('button', { name: copy.review, exact: true }).click();
         assert.equal(await page.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '8');
         if (mobile) await openItem();
+        else await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
         await page.locator('input[id$="-amount"]').fill('0');
         await page.waitForFunction(() => document.querySelector('input[id$="-amount"]')?.getAttribute('aria-invalid') === 'true');
         assert.equal(await page.locator('input[id$="-amount"]').getAttribute('aria-invalid'), 'true');
