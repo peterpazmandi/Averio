@@ -317,3 +317,5 @@ Use a new unpaid synthetic household for the guided setup:
 After local testing, press **Ctrl+C** in the four terminals and close the API/Worker shells to remove their process-local secret variables. Cancel any test renewals you no longer need. Keep production billing disabled; live activation requires its own separate readiness decision.
 
 Official references: [Stripe CLI installation](https://github.com/stripe/stripe-cli#installation), [login](https://docs.stripe.com/cli/login), [switch](https://docs.stripe.com/cli/switch), [listen options](https://docs.stripe.com/cli/listen), [sandbox management](https://docs.stripe.com/sandboxes/dashboard/manage), and [test cards](https://docs.stripe.com/testing).
+
+> For production readiness use [the production deployment runbook](stripe-production-deployment.md). On current develop, self-payment is a single explicit confirmation; nominate and accept only when choosing another payer. Sandbox tests remain mandatory. The new-checkout pause does not stop existing payment processing.
