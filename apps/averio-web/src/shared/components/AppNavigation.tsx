@@ -28,7 +28,7 @@ export function AppNavigation({ onNavigate, receiptReviewCount = 0 }: { onNaviga
             </Link>
             <Link to="/app/receipts" className="av-nav-item relative" activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
                 <ConceptIcon name="receipt" />{t('receipts.title')}
-                {receiptReviewCount > 0 && <span className="absolute -right-1 -top-1 inline-flex min-h-7 min-w-7 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-bold leading-none text-white shadow-sm" aria-label={t('receipts.pendingCount', { count: receiptReviewCount })}>{receiptReviewCount > 99 ? '99+' : receiptReviewCount}</span>}
+                {receiptReviewCount > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-emerald-600 px-1.5 text-xs font-bold text-white" aria-label={t('receipts.pendingCount', { count: receiptReviewCount })}>{receiptReviewCount > 99 ? '99+' : receiptReviewCount}</span>}
             </Link>
             <Link to="/app/transfers" className="av-nav-item"
                 activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
