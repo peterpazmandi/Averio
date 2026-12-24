@@ -75,7 +75,7 @@ export async function verifySharedReceiptReview(browser, url, copy) {
     try {
         await Promise.all([owner.goto(url), member.goto(url)]);
         await owner.getByText(copy.reviewPrivate, { exact: true }).waitFor();
-        await member.getByText(copy.emptyTitle, { exact: true }).waitFor();
+        await member.getByRole('heading', { name: copy.overview.clear, exact: true }).waitFor();
         assert.equal(await member.getByRole('button', { name: copy.review, exact: true }).count(), 0, 'Unshared review stays private.');
 
         await open(owner);
@@ -104,7 +104,7 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         await member.reload();
         await open(member);
         await review(member).getByText(copy.reviewShared, { exact: true }).waitFor();
-        assert.match(await member.getByTestId('receipt-account-select').innerText(), /Shared bank/);
+        await member.getByTestId('receipt-account-select').getByText('Shared bank · EUR', { exact: true }).waitFor();
         await member.getByRole('group', { name: copy.ux.mobileSections })
             .getByRole('button', { name: copy.ux.allItemsTab, exact: true }).click();
         const resumedItem = member.locator('[data-receipt-item="' + itemKey + '"]');
