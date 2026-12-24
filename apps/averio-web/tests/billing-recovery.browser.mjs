@@ -8,7 +8,7 @@ const old = '11111111-1111-4111-8111-111111111111', id = '22222222-2222-4222-822
 const state = () => ({ status: 'Free', accessUntil: null, cancellationRequested: false, cancellationConfirmed: false,
     canManageBilling: true, canRequestCancellation: false, managerUserId: 'user', nomineeUserId: null, version: old,
     payerUserId: null, subscriptionId: null, premium: false, premiumUntil: null, receiptMonthlyLimit: 10,
-    checkoutEnabled: true, billingEnvironment: 'sandbox', canNominate: false, canAccept: false, isBillingManager: true,
+    checkoutEnabled: true, newCheckoutsEnabled: true, billingEnvironment: 'sandbox', canNominate: false, canAccept: false, isBillingManager: true,
     canStartCheckout: true, canOpenPortal: false, managerDisplayName: 'Alex', nomineeDisplayName: null, paidThrough: null,
     currentCheckoutId: null, currentCheckoutStatus: null, successfulReceiptScans: 3, receiptUsageMonth: '2026-12-01T00:00:00Z', receiptDailyUploadLimit: 20, receiptScanningEnabled: true });
 let browser;

@@ -19,47 +19,59 @@ internal static class StripeBillingVerification
 {
     public static async Task RunAsync(IServiceProvider provider, MutableCurrentUser user, Fixture f, MutableTimeProvider clock)
     {
-        await RunCaseAsync(provider, user, f, clock, dispute: false);
-        await RunCaseAsync(provider, user, f, clock, dispute: true);
+        foreach (var live in new[] { false, true })
+        {
+            await RunCaseAsync(provider, user, f, clock, dispute: false, live: live);
+            await RunCaseAsync(provider, user, f, clock, dispute: true, live: live);
+        }
     }
-    private static async Task RunCaseAsync(IServiceProvider provider, MutableCurrentUser user, Fixture f, MutableTimeProvider clock, bool dispute)
+    private static async Task RunCaseAsync(IServiceProvider provider, MutableCurrentUser user, Fixture f, MutableTimeProvider clock, bool dispute, bool live)
     {
         var now = clock.GetUtcNow();
-        using var remote = new FakeStripe(now);
+        var environment = live ? "production" : "sandbox";
+        var billing = new BillingOptions { Environment = environment };
+        var sessionId = live ? "cs_live_Fixture" : "cs_test_Fixture";
+        using var remote = new FakeStripe(now, live);
         using var http = new HttpClient(remote);
-        var options = new StripeOptions { Enabled = true, ApiKey = "sk_test_fixture", WebhookSecret = "whsec_fixture",
-            MonthlyPriceId = "price_Fixture", PortalConfigurationId = "bpc_Fixture", FrontendBaseUrl = "http://localhost:5173" };
-        var client = new StripeClient(http, options, new BillingOptions());
+        var options = new StripeOptions { Enabled = true, NewCheckoutsEnabled = true, ApiKey = live ? "rk_live_fixture" : "sk_test_fixture", WebhookSecret = "whsec_fixture",
+            MonthlyPriceId = "price_Fixture", PortalConfigurationId = "bpc_Fixture", FrontendBaseUrl = live ? "https://averioapp.com" : "http://localhost:5173" };
+        var client = new StripeClient(http, options, billing);
         async Task<T> Run<T>(Func<StripeBilling, AverioDbContext, Task<T>> action)
         {
             using var scope = provider.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
             var service = new StripeBilling(db, scope.ServiceProvider.GetRequiredService<IHouseholdRepository>(), client, options,
-                new BillingOptions(), clock, NullLogger<StripeBilling>.Instance, scope.ServiceProvider.GetRequiredService<INotificationChangePublisher>());
+                billing, clock, NullLogger<StripeBilling>.Instance, scope.ServiceProvider.GetRequiredService<INotificationChangePublisher>());
             return await action(service, db);
         }
         Task Pass() => Run(async (s, _) => { await s.ProcessAsync(default); return true; });
         async Task Event(string id, string type, string objectId, string? originalVersion = null, string? deliveryVersion = null)
         {
             remote.Events[id] = JsonSerializer.SerializeToNode(new { id, type, api_version = originalVersion ?? StripeClient.ApiVersion,
-                livemode = false, data = new { @object = new { id = objectId } } })!;
+                livemode = live, data = new { @object = new { id = objectId } } })!;
             var deliveredEvent = remote.Events[id].DeepClone();
             deliveredEvent["api_version"] = deliveryVersion ?? StripeClient.ApiVersion;
-            var body = Encoding.UTF8.GetBytes(deliveredEvent.ToJsonString());
+            async Task<bool> Deliver(JsonNode evt)
+            {
+            var body = Encoding.UTF8.GetBytes(evt.ToJsonString());
             var prefix = clock.GetUtcNow().ToUnixTimeSeconds() + ".";
             var signed = Encoding.UTF8.GetBytes(prefix + Encoding.UTF8.GetString(body));
             var signature = Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(options.WebhookSecret), signed));
             var header = $"t={clock.GetUtcNow().ToUnixTimeSeconds()},v1={signature}";
-            var accepted = await Run((s, _) => s.ReceiveAsync(body, header, default));
-            Check(accepted, "Signed test event is accepted");
-            await Run((s, _) => s.ReceiveAsync(body, header, default));
-            Check(await Run((_, db) => db.Set<BillingWebhook>().CountAsync(x => x.EventId == id)) == 1, "Webhook deduplication");
+            return await Run((s, _) => s.ReceiveAsync(body, header, default));
+            }
+            var wrongMode = deliveredEvent.DeepClone();
+            wrongMode["livemode"] = !live;
+            Check(!await Deliver(wrongMode), "Signed wrong-mode event rejected");
+            Check(await Deliver(deliveredEvent), "Signed matching-mode event accepted");
+            await Deliver(deliveredEvent);
+            Check(await Run((_, db) => db.Set<BillingWebhook>().CountAsync(x => x.Environment == environment && x.EventId == id)) == 1, "Webhook deduplication");
             await Pass();
-            var delivered = await Run((_, db) => db.Set<BillingWebhook>().AsNoTracking().SingleAsync(x => x.EventId == id));
+            var delivered = await Run((_, db) => db.Set<BillingWebhook>().AsNoTracking().SingleAsync(x => x.Environment == environment && x.EventId == id));
             Check(delivered.ProcessedAt.HasValue, $"Event {id} should process (attempts={delivered.Attempts})");
         }
         async Task<HouseholdSubscription> Purchase() => await Run((_, db) => db.Set<HouseholdSubscription>().AsNoTracking()
-            .SingleAsync(x => x.HouseholdId == f.HouseholdId && x.IsCurrent));
+            .SingleAsync(x => x.HouseholdId == f.HouseholdId && x.Environment == environment && x.IsCurrent));
         try
         {
             user.UserId = f.OwnerUserId;
@@ -74,7 +86,7 @@ internal static class StripeBillingVerification
             // Existing rows retain contract 1. Never retry an unknown old creation with changed parameters.
             var legacy = await Run(async (_, db) =>
             {
-                var a = BillingCheckout.Create(f.HouseholdId, f.OwnerUserId, "Legacy", "sandbox", "price_Fixture", now);
+                var a = BillingCheckout.Create(f.HouseholdId, f.OwnerUserId, "Legacy", environment, "price_Fixture", now);
                 db.Add(a); db.Entry(a).Property(x => x.ContractVersion).CurrentValue = 1;
                 await db.SaveChangesAsync(); return a.Id;
             });
@@ -89,9 +101,18 @@ internal static class StripeBillingVerification
             var pending = await Run((s, _) => s.GetAsync(first.Id, f.OwnerUserId, default));
             Check(pending.CheckoutUrl is null && remote.NewSessions == 1, "GET does not create another hosted purchase");
             await Reject<NotFoundException>(() => Run((s, _) => s.GetAsync(first.Id, f.MemberUserId, default)));
+            options.NewCheckoutsEnabled = false;
+            await Reject<ConflictException>(() => Run((s, _) => s.CreateAsync(f.HouseholdId, f.OwnerUserId, default)));
+            await Pass();
+            Check(remote.NewSessions == 1, "Paused purchases do not create another checkout");
+            options.NewCheckoutsEnabled = true;
+            var originalOrigin = options.FrontendBaseUrl;
+            if (!live) options.FrontendBaseUrl = "http://localhost:5174";
             var attempts = await Task.WhenAll(Run((s, _) => s.CreateAsync(f.HouseholdId, f.OwnerUserId, default)),
                 Run((s, _) => s.CreateAsync(f.HouseholdId, f.OwnerUserId, default)));
             Check(attempts.All(x => x.Id == first.Id && x.Status == "Open") && remote.NewSessions == 1, "Concurrent checkout retries reuse one provider session");
+            Check(remote.CheckoutForm!["success_url"].StartsWith(originalOrigin + "/", StringComparison.Ordinal), "Retry preserves original return origin");
+            options.FrontendBaseUrl = originalOrigin;
             Check(remote.CheckoutForm!["line_items[0][price]"] == "price_Fixture" && remote.CheckoutForm["line_items[0][quantity]"] == "1"
                 && remote.CheckoutForm["adaptive_pricing[enabled]"] == "false"
                 && !remote.CheckoutForm.Keys.Any(x => x.StartsWith("payment_method_types", StringComparison.Ordinal))
@@ -107,7 +128,7 @@ internal static class StripeBillingVerification
             Check((await Run((s, _) => s.GetAsync(first.Id, f.OwnerUserId, default))).Status == "Open" && remote.NewSessions == 1,
                 "A known legacy session remains recoverable through the pinned current API");
             remote.Complete = true;
-            foreach (var invalid in new[] { "payment_record", "wrong_customer", "partial_capture", "wrong_allocation" })
+            foreach (var invalid in new[] { "payment_record", "wrong_customer", "partial_capture", "wrong_allocation", "wrong_mode" })
             {
                 remote.InvalidPayment = invalid;
                 // Verification failures retain exponential retry backoff; advance beyond its one-hour cap.
@@ -136,6 +157,7 @@ internal static class StripeBillingVerification
                 "Verified portal renewal clears voluntary intent without extending paid access or recanceling");
             Check(await Run((_, db) => db.UserNotifications.CountAsync(x => x.Type == "PremiumActivated" && x.TargetId == paid.Id)) == notices, "Payment replay cannot duplicate activation");
             await Reject<ConflictException>(() => Run((s, _) => s.CreateAsync(f.HouseholdId, f.OwnerUserId, default)));
+            options.NewCheckoutsEnabled = false;
             await Reject<NotFoundException>(() => Run((s, _) => s.PortalAsync(paid.Id, f.MemberUserId, default)));
             await Run(async (_, db) => { await db.HouseholdMembers.Where(x => x.Id == f.OwnerMemberId).ExecuteUpdateAsync(s => s.SetProperty(x => x.LeftAtUtc, (DateTimeOffset?)clock.GetUtcNow())); return true; });
             var portal = await Run((s, _) => s.PortalAsync(paid.Id, f.OwnerUserId, default));
@@ -150,7 +172,7 @@ internal static class StripeBillingVerification
             await Event("evt_FailedAgain", "invoice.payment_failed", "in_Renewal");
             Check((await Purchase()).AccessUntil() == now.AddMonths(1).AddDays(7), "Retry cannot extend grace");
             remote.RenewalPaid = true;
-            await Event("evt_AsyncPayment", "checkout.session.async_payment_succeeded", "cs_test_Fixture");
+            await Event("evt_AsyncPayment", "checkout.session.async_payment_succeeded", sessionId);
             Check((await Purchase()).Status == SubscriptionStatus.Active && (await Purchase()).PaidThrough == now.AddMonths(2),
                 "An async payment event reconciles a known subscription even after its checkout is closed");
             await Event("evt_Renewed", "invoice.paid", "in_Renewal");
@@ -202,7 +224,7 @@ internal static class StripeBillingVerification
     private static async Task Reject<T>(Func<Task> action) where T : Exception
     { try { await action(); } catch (T) { return; } throw new Exception($"Expected {typeof(T).Name}"); }
 
-    private sealed class FakeStripe(DateTimeOffset created) : HttpMessageHandler
+    private sealed class FakeStripe(DateTimeOffset created, bool live) : HttpMessageHandler
     {
         public Dictionary<string, JsonNode> Events { get; } = [];
         public Dictionary<string, string>? CheckoutForm { get; private set; }
@@ -221,15 +243,16 @@ internal static class StripeBillingVerification
         public bool Canceled { get; private set; }
         public bool Scheduled { get; set; }
         private string checkoutId = "";
+        private string SessionId => live ? "cs_live_Fixture" : "cs_test_Fixture";
         private JsonNode Price => JsonNode.Parse("""
             {"id":"price_Fixture","object":"price","livemode":false,"active":true,"unit_amount":990,"currency":"usd",
              "type":"recurring","billing_scheme":"per_unit","tax_behavior":"inclusive","custom_unit_amount":null,"transform_quantity":null,
              "recurring":{"interval":"month","interval_count":1,"usage_type":"licensed","trial_period_days":null}}
-            """)!;
-        private JsonNode Session => JsonSerializer.SerializeToNode(new { id = "cs_test_Fixture", livemode = false, mode = "subscription",
+            """.Replace("\"livemode\":false", live ? "\"livemode\":true" : "\"livemode\":false"))!;
+        private JsonNode Session => JsonSerializer.SerializeToNode(new { id = SessionId, livemode = live, mode = "subscription",
             status = Complete ? "complete" : "open", client_reference_id = checkoutId, metadata = new { averio_checkout_id = checkoutId },
             customer = "cus_Fixture", subscription = Complete ? "sub_Fixture" : null, url = "https://checkout.stripe.com/c/pay/fixture" })!;
-        private JsonNode Subscription => new JsonObject { ["id"] = "sub_Fixture", ["livemode"] = false, ["customer"] = "cus_Fixture", ["currency"] = "usd",
+        private JsonNode Subscription => new JsonObject { ["id"] = "sub_Fixture", ["livemode"] = live, ["customer"] = "cus_Fixture", ["currency"] = "usd",
             ["metadata"] = new JsonObject { ["averio_checkout_id"] = checkoutId }, ["trial_start"] = null,
             ["status"] = Canceled ? "canceled" : Renewal && !RenewalPaid ? "past_due" : "active", ["cancel_at_period_end"] = Scheduled,
             ["latest_invoice"] = Renewal ? "in_Renewal" : "in_Initial",
@@ -239,7 +262,7 @@ internal static class StripeBillingVerification
         {
             var renewal = id == "in_Renewal"; var paid = !renewal || RenewalPaid;
             var start = created.AddMonths(renewal ? 1 : 0); var end = created.AddMonths(renewal ? 2 : 1);
-            return new JsonObject { ["id"] = id, ["livemode"] = false, ["customer"] = "cus_Fixture",
+            return new JsonObject { ["id"] = id, ["livemode"] = live, ["customer"] = "cus_Fixture",
                 ["parent"] = id == "in_Unrelated" ? null : new JsonObject { ["type"] = "subscription_details", ["subscription_details"] = new JsonObject { ["subscription"] = "sub_Fixture" } },
                 ["currency"] = "usd", ["total"] = 990, ["amount_paid"] = paid ? 990 : 0, ["amount_due"] = 990, ["amount_remaining"] = paid ? 0 : 990,
                 ["status"] = paid ? "paid" : "open", ["attempted"] = true,
@@ -251,7 +274,7 @@ internal static class StripeBillingVerification
                         ["period"] = new JsonObject { ["start"] = start.ToUnixTimeSeconds(), ["end"] = end.ToUnixTimeSeconds() } }) } };
         }
         private JsonNode Payment(string invoice, string intent, string id) => new JsonObject {
-            ["id"] = id, ["object"] = "invoice_payment", ["livemode"] = false, ["status"] = "paid", ["invoice"] = invoice,
+            ["id"] = id, ["object"] = "invoice_payment", ["livemode"] = InvalidPayment == "wrong_mode" ? !live : live, ["status"] = "paid", ["invoice"] = invoice,
             ["currency"] = "usd", ["amount_paid"] = InvalidPayment == "wrong_allocation" ? 100 : 990, ["amount_requested"] = 990,
             ["payment"] = InvalidPayment == "payment_record" ? new JsonObject { ["type"] = "payment_record", ["payment_record"] = "pr_Fixture" }
                 : new JsonObject { ["type"] = "payment_intent", ["payment_intent"] = intent } };
@@ -266,11 +289,11 @@ internal static class StripeBillingVerification
                 var text = await request.Content!.ReadAsStringAsync(ct);
                 var form = text.Split('&').Select(x => x.Split('=', 2)).ToDictionary(x => WebUtility.UrlDecode(x[0]), x => WebUtility.UrlDecode(x[1]));
                 if (CheckoutForm is null) { CheckoutForm = form; checkoutId = form["client_reference_id"]; NewSessions++; }
-                Check(checkoutId == form["client_reference_id"], "Idempotent checkout parameters");
+                Check(checkoutId == form["client_reference_id"] && CheckoutForm!.Count == form.Count && CheckoutForm.All(kv => form.TryGetValue(kv.Key, out var value) && value == kv.Value), "Idempotent checkout parameters");
                 if (LoseCreationResponse) { LoseCreationResponse = false; throw new HttpRequestException("synthetic ambiguous outcome"); }
                 result = Session;
             }
-            else if (path == "checkout/sessions/cs_test_Fixture") result = Session;
+            else if (path == "checkout/sessions/" + SessionId) result = Session;
             else if (path == "subscriptions/sub_Fixture")
             {
                 if (request.Method != HttpMethod.Get)
@@ -297,18 +320,19 @@ internal static class StripeBillingVerification
                 }
             }
             else if (path.StartsWith("payment_intents/", StringComparison.Ordinal)) result = JsonSerializer.SerializeToNode(new {
-                id = path[16..], livemode = false, status = "succeeded", amount = 990, amount_received = 990, currency = "usd",
+                id = path[16..], livemode = live, status = "succeeded", amount = 990, amount_received = 990, currency = "usd",
                 customer = InvalidPayment == "wrong_customer" ? "cus_Other" : "cus_Fixture", latest_charge = path[16..] == "pi_Renewal" ? "ch_Renewal" : "ch_Initial" })!;
             else if (path.StartsWith("charges/", StringComparison.Ordinal)) result = JsonSerializer.SerializeToNode(new {
-                id = path[8..], livemode = false, paid = true, captured = true, amount = 990, amount_captured = InvalidPayment == "partial_capture" ? 100 : 990,
+                id = path[8..], livemode = live, paid = true, captured = true, amount = 990, amount_captured = InvalidPayment == "partial_capture" ? 100 : 990,
                 currency = "usd", disputed = Disputed, refunded = Refunded, amount_refunded = Refunded ? 990 : PartialRefund ? 100 : 0,
                 customer = "cus_Fixture", payment_intent = path[8..] == "ch_Renewal" ? "pi_Renewal" : "pi_Initial" })!;
-            else if (path == "disputes/dp_Fixture") result = JsonSerializer.SerializeToNode(new { id = "dp_Fixture", livemode = false, status = "needs_response", charge = "ch_Renewal", payment_intent = "pi_Renewal" })!;
+            else if (path == "disputes/dp_Fixture") result = JsonSerializer.SerializeToNode(new { id = "dp_Fixture", livemode = live, status = "needs_response", charge = "ch_Renewal", payment_intent = "pi_Renewal" })!;
             else if (path == "prices/price_Fixture") result = Price;
-            else if (path == "billing_portal/configurations/bpc_Fixture") result = JsonNode.Parse("""
-                {"active":true,"livemode":false,"features":{"subscription_update":{"enabled":false},"subscription_cancel":{"enabled":true,"mode":"at_period_end"}}}
-                """)!;
-            else if (path == "billing_portal/sessions") result = JsonNode.Parse("""{"url":"https://billing.stripe.com/p/session/fixture"}""")!;
+            else if (path == "billing_portal/configurations/bpc_Fixture") result = JsonSerializer.SerializeToNode(new {
+                id = "bpc_Fixture", livemode = live, active = true,
+                features = new { subscription_update = new { enabled = false }, subscription_cancel = new { enabled = true, mode = "at_period_end" } } })!;
+            else if (path == "billing_portal/sessions") result = JsonSerializer.SerializeToNode(new {
+                id = "bps_Fixture", livemode = live, customer = "cus_Fixture", configuration = "bpc_Fixture", url = "https://billing.stripe.com/p/session/fixture" })!;
             else throw new Exception("Unexpected Stripe fixture request: " + path);
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(result.ToJsonString()) };
         }

@@ -43,7 +43,7 @@ function selfPaymentFixture({ nominated = {}, accepted = {}, failAt, current = (
         async apiV1HouseholdsHouseholdIdBillingGet(value) {
             record('read', value);
             return reads++ === 0
-                ? { canAccept: true, nomineeUserId: 'user', checkoutEnabled: true, version: 'nominated-version', ...nominated }
+                ? { canAccept: true, nomineeUserId: 'user', checkoutEnabled: true, newCheckoutsEnabled: true, version: 'nominated-version', ...nominated }
                 : { isBillingManager: true, managerUserId: 'user', canStartCheckout: true, ...accepted };
         },
         async apiV1HouseholdsHouseholdIdBillingManagerPut(value) { record('accept', value); },
