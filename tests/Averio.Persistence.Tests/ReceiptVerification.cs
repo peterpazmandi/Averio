@@ -90,13 +90,13 @@ internal static class ReceiptVerification
         var result = await Get(ready.Id);
         Check(await Usage() == initialUsage + 1, "successful extraction consumes one slot");
         Check(result.Status == "Ready" && result.Draft!.Total == "9.00" && result.Draft.Lines[1].Amount == "-1.00", "ready draft");
-        JsonElement ReviewData(Guid account, string merchant, string? personalAmount = null) =>
+        JsonElement ReviewData(Guid account, string merchant, string? personalAmount = null, bool includePrivateFields = true) =>
             JsonSerializer.SerializeToElement(new {
-                accountId = account.ToString(), merchant, note = "Review note", activityId = "private-activity", occurredOn = "2026-12-22",
+                accountId = account.ToString(), merchant, note = "Review note", activityId = includePrivateFields ? "private-activity" : "", occurredOn = "2026-12-22",
                 receiptCurrency = "EUR", reviewedTotal = "9", visibility = account == f.PrivateAccountId ? "Private" : "Household",
                 items = new[] { new { key = "line-one", description = "Corrected bread", categoryId = "category", amount = "9",
                     personalAmount, discountAmount = "-1", receiptDiscountIndices = new[] { 0 } } },
-                selectedLabelIds = new[] { f.PrivateLabelId.ToString() },
+                selectedLabelIds = includePrivateFields ? new[] { f.PrivateLabelId.ToString() } : Array.Empty<string>(),
                 checkedItems = new Dictionary<string, string> { ["line-one"] = "checked-signature" },
                 discountTargets = new Dictionary<string, string> { ["0"] = "line-one" },
                 discountEligibleItems = new Dictionary<string, string[]> { ["0"] = new[] { "line-one" } }
@@ -135,7 +135,7 @@ internal static class ReceiptVerification
             await Reject<ConflictException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id,
                 new(result.Version, firstReview.Version, reviewData), default));
             memberReview = await handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, sharedRevision,
-                ReviewData(f.HouseholdAccountId, "Continued by member")), default);
+                ReviewData(f.HouseholdAccountId, "Continued by member", includePrivateFields: false)), default);
         }
         user.UserId = f.OwnerUserId;
         using (var scope = provider.CreateScope())

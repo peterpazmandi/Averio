@@ -10,6 +10,7 @@ import { verifyReceiptOverview } from './receipt-overview.mjs';
 import { verifyReceiptPhoto } from './receipt-photo.mjs';
 import { verifyFailedReceiptQuota, verifyUnlimitedReceiptQuota } from './receipt-quota.mjs';
 import { verifyReceiptVouchers } from './receipt-vouchers.mjs';
+import { verifySharedReceiptReview } from './receipt-shared-review.mjs';
 
 const root = process.cwd();
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', 'localhost', '--port', '5281', '--strictPort'], { cwd: root, stdio: 'ignore' });
@@ -474,6 +475,7 @@ try {
     await verifyFailedReceiptQuota(browser, url);
     await verifyUnlimitedReceiptQuota(browser, url, copyModule.exports);
     await verifyReceiptVouchers(browser, url, copyModule.exports);
+    await verifySharedReceiptReview(browser, url, copyModule.exports.receiptsEN);
     console.log('PASS receipt inbox, reconciliation, categories, posting/upload retry, discard, disabled state, large item lists and EN/DE/HU mobile/desktop themes');
 } finally { await browser?.close(); server.kill(); }
 

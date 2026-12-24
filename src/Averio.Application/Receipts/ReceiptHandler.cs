@@ -217,7 +217,7 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
         {
             var account = Guid.TryParse(accountId, out var accountGuid) && accountAccess is not null
                 ? await accountAccess.GetVisibleByIdAsync(household, member, accountGuid, ct) : null;
-            if (account?.Scope != AccountScope.Household)
+            if (account is not { Scope: AccountScope.Household })
             {
                 if (!enabling) throw Invalid();
                 accountId = "";

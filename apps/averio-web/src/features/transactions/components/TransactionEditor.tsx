@@ -492,7 +492,9 @@ export function TransactionEditor({
         return next;
     }, [householdId, receiptReviewScanId, receiptScanVersion]);
     useEffect(() => {
-        if (!receiptReviewScanId || reviewSavingDisabled.current || reviewPayload === lastSavedPayload.current) return;
+        if (!receiptReviewScanId || reviewSavingDisabled.current) return;
+        // A reverted edit may match the last acknowledged payload while another
+        // write is still in flight. Let the serial queue decide whether to save.
         const timer = window.setTimeout(() => { void saveReview(reviewPayload).catch(() => undefined); }, 600);
         return () => window.clearTimeout(timer);
     }, [receiptReviewScanId, reviewPayload, saveReview]);
