@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { AverioButton } from '../../shared/components/ui/AverioButton';
-import { AverioField, AverioSelect } from '../../shared/components/ui/AverioFormControls';
 import { InfoPopover } from '../../shared/components/ui/InfoPopover';
 import { formatDecimalAmount, negateDecimalAmount, subtractDecimalAmounts, sumDecimalAmounts } from '../../shared/money/decimalAmount';
 import { normalizeReceiptAmount } from './receiptReview';
 
-export const receiptDiscountScope = '__receipt__';
+import { ReceiptDiscountTargetSelector, receiptDiscountScope } from './ReceiptDiscountTargetSelector';
+export { receiptDiscountScope } from './ReceiptDiscountTargetSelector';
 
 interface Item {
     key: string;
@@ -47,19 +47,11 @@ export function ReceiptDiscountEditor({ items, discounts, targets, eligible, pro
     const expected = sumDecimalAmounts([gross, ...discounts.map(discount => normalizeReceiptAmount(discount.amount ?? '') || '0')]);
     const reviewed = normalizeReceiptAmount(reviewedTotal);
     const gap = reviewed ? subtractDecimalAmounts(expected, reviewed) : null;
-    const assignedTo = (key: string, except: number) => targets.flatMap((target, index) => target === key && index !== except ? [index + 1] : []);
     const missing = targets.some(target => !target) || targets.some((target, index) => target === receiptDiscountScope && !eligible[index]?.length);
     const discountControls = (discount: { description: string; amount: string | null }, index: number) => <>
-        <AverioField>{t('receipts.ux.discountTarget', { description: discount.description, amount: discount.amount })}
-            <AverioSelect aria-label={t('receipts.ux.discountTarget', { description: discount.description, amount: discount.amount })}
-                value={targets[index]} onChange={event => onTarget(index, event.target.value)}>
-                <option value="">{t('receipts.ux.chooseDiscountTarget')}</option>
-                <option value={receiptDiscountScope}>{t('receipts.ux.wholeReceipt')}</option>
-                {items.map((item, itemIndex) => <option key={item.key} value={item.key}>{itemIndex + 1}. {item.description} · {item.amount}{assignedTo(item.key, index).length ? ` · ${t('receipts.ux.alreadyDiscounted', { numbers: assignedTo(item.key, index).join(', ') })}` : ''}</option>)}
-            </AverioSelect>
-            {targets[index] && targets[index] !== receiptDiscountScope && assignedTo(targets[index], index).length > 0 &&
-                <span className="text-xs font-semibold text-amber-800 dark:text-amber-200">{t('receipts.ux.alreadyDiscounted', { numbers: assignedTo(targets[index], index).join(', ') })}</span>}
-        </AverioField>
+        <ReceiptDiscountTargetSelector items={items} discounts={discounts} targets={targets} eligible={eligible}
+            index={index} reviewedTotal={reviewedTotal} currency={currency} language={language} busy={busy}
+            onTarget={target => onTarget(index, target)} />
         {targets[index] === receiptDiscountScope && <>
             <div className="flex items-center gap-1">
                 <span className="text-sm font-semibold">{t('receipts.ux.wholeReceipt')}</span>
