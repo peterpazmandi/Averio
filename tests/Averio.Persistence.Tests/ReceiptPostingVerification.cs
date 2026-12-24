@@ -48,11 +48,11 @@ internal static class ReceiptPostingVerification
             return row;
         }
         async Task<Guid> Post(ReceiptScan scan, CreateTransactionCommand? request = null, string currency = "EUR", decimal total = 9m, Guid? version = null,
-            RememberReceiptCategory[]? rules = null)
+            RememberReceiptCategory[]? rules = null, Guid? editorToken = null, Guid? reviewVersion = null)
         {
             using var scope = provider.CreateScope();
             return await scope.ServiceProvider.GetRequiredService<PostReceiptHandler>().HandleAsync(f.HouseholdId,
-                scan.Id, version ?? scan.Version, currency, total, request ?? command, default, rules);
+                scan.Id, version ?? scan.Version, currency, total, request ?? command, default, rules, editorToken, reviewVersion);
         }
         async Task<string> Fingerprint()
         {
@@ -267,8 +267,14 @@ internal static class ReceiptPostingVerification
                 .SetSharingAsync(f.HouseholdId, sharedScan.Id, new(sharedScan.Version, true), default);
         user.UserId = f.MemberUserId;
         Check(await ReadyCount() == memberReadyBeforeShare + 1, "shared Ready receipt was not counted for another member");
-        await Reject<ConflictException>(() => Post(sharedScan, command with { Visibility = TransactionVisibility.Private }, version: sharedState.Version));
-        var householdPosting = await Post(sharedScan, version: sharedState.Version);
+        var sharedToken = Guid.NewGuid();
+        await Reject<ConflictException>(() => Post(sharedScan, version: sharedState.Version));
+        using (var scope = provider.CreateScope())
+            Check((await scope.ServiceProvider.GetRequiredService<ReceiptHandler>()
+                .ChangeReviewPresenceAsync(f.HouseholdId, sharedScan.Id, sharedToken, "acquire", default)).CanEdit, "member acquires posting lease");
+        await Reject<ConflictException>(() => Post(sharedScan, command with { Visibility = TransactionVisibility.Private }, version: sharedState.Version, editorToken: sharedToken));
+        await Reject<ConflictException>(() => Post(sharedScan, version: sharedState.Version, editorToken: sharedToken, reviewVersion: Guid.NewGuid()));
+        var householdPosting = await Post(sharedScan, version: sharedState.Version, editorToken: sharedToken);
         Check(await ReadyCount() == memberReadyBeforeShare, "posted receipt remained in the review count");
         using (var scope = provider.CreateScope())
         {

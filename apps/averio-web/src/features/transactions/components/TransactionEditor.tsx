@@ -62,10 +62,13 @@ interface Props {
     receiptScanVersion?: string;
     sharedReceipt?: boolean;
     onShareReceiptReview?: () => void;
+    receiptReviewToken?: string | null;
+    receiptReviewLeaseLost?: boolean;
+    receiptReviewRequestedBy?: string | null;
     receiptEvidence?: ReactNode;
     receiptPhotoAction?: ReactNode;
     receiptComparison?: ReactNode;
-    onSaveReceipt?: (request: TransactionInputDto, currency: string, reviewedTotal: string, rememberCategoryRules: RememberReceiptCategoryRequest[]) => Promise<void>;
+    onSaveReceipt?: (request: TransactionInputDto, currency: string, reviewedTotal: string, rememberCategoryRules: RememberReceiptCategoryRequest[], expectedReviewVersion: string | null) => Promise<void>;
     onCancel: () => void;
     recurringRule?: RecurringRuleResponse;
     initialRecurring?: boolean;
@@ -168,6 +171,7 @@ export function TransactionEditor({
     initialKind = 'Expense',
     receiptDraft, receiptEvidence, receiptPhotoAction, receiptComparison, onSaveReceipt, savedReceiptReview,
     receiptReviewRevision, receiptReviewScanId, receiptScanVersion, sharedReceipt, onShareReceiptReview,
+    receiptReviewToken, receiptReviewLeaseLost, receiptReviewRequestedBy,
     recurringRule: initialRule,
     initialRecurring = false,
     initialReimbursement = false,
@@ -469,7 +473,7 @@ export function TransactionEditor({
         // A queued save may still change lastSavedPayload. Compare only after
         // earlier writes settle, including when a user reverts an edit.
         const next = reviewQueue.current.then(async () => {
-            if (reviewConflict.current) throw new Error('Receipt review was changed elsewhere.');
+            if (reviewConflict.current || receiptReviewLeaseLost) throw new Error('Receipt review was changed elsewhere.');
             if (reviewSavingDisabled.current) return;
             if (payload === lastSavedPayload.current) {
                 if (latestPayload.current === payload && reviewVersion.current) setReviewSaveState('saved');
@@ -477,12 +481,12 @@ export function TransactionEditor({
             }
             setReviewSaveState('saving');
             const result = await receiptReviewApi.save(householdId, receiptReviewScanId, receiptScanVersion,
-                reviewVersion.current, JSON.parse(payload) as SavedReceiptReview);
+                reviewVersion.current, JSON.parse(payload) as SavedReceiptReview, receiptReviewToken);
             reviewVersion.current = result.version;
             lastSavedPayload.current = payload;
             if (latestPayload.current === payload) setReviewSaveState('saved');
         }).catch(reason => {
-            if (reviewConflict.current || reason instanceof ApiError && reason.status === 409) {
+            if (reviewConflict.current || receiptReviewLeaseLost || reason instanceof ApiError && (reason.status === 409 || reason.status === 404)) {
                 reviewConflict.current = true;
                 setReviewSaveState('conflict');
             } else setReviewSaveState('failed');
@@ -490,16 +494,16 @@ export function TransactionEditor({
         });
         reviewQueue.current = next.catch(() => undefined);
         return next;
-    }, [householdId, receiptReviewScanId, receiptScanVersion]);
+    }, [householdId, receiptReviewScanId, receiptScanVersion, receiptReviewToken, receiptReviewLeaseLost]);
     useEffect(() => {
-        if (!receiptReviewScanId || reviewSavingDisabled.current) return;
+        if (!receiptReviewScanId || reviewSavingDisabled.current || receiptReviewLeaseLost) return;
         // A reverted edit may match the last acknowledged payload while another
         // write is still in flight. Let the serial queue decide whether to save.
         const timer = window.setTimeout(() => { void saveReview(reviewPayload).catch(() => undefined); }, 600);
         return () => window.clearTimeout(timer);
-    }, [receiptReviewScanId, reviewPayload, saveReview]);
+    }, [receiptReviewScanId, reviewPayload, saveReview, receiptReviewLeaseLost]);
     async function dismissReview(afterSave = onCancel) {
-        if (closingReview) return;
+        if (closingReview || receiptReviewLeaseLost) return;
         if (!receiptReviewScanId) { afterSave(); return; }
         (document.activeElement as HTMLElement | null)?.blur();
         setClosingReview(true);
@@ -646,7 +650,7 @@ export function TransactionEditor({
 
     async function submit(event: React.FormEvent) {
         event.preventDefault();
-        if (busy || refundLocked) return;
+        if (busy || refundLocked || receiptReviewLeaseLost) return;
         setError('');
 
         if (!receiptValid) { setError(t('receipts.reconcileHelp')); return; }
@@ -701,7 +705,7 @@ export function TransactionEditor({
             const remembered = postingItems.flatMap((item, itemIndex) => item.rememberCategory
                 && item.receiptLineIndex !== undefined && !categoryMemoryIssue(item)
                 ? [{ lineIndex: item.receiptLineIndex, itemIndex }] : []);
-            const save = onSaveReceipt ? (request: TransactionInputDto) => onSaveReceipt(request, receiptCurrency, submittedAmount(reviewedTotal), remembered) : onSave;
+            const save = onSaveReceipt ? (request: TransactionInputDto) => onSaveReceipt(request, receiptCurrency, submittedAmount(reviewedTotal), remembered, reviewVersion.current) : onSave;
             if (onSaveReceipt) await saveReview(latestPayload.current);
             await save?.({
                 accountId: resolvedAccountId,
@@ -814,8 +818,9 @@ export function TransactionEditor({
                     ? t('receipts.ux.differenceShort', { amount: formatDecimalAmount(difference.replace(/^-/, ''), receiptCurrency || 'EUR', language) })
                     : t(difference === '0' ? 'receipts.reconciled' : 'receipts.ux.checkTotal')}</span>
                 {!resolvedAccountId && <span className="hidden min-[601px]:block">{t('receipts.ux.chooseAccount')}</span>}
-                {receiptReviewScanId && reviewSaveState !== 'idle' && <span className={reviewSaveState === 'failed' || reviewSaveState === 'conflict' ? 'text-red-700 dark:text-red-300' : 'text-slate-600 dark:text-slate-300'}>{t('receipts.autoSave.' + reviewSaveState)}</span>}
-                {receiptReviewScanId && reviewSaveState === 'conflict' && <AverioButton onClick={onCancel}>{t('receipts.autoSave.reopen')}</AverioButton>}
+                {receiptReviewLeaseLost && <span role="alert" className="w-full text-red-700 dark:text-red-300">{t('receipts.reviewLease.lost')}</span>}
+                {receiptReviewScanId && !receiptReviewLeaseLost && reviewSaveState !== 'idle' && <span className={reviewSaveState === 'failed' || reviewSaveState === 'conflict' ? 'text-red-700 dark:text-red-300' : 'text-slate-600 dark:text-slate-300'}>{t('receipts.autoSave.' + reviewSaveState)}</span>}
+                {receiptReviewScanId && (receiptReviewLeaseLost || reviewSaveState === 'conflict') && <AverioButton disabled={busy} onClick={onCancel}>{t('receipts.autoSave.reopen')}</AverioButton>}
             </div>}
             {!receiptDraft && <div className={reviewLayout ? 'mr-auto min-w-0 text-xs min-[601px]:text-sm' : 'mr-auto hidden min-w-0 text-sm min-[601px]:block'} role="status">
                 <span className="block">{t(refundProtected ? 'itemRefunds.net' : recurring ? 'recurring.amount' : 'transactionManagement.total')}</span>
@@ -836,7 +841,7 @@ export function TransactionEditor({
             {(!receiptDraft || !mobileReceipt) && <AverioButton disabled={busy} onClick={dismiss}>{t('common.actions.cancel')}</AverioButton>}
             <AverioButton type="submit" form="transaction-editor" variant={stopped ? 'danger' : 'primary'}
                 className={reviewLayout ? 'max-[600px]:min-w-0 max-[600px]:flex-1' : ''}
-                disabled={busy || refundLocked || !receiptValid || !resolvedAccountId || (!!receiptDraft && (!occurredOn || resolvedItems.some(item => !item.description.trim() || !validReviewedItem(item)))) || (Boolean(receiptDraft) && (accounts.isError || owners.isError || categories.isError || !receiptBilling.data)) || writableAccounts.length === 0 || categories.isPending || (stopped && !stopConsent)}>
+                disabled={busy || refundLocked || receiptReviewLeaseLost || reviewSaveState === 'conflict' || !receiptValid || !resolvedAccountId || (!!receiptDraft && (!occurredOn || resolvedItems.some(item => !item.description.trim() || !validReviewedItem(item)))) || (Boolean(receiptDraft) && (accounts.isError || owners.isError || categories.isError || !receiptBilling.data)) || writableAccounts.length === 0 || categories.isPending || (stopped && !stopConsent)}>
                 {t(busy ? 'transactionManagement.saving' : receiptDraft ? 'receipts.confirm' : recurring ? 'recurring.save' : 'transactionManagement.save')}
             </AverioButton>
         </>}>
@@ -887,6 +892,18 @@ export function TransactionEditor({
                     </span>
                     {onShareReceiptReview && <AverioButton disabled={busy || reviewSaveState === 'conflict'}
                         onClick={() => void dismissReview(onShareReceiptReview)}>{t('receipts.saveAndShareReview')}</AverioButton>}
+                </div>}
+                {sharedReceipt && !receiptReviewLeaseLost && <div className="grid gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-2 text-xs">
+                    <div className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-300">
+                        <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+                        {t('receipts.reviewLease.editing')}
+                    </div>
+                    {receiptReviewRequestedBy && <div className="flex flex-wrap items-center justify-between gap-2" role="status">
+                        <span>{owners.data?.members.find(member => member.householdMemberId === receiptReviewRequestedBy)?.displayName
+                            ? t('receipts.reviewLease.requestReceived', { name: owners.data.members.find(member => member.householdMemberId === receiptReviewRequestedBy)?.displayName })
+                            : t('receipts.reviewLease.requestUnknown')}</span>
+                        <AverioButton disabled={busy || reviewSaveState === 'conflict'} onClick={() => void dismissReview()}>{t('receipts.reviewLease.release')}</AverioButton>
+                    </div>}
                 </div>}
                 <nav aria-label={t('receipts.review')} className="mt-1 hidden flex-wrap items-center gap-2 min-[601px]:flex">
                     <AverioButton onClick={() => jumpToReceiptSection(receiptDetailsHeading.current)}>{t('receipts.ux.jumpDetails')}</AverioButton>

@@ -32,6 +32,9 @@ public sealed record ReceiptCapabilities(bool Enabled, int MaxUploadBytes, int? 
     int MonthlyUsed = 0, DateTimeOffset? ResetsAt = null, int PostedImageRetentionDays = 0);
 public sealed record ReceiptReviewState(Guid? Version, object? Data, DateTimeOffset? UpdatedAt);
 public sealed record SaveReceiptReviewRequest(Guid ScanVersion, Guid? ExpectedVersion, JsonElement Data);
+// UI session token is never returned to another reviewer. All times are server UTC.
+public sealed record ReceiptReviewPresence(Guid? ReviewerMemberId, DateTimeOffset? ExpiresAt,
+    Guid? RequestedByMemberId, bool CanEdit);
 public sealed record SetReceiptSharingRequest(Guid ExpectedVersion, bool Shared);
 public interface IReceiptImageNormalizer { Task<byte[]> NormalizeAsync(Stream input, CancellationToken ct); }
 public interface IReceiptDocumentStore
@@ -72,9 +75,11 @@ public interface IReceiptRepository
     Task<int> CountReadyAsync(Guid household, Guid member, DateTimeOffset now, CancellationToken ct);
     Task<ReceiptScan?> GetAsync(Guid household, Guid member, Guid id, CancellationToken ct);
     Task<bool> DiscardAsync(Guid id, Guid version, DateTimeOffset now, CancellationToken ct);
-    Task<bool> PostAsync(Guid id, Guid version, Guid transactionId, string confirmationFingerprint, DateTimeOffset now, CancellationToken ct);
+    Task<bool> PostAsync(Guid id, Guid version, Guid transactionId, string confirmationFingerprint, DateTimeOffset now, CancellationToken ct,
+        Guid? reviewer = null, Guid? editorToken = null, Guid? expectedReviewVersion = null);
     Task<bool> SaveReviewAsync(Guid household, Guid member, Guid id, Guid scanVersion, Guid? expectedVersion,
-        string json, Guid nextVersion, DateTimeOffset now, CancellationToken ct);
+        string json, Guid nextVersion, DateTimeOffset now, CancellationToken ct, Guid? editorToken = null);
+    Task<bool> ChangeReviewLeaseAsync(Guid household, Guid member, Guid id, Guid token, string action, DateTimeOffset now, CancellationToken ct);
     Task<bool> SetSharingAsync(Guid household, Guid member, Guid id, Guid expectedVersion, Guid? expectedReviewVersion, bool shared,
         string? reviewJson, Guid? reviewVersion, DateTimeOffset now, CancellationToken ct);
     Task<ReceiptScan?> ClaimAsync(DateTimeOffset now, CancellationToken ct);

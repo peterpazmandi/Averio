@@ -8,6 +8,10 @@ import { ApiError } from '../../shared/api/ApiError';
 export const receiptsApi = new ReceiptsApi(generatedApiConfiguration);
 export const receiptKeys = {
     all: (userId: string, householdId: string) => ['receipts', userId, householdId] as const,
+    presence: (userId: string, householdId: string, scanId: string, token: string) =>
+        ['receipts', userId, householdId, 'presence', scanId, token] as const,
+    watch: (userId: string, householdId: string, scanId: string, token: string) =>
+        ['receipts', userId, householdId, 'watch', scanId, token] as const,
 };
 export const receiptQueries = {
     reviewCount: (userId: string, householdId: string) => queryOptions({

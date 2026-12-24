@@ -162,7 +162,44 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
         if (scan.Status != ReceiptScanStatus.Ready || scan.ExpiresAt <= clock.GetUtcNow()) throw Conflict();
         return new(scan.ReviewVersion, scan.ReviewJson is null ? null : JsonSerializer.Deserialize<JsonElement>(scan.ReviewJson), scan.ReviewUpdatedAt);
     }
-    public async Task<ReceiptReviewState> SaveReviewAsync(Guid household, Guid id, SaveReceiptReviewRequest request, CancellationToken ct)
+    public async Task<ReceiptReviewPresence> ReviewPresenceAsync(Guid household, Guid id, Guid token, CancellationToken ct)
+    {
+        var userId = user.UserId ?? throw new AuthenticationFailedException();
+        var h = await households.GetByIdForUserAsync(household, userId, ct) ?? throw new NotFoundException("household", household);
+        var member = h.Members.Single(x => x.UserId == userId && x.LeftAtUtc == null);
+        var scan = await receipts.GetAsync(household, member.Id, id, ct) ?? throw new NotFoundException("receipt", id);
+        if (!scan.SharedForReview || scan.Status != ReceiptScanStatus.Ready || scan.ExpiresAt <= clock.GetUtcNow()
+            || scan.DocumentDeletedAt is not null) throw Conflict();
+        var active = scan.ReviewEditorToken is not null && scan.ReviewEditorUntil > clock.GetUtcNow()
+            && h.Members.Any(x => x.Id == scan.ReviewEditorMemberId && x.LeftAtUtc == null);
+        if (!active) return new(null, null, null, false);
+        var owns = token != Guid.Empty && scan.ReviewEditorMemberId == member.Id && scan.ReviewEditorToken == token;
+        return new(scan.ReviewEditorMemberId, scan.ReviewEditorUntil,
+            h.Members.Any(x => x.Id == scan.ReviewRequestedByMemberId && x.LeftAtUtc == null)
+                ? scan.ReviewRequestedByMemberId : null, owns);
+    }
+
+    public async Task<ReceiptReviewPresence> ChangeReviewPresenceAsync(Guid household, Guid id, Guid token, string action, CancellationToken ct)
+    {
+        if (token == Guid.Empty || action is not ("acquire" or "renew" or "release" or "request")) throw Invalid();
+        var member = await Authorize(household, ct);
+        _ = await ReviewPresenceAsync(household, id, token, ct);
+        await receipts.ChangeReviewLeaseAsync(household, member, id, token, action, clock.GetUtcNow(), ct);
+        return await ReviewPresenceAsync(household, id, token, ct);
+    }
+
+    // Only shared receipts trigger household realtime hints. No receipt content,
+    // IDs, amounts or session tokens travel over the notification channel.
+    public async Task<Guid[]> ReviewRecipientsAsync(Guid household, Guid id, CancellationToken ct)
+    {
+        var userId = user.UserId ?? throw new AuthenticationFailedException();
+        var h = await households.GetByIdForUserAsync(household, userId, ct) ?? throw new NotFoundException("household", household);
+        var member = h.Members.Single(x => x.UserId == userId && x.LeftAtUtc == null);
+        var scan = await receipts.GetAsync(household, member.Id, id, ct);
+        return scan?.SharedForReview == true ? h.Members.Where(x => x.LeftAtUtc == null).Select(x => x.UserId).ToArray() : [];
+    }
+
+    public async Task<ReceiptReviewState> SaveReviewAsync(Guid household, Guid id, SaveReceiptReviewRequest request, CancellationToken ct, Guid? editorToken = null)
     {
         var member = await Authorize(household, ct);
         if (request.ScanVersion == Guid.Empty || request.ExpectedVersion == Guid.Empty
@@ -173,7 +210,7 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
         var now = clock.GetUtcNow();
         var next = Guid.NewGuid();
         if (!await receipts.SaveReviewAsync(household, member, id, request.ScanVersion,
-                request.ExpectedVersion, json, next, now, ct)) throw Conflict();
+                request.ExpectedVersion, json, next, now, ct, editorToken)) throw Conflict();
         return new(next, JsonSerializer.Deserialize<JsonElement>(json), now);
     }
     public async Task<ReceiptScanResult> SetSharingAsync(Guid household, Guid id, SetReceiptSharingRequest request, CancellationToken ct)

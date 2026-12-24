@@ -31,15 +31,33 @@ export interface ReceiptReviewState {
     updatedAt: string | null;
 }
 
+export interface ReceiptReviewPresence {
+    reviewerMemberId: string | null;
+    expiresAt: string | null;
+    requestedByMemberId: string | null;
+    canEdit: boolean;
+}
+
+export type ReceiptReviewLeaseAction = 'acquire' | 'renew' | 'release' | 'request';
+
 function path(householdId: string, scanId: string) {
     return `/api/v1/households/${encodeURIComponent(householdId)}/receipt-scans/${encodeURIComponent(scanId)}/review`;
 }
 
 export const receiptReviewApi = {
     get: (householdId: string, scanId: string) => apiFetch<ReceiptReviewState>(path(householdId, scanId), { cache: 'no-store' }),
-    save: (householdId: string, scanId: string, scanVersion: string, expectedVersion: string | null, data: SavedReceiptReview) =>
+    save: (householdId: string, scanId: string, scanVersion: string, expectedVersion: string | null, data: SavedReceiptReview, token?: string | null) =>
         apiFetch<ReceiptReviewState>(path(householdId, scanId), {
             method: 'PUT', body: JSON.stringify({ scanVersion, expectedVersion, data }),
+            headers: token ? { 'X-Receipt-Editor': token } : undefined,
+        }),
+    presence: (householdId: string, scanId: string, token: string, signal?: AbortSignal) =>
+        apiFetch<ReceiptReviewPresence>(path(householdId, scanId) + '-presence', {
+            cache: 'no-store', signal, headers: { 'X-Receipt-Editor': token },
+        }),
+    changePresence: (householdId: string, scanId: string, token: string, action: ReceiptReviewLeaseAction) =>
+        apiFetch<ReceiptReviewPresence>(path(householdId, scanId) + '-presence', {
+            method: 'PUT', body: JSON.stringify({ action }), headers: { 'X-Receipt-Editor': token },
         }),
     setSharing: (householdId: string, scanId: string, expectedVersion: string, shared: boolean) =>
         apiFetch<ReceiptScanResult>(path(householdId, scanId).replace(/\/review$/, '/sharing'), {

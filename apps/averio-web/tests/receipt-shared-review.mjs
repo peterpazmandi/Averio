@@ -9,6 +9,8 @@ export async function verifySharedReceiptReview(browser, url, copy) {
     let shared = false;
     let scanVersion = 'private-scan';
     let revision = 0;
+    let lease = null;
+    let requestedBy = null;
     let state = { version: null, data: null, updatedAt: null };
     const scan = isOwner => ({
         id: 'shared-review', status: 'Ready', version: scanVersion, attempts: 1,
@@ -36,11 +38,28 @@ export async function verifySharedReceiptReview(browser, url, copy) {
             if (path.endsWith('/receipt-scans/capabilities')) return json({ enabled: true, monthlyLimit: 10, monthlyUsed: 1, maxUploadBytes: 10485760 });
             if (path.endsWith('/receipt-scans/review-count')) return json(isOwner || shared ? 1 : 0);
             if (path.endsWith('/receipt-scans')) return json(isOwner || shared ? [scan(isOwner)] : []);
+            if (path.endsWith('/receipt-scans/shared-review/review-presence')) {
+                if (!shared) return fail(404);
+                const token = request.headers()['x-receipt-editor'];
+                const caller = isOwner ? 'owner' : 'member';
+                if (request.method() === 'PUT') {
+                    const { action } = request.postDataJSON();
+                    if (action === 'acquire' && !lease) lease = { caller, token };
+                    if (action === 'release' && lease?.caller === caller && lease?.token === token) {
+                        lease = null; requestedBy = null;
+                    }
+                    if (action === 'request' && lease && lease.token !== token) requestedBy = caller;
+                }
+                return json({ reviewerMemberId: lease?.caller ?? null, expiresAt: lease ? new Date(Date.now() + 90_000).toISOString() : null,
+                    requestedByMemberId: requestedBy, canEdit: !!lease && lease.caller === caller && lease.token === token });
+            }
             if (path.endsWith('/receipt-scans/shared-review/review')) {
                 if (!isOwner && !shared) return fail(404);
                 if (request.method() === 'PUT') {
                     const body = request.postDataJSON();
                     if (body.scanVersion !== scanVersion || body.expectedVersion !== state.version) return fail(409);
+                    if (shared && (!lease || lease.caller !== (isOwner ? 'owner' : 'member')
+                        || lease.token !== request.headers()['x-receipt-editor'])) return fail(409);
                     state = { version: 'review-' + ++revision, data: body.data, updatedAt: new Date().toISOString() };
                 }
                 return json(state);
@@ -59,7 +78,7 @@ export async function verifySharedReceiptReview(browser, url, copy) {
             }
             if (path.endsWith('/receipt-scans/shared-review')) return isOwner || shared ? json(scan(isOwner)) : fail(404);
             if (path.endsWith('/billing')) return json({ premium: false });
-            if (path.endsWith('/account-owner-options')) return json({ currentMemberId: isOwner ? 'owner' : 'member', members: [] });
+            if (path.endsWith('/account-owner-options')) return json({ currentMemberId: isOwner ? 'owner' : 'member', members: [{ householdMemberId: 'owner', displayName: 'Member A' }, { householdMemberId: 'member', displayName: 'Member B' }] });
             if (path.endsWith('/accounts')) return json([{ id: 'bank', name: 'Shared bank', currency: 'EUR',
                 scope: 'Household', visibility: 'Household', includeInHouseholdReports: true, status: 'Active', owners: [] }]);
             if (path.endsWith('/categories')) return json([
@@ -101,21 +120,37 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         await owner.getByRole('listitem').filter({ hasText: copy.reviewShared }).waitFor();
         const itemKey = state.data.items[0].key;
 
+        // Both members open the same shared receipt; only the first receives
+        // the edit lease. The second follows saved progress in read-only mode.
+        await open(owner);
+        await review(owner).getByText(copy.reviewLease.editing, { exact: true }).waitFor();
         await member.reload();
         await open(member);
-        await review(member).getByText(copy.reviewShared, { exact: true }).waitFor();
+        await review(member).getByText(copy.reviewLease.readOnly, { exact: true }).waitFor();
+        await review(member).getByText(copy.reviewLease.watching.replace('{{name}}', 'Member A'), { exact: true }).waitFor();
+        assert.equal(await member.locator('#transaction-editor').count(), 0, 'Watcher cannot edit or post');
+        await owner.getByText(copy.ux.correctTotal, { exact: true }).click();
+        await owner.getByLabel(copy.reviewedTotal, { exact: true }).fill('9.10');
+        await review(member).getByText(new Intl.NumberFormat('en', { style: 'currency', currency: 'EUR' }).format(9.1), { exact: true }).waitFor();
+        await member.getByRole('button', { name: copy.reviewLease.request, exact: true }).click();
+        await owner.getByText(copy.reviewLease.requestReceived.replace('{{name}}', 'Member B'), { exact: true }).waitFor();
+        await owner.getByRole('button', { name: copy.reviewLease.release, exact: true }).click();
+        await review(owner).waitFor({ state: 'hidden' });
+        await member.getByRole('button', { name: copy.reviewLease.start, exact: true }).click();
+        await review(member).getByText(copy.reviewLease.editing, { exact: true }).waitFor();
         await member.getByTestId('receipt-account-select').getByText('Shared bank · EUR', { exact: true }).waitFor();
         await member.getByRole('group', { name: copy.ux.mobileSections })
             .getByRole('button', { name: copy.ux.allItemsTab, exact: true }).click();
         const resumedItem = member.locator('[data-receipt-item="' + itemKey + '"]');
         assert.equal(await resumedItem.getAttribute('data-receipt-checked'), 'true');
         await member.getByText(copy.ux.correctTotal, { exact: true }).click();
-        assert.equal(await member.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '9.00');
+        assert.equal(await member.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '9.10');
         await member.getByLabel(copy.reviewedTotal, { exact: true }).fill('8.90');
         await member.keyboard.press('Escape');
         await review(member).waitFor({ state: 'hidden' });
 
         await open(owner);
+        await review(owner).getByText(copy.reviewLease.editing, { exact: true }).waitFor();
         assert.equal(await owner.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '8.90');
         assert.equal(state.data.discountTargets[0], itemKey);
         assert.deepEqual(errors, []);

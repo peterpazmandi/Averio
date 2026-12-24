@@ -16,7 +16,7 @@ public sealed class PostReceiptHandler(ICurrentUser user, IHouseholdRepository h
 {
     public async Task<Guid> HandleAsync(Guid householdId, Guid receiptId, Guid expectedVersion,
         string currency, decimal reviewedTotal, CreateTransactionCommand command, CancellationToken ct,
-        IReadOnlyList<RememberReceiptCategory>? rememberCategoryRules = null)
+        IReadOnlyList<RememberReceiptCategory>? rememberCategoryRules = null, Guid? editorToken = null, Guid? expectedReviewVersion = null)
     {
         var userId = user.UserId ?? throw new AuthenticationFailedException();
         await using var tx = await uow.BeginTransactionAsync(ct);
@@ -42,6 +42,10 @@ public sealed class PostReceiptHandler(ICurrentUser user, IHouseholdRepository h
         }
         if (scan.Status != ReceiptScanStatus.Ready || scan.Version != expectedVersion
             || scan.ExpiresAt <= clock.GetUtcNow() || scan.DocumentDeletedAt is not null)
+            throw new ConflictException("receipt_changed", "Error_ReceiptChanged");
+        if (scan.SharedForReview && (editorToken is null || scan.ReviewEditorToken != editorToken
+            || scan.ReviewEditorMemberId != member.Id || scan.ReviewEditorUntil <= clock.GetUtcNow()
+            || scan.ReviewVersion != expectedReviewVersion))
             throw new ConflictException("receipt_changed", "Error_ReceiptChanged");
         if (command.HouseholdId != householdId || command.Kind != TransactionKind.Expense
             || !CurrencyCode.IsSupported(currency) || reviewedTotal <= 0
@@ -71,7 +75,7 @@ public sealed class PostReceiptHandler(ICurrentUser user, IHouseholdRepository h
         }
         // Compare-and-set also fences worker expiry/discard outside the household
         // lock. Failure rolls back ledger, aggregates, activity and allowance writes.
-        if (!await receipts.PostAsync(scan.Id, expectedVersion, id, fingerprint, clock.GetUtcNow(), ct))
+        if (!await receipts.PostAsync(scan.Id, expectedVersion, id, fingerprint, clock.GetUtcNow(), ct, member.Id, editorToken, expectedReviewVersion))
             throw new ConflictException("receipt_changed", "Error_ReceiptChanged");
         await tx.CommitAsync(ct);
         ReceiptMetrics.Confirmations.Add(1, new KeyValuePair<string, object?>("outcome", "posted"));

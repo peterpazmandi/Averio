@@ -58,9 +58,39 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
         => Visible(h,m).CountAsync(x => x.Status == ReceiptScanStatus.Ready && x.ExpiresAt > now, ct);
     public Task<ReceiptScan?> GetAsync(Guid h, Guid m, Guid id, CancellationToken ct)
         => Visible(h,m).SingleOrDefaultAsync(x => x.Id == id, ct);
+    // Each browser/editor has its own token. The row update arbitrates competing
+    // acquisitions, renewals and releases, including requests from the same user.
+    public async Task<bool> ChangeReviewLeaseAsync(Guid h, Guid m, Guid id, Guid token, string action, DateTimeOffset now, CancellationToken ct)
+    {
+        var ready = Visible(h, m).Where(x => x.Id == id && x.SharedForReview
+            && x.Status == ReceiptScanStatus.Ready && x.ExpiresAt > now && x.DocumentDeletedAt == null);
+        var active = ready.Where(x => x.ReviewEditorToken != null && x.ReviewEditorUntil > now
+            && db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == x.ReviewEditorMemberId && y.LeftAtUtc == null));
+        var owned = active.Where(x => x.ReviewEditorMemberId == m && x.ReviewEditorToken == token);
+        var until = now.AddSeconds(90);
+        return action switch
+        {
+            "acquire" => await ready.Where(x => x.ReviewEditorToken == null || x.ReviewEditorUntil <= now
+                || !db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == x.ReviewEditorMemberId && y.LeftAtUtc == null))
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReviewEditorMemberId, (Guid?)m)
+                    .SetProperty(x => x.ReviewEditorToken, (Guid?)token)
+                    .SetProperty(x => x.ReviewEditorUntil, (DateTimeOffset?)until)
+                    .SetProperty(x => x.ReviewRequestedByMemberId, (Guid?)null), ct) == 1,
+            "renew" => await owned.ExecuteUpdateAsync(s => s.SetProperty(x => x.ReviewEditorUntil, (DateTimeOffset?)until), ct) == 1,
+            "release" => await owned.ExecuteUpdateAsync(s => s.SetProperty(x => x.ReviewEditorMemberId, (Guid?)null)
+                .SetProperty(x => x.ReviewEditorToken, (Guid?)null).SetProperty(x => x.ReviewEditorUntil, (DateTimeOffset?)null)
+                .SetProperty(x => x.ReviewRequestedByMemberId, (Guid?)null), ct) == 1,
+            "request" => await active.Where(x => x.ReviewEditorToken != token)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReviewRequestedByMemberId, (Guid?)m), ct) == 1,
+            _ => false,
+        };
+    }
+
     public async Task<bool> SaveReviewAsync(Guid h, Guid m, Guid id, Guid scanVersion, Guid? expectedVersion,
-        string json, Guid nextVersion, DateTimeOffset now, CancellationToken ct)
+        string json, Guid nextVersion, DateTimeOffset now, CancellationToken ct, Guid? editorToken = null)
         => await db.Set<ReceiptScan>().Where(x => x.HouseholdId == h && (x.HouseholdMemberId == m || x.SharedForReview)
+                && (!x.SharedForReview || (editorToken != null && x.ReviewEditorMemberId == m
+                    && x.ReviewEditorToken == editorToken && x.ReviewEditorUntil > now))
                 && x.Id == id && x.Version == scanVersion && x.ReviewVersion == expectedVersion
                 && x.Status == ReceiptScanStatus.Ready && x.ExpiresAt > now && x.DocumentDeletedAt == null
                 && db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == m && y.LeftAtUtc == null)
@@ -76,6 +106,8 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
                 && db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == m && y.LeftAtUtc == null))
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.SharedForReview, shared)
                 .SetProperty(x => x.ReviewJson, reviewJson).SetProperty(x => x.ReviewVersion, reviewVersion)
+                .SetProperty(x => x.ReviewEditorMemberId, (Guid?)null).SetProperty(x => x.ReviewEditorToken, (Guid?)null)
+                .SetProperty(x => x.ReviewEditorUntil, (DateTimeOffset?)null).SetProperty(x => x.ReviewRequestedByMemberId, (Guid?)null)
                 .SetProperty(x => x.Version, Guid.NewGuid()).SetProperty(x => x.UpdatedAt, now), ct) == 1;
     public async Task<bool> DiscardAsync(Guid id, Guid version, DateTimeOffset now, CancellationToken ct)
         => await db.Set<ReceiptScan>().Where(x => x.Id == id && x.Version == version && x.Status != ReceiptScanStatus.Posted)
@@ -86,11 +118,18 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
                 .SetProperty(x => x.DraftJson, (string?)null).SetProperty(x => x.LeaseToken, (Guid?)null)
                 .SetProperty(x => x.ReviewJson, (string?)null).SetProperty(x => x.ReviewVersion, (Guid?)null)
                 .SetProperty(x => x.ReviewUpdatedAt, (DateTimeOffset?)null)
+                .SetProperty(x => x.ReviewEditorMemberId, (Guid?)null).SetProperty(x => x.ReviewEditorToken, (Guid?)null)
+                .SetProperty(x => x.ReviewEditorUntil, (DateTimeOffset?)null).SetProperty(x => x.ReviewRequestedByMemberId, (Guid?)null)
                 .SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null)
                 .SetProperty(x => x.Version, Guid.NewGuid()).SetProperty(x => x.UpdatedAt, now), ct) == 1;
-    public async Task<bool> PostAsync(Guid id, Guid version, Guid transactionId, string confirmationFingerprint, DateTimeOffset now, CancellationToken ct)
+    public async Task<bool> PostAsync(Guid id, Guid version, Guid transactionId, string confirmationFingerprint, DateTimeOffset now, CancellationToken ct,
+        Guid? reviewer = null, Guid? editorToken = null, Guid? expectedReviewVersion = null)
         => await db.Set<ReceiptScan>().Where(x => x.Id == id && x.Version == version
-                && x.Status == ReceiptScanStatus.Ready && x.ExpiresAt > now && x.DocumentDeletedAt == null)
+                && x.Status == ReceiptScanStatus.Ready && x.ExpiresAt > now && x.DocumentDeletedAt == null
+                && (!x.SharedForReview || (reviewer != null && editorToken != null && x.ReviewEditorMemberId == reviewer
+                    && x.ReviewEditorToken == editorToken && x.ReviewEditorUntil > now && x.ReviewVersion == expectedReviewVersion
+                    && db.HouseholdMembers.Any(m => m.HouseholdId == x.HouseholdId && m.Id == reviewer && m.LeftAtUtc == null)
+                    && db.HouseholdMembers.Any(m => m.HouseholdId == x.HouseholdId && m.Id == x.HouseholdMemberId && m.LeftAtUtc == null))))
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, ReceiptScanStatus.Posted)
                 .SetProperty(x => x.PostedTransactionId, transactionId).SetProperty(x => x.ConfirmationFingerprint, confirmationFingerprint)
                 // Only the new prefix is outside the legacy eight-day S3 lifecycle.
@@ -99,6 +138,8 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
                 .SetProperty(x => x.DraftJson, (string?)null)
                 .SetProperty(x => x.ReviewJson, (string?)null).SetProperty(x => x.ReviewVersion, (Guid?)null)
                 .SetProperty(x => x.ReviewUpdatedAt, (DateTimeOffset?)null)
+                .SetProperty(x => x.ReviewEditorMemberId, (Guid?)null).SetProperty(x => x.ReviewEditorToken, (Guid?)null)
+                .SetProperty(x => x.ReviewEditorUntil, (DateTimeOffset?)null).SetProperty(x => x.ReviewRequestedByMemberId, (Guid?)null)
                 .SetProperty(x => x.Version, Guid.NewGuid()).SetProperty(x => x.UpdatedAt, now), ct) == 1;
     public async Task<ReceiptScan?> ClaimAsync(DateTimeOffset now, CancellationToken ct)
     {
@@ -172,6 +213,8 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
                 .SetProperty(x => x.DraftJson, (string?)null).SetProperty(x => x.LeaseToken, (Guid?)null)
                 .SetProperty(x => x.ReviewJson, (string?)null).SetProperty(x => x.ReviewVersion, (Guid?)null)
                 .SetProperty(x => x.ReviewUpdatedAt, (DateTimeOffset?)null)
+                .SetProperty(x => x.ReviewEditorMemberId, (Guid?)null).SetProperty(x => x.ReviewEditorToken, (Guid?)null)
+                .SetProperty(x => x.ReviewEditorUntil, (DateTimeOffset?)null).SetProperty(x => x.ReviewRequestedByMemberId, (Guid?)null)
                 .SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null)
                 .SetProperty(x => x.Version, Guid.NewGuid()).SetProperty(x => x.UpdatedAt, now), ct) == 1;
     public async Task DeferCleanupAsync(Guid id, DateTimeOffset retryAt, CancellationToken ct)

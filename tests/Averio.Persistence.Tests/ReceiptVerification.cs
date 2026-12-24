@@ -105,6 +105,8 @@ internal static class ReceiptVerification
         ReceiptReviewState sharedReview;
         ReceiptReviewState memberReview;
         ReceiptReviewState firstReview;
+        var ownerToken = Guid.NewGuid();
+        var memberToken = Guid.NewGuid();
         using (var scope = provider.CreateScope())
         {
             var handler = Handler(scope.ServiceProvider);
@@ -113,6 +115,10 @@ internal static class ReceiptVerification
             await Reject<ConflictException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, null, reviewData), default));
             result = await handler.SetSharingAsync(f.HouseholdId, ready.Id, new(result.Version, true), default);
             Check(result.SharedForReview && result.CanManage, "uploader explicitly shares receipt");
+            Check((await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, ownerToken, "acquire", default)).CanEdit,
+                "first reviewer acquires lease");
+            Check(!(await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, Guid.NewGuid(), "acquire", default)).CanEdit,
+                "same user in another browser cannot acquire active lease");
             sharedReview = await handler.GetReviewAsync(f.HouseholdId, ready.Id, default);
             var saved = (JsonElement)sharedReview.Data!;
             Check(saved.GetProperty("accountId").GetString() == f.HouseholdAccountId.ToString(), "sharing retains the selected household account");
@@ -132,10 +138,26 @@ internal static class ReceiptVerification
                 "second member resumes the exact same persisted review revision and data");
             await Reject<NotFoundException>(() => handler.DiscardAsync(f.HouseholdId, ready.Id, result.Version, default));
             var sharedRevision = (await handler.GetReviewAsync(f.HouseholdId, ready.Id, default)).Version;
+            var blocked = await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, memberToken, "acquire", default);
+            Check(!blocked.CanEdit && blocked.ReviewerMemberId == f.OwnerMemberId, "second member is read-only");
             await Reject<ConflictException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id,
-                new(result.Version, firstReview.Version, reviewData), default));
+                new(result.Version, sharedRevision, reviewData), default, memberToken));
+            await Reject<ConflictException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id,
+                new(result.Version, sharedRevision, reviewData), default, ownerToken));
+            Check((await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, memberToken, "request", default)).RequestedByMemberId == f.MemberId,
+                "takeover request is visible to current reviewer");
+            user.UserId = f.OwnerUserId;
+            Check((await handler.ReviewPresenceAsync(f.HouseholdId, ready.Id, ownerToken, default)).RequestedByMemberId == f.MemberId,
+                "owner receives takeover request");
+            Check(!(await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, ownerToken, "release", default)).CanEdit,
+                "owner releases lease");
+            user.UserId = f.MemberUserId;
+            Check((await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, memberToken, "acquire", default)).CanEdit,
+                "second member acquires after release");
+            await Reject<ConflictException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id,
+                new(result.Version, firstReview.Version, reviewData), default, memberToken));
             memberReview = await handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, sharedRevision,
-                ReviewData(f.HouseholdAccountId, "Continued by member", includePrivateFields: false)), default);
+                ReviewData(f.HouseholdAccountId, "Continued by member", includePrivateFields: false)), default, memberToken);
         }
         user.UserId = f.OwnerUserId;
         using (var scope = provider.CreateScope())
@@ -145,6 +167,15 @@ internal static class ReceiptVerification
             Check(resumed.Version == memberReview.Version
                 && ((JsonElement)resumed.Data!).GetRawText() == ((JsonElement)memberReview.Data!).GetRawText(),
                 "uploader resumes the second member's saved corrections");
+            // A disconnected reviewer cannot keep the lease forever.
+            clock.Advance(TimeSpan.FromSeconds(91));
+            Check((await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, ownerToken, "acquire", default)).CanEdit,
+                "expired lease can be acquired by another member");
+            user.UserId = f.MemberUserId;
+            await Reject<ConflictException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id,
+                new(result.Version, resumed.Version, reviewData), default, memberToken));
+            user.UserId = f.OwnerUserId;
+            clock.Advance(TimeSpan.FromSeconds(-91));
             result = await handler.SetSharingAsync(f.HouseholdId, ready.Id, new(result.Version, false), default);
             _ = await handler.SaveReviewAsync(f.HouseholdId, ready.Id,
                 new(result.Version, resumed.Version, ReviewData(f.PrivateAccountId, "Private account review", "2")), default);

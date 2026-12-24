@@ -29,8 +29,21 @@ export function useNotificationLiveUpdates(userId: string) {
                 if (!disposed && status !== 401 && status !== 403) retry = setTimeout(start, 30_000);
             });
         };
+        const refreshReceipts = () => {
+            void queryClient.invalidateQueries({
+                predicate: query => query.queryKey[0] === 'receipts' && query.queryKey[1] === userId
+                    && (query.queryKey[3] === 'presence' || query.queryKey[3] === 'watch'),
+            });
+        };
+        const refreshReceiptInbox = () => {
+            void queryClient.invalidateQueries({
+                predicate: query => query.queryKey[0] === 'receipts' && query.queryKey[1] === userId,
+            });
+        };
         connection.on('NotificationChanged', refresh);
-        connection.onreconnected(refresh); // A reconnect may have missed an event.
+        connection.on('ReceiptReviewChanged', refreshReceipts);
+        connection.on('ReceiptInboxChanged', refreshReceiptInbox);
+        connection.onreconnected(() => { refresh(); refreshReceiptInbox(); }); // A reconnect may have missed an event.
         connection.onclose(() => {
             if (!disposed) retry = setTimeout(start, 30_000);
         });

@@ -22,6 +22,10 @@ public sealed class ReceiptScan
     public string? DraftJson { get; private set; }
     public string? ReviewJson { get; private set; }
     public bool SharedForReview { get; private set; }
+    public Guid? ReviewEditorMemberId { get; private set; }
+    public Guid? ReviewEditorToken { get; private set; }
+    public DateTimeOffset? ReviewEditorUntil { get; private set; }
+    public Guid? ReviewRequestedByMemberId { get; private set; }
     public Guid? ReviewVersion { get; private set; }
     public DateTimeOffset? ReviewUpdatedAt { get; private set; }
     public string? FailureCode { get; private set; }

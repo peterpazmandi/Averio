@@ -1873,10 +1873,26 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("posted_transaction_id");
 
+                    b.Property<Guid?>("ReviewEditorMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("review_editor_member_id");
+
+                    b.Property<Guid?>("ReviewEditorToken")
+                        .HasColumnType("uuid")
+                        .HasColumnName("review_editor_token");
+
+                    b.Property<DateTimeOffset?>("ReviewEditorUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("review_editor_until");
+
                     b.Property<string>("ReviewJson")
                         .HasMaxLength(262144)
                         .HasColumnType("character varying(262144)")
                         .HasColumnName("review_json");
+
+                    b.Property<Guid?>("ReviewRequestedByMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("review_requested_by_member_id");
 
                     b.Property<Guid?>("ReviewVersion")
                         .HasColumnType("uuid")
@@ -1932,6 +1948,8 @@ namespace Averio.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_receipt_confirmation_fingerprint", "confirmation_fingerprint IS NULL OR (status = 'Posted' AND confirmation_fingerprint ~ '^[0-9a-f]{64}$')");
 
                             t.HasCheckConstraint("ck_receipt_draft", "(status = 'Ready') = (draft_json IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_receipt_review_editor", "(review_editor_member_id IS NULL AND review_editor_token IS NULL AND review_editor_until IS NULL AND review_requested_by_member_id IS NULL) OR (status = 'Ready' AND shared_for_review AND review_editor_member_id IS NOT NULL AND review_editor_token IS NOT NULL AND review_editor_until IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_receipt_review", "(review_json IS NULL AND review_version IS NULL AND review_updated_at IS NULL) OR (status = 'Ready' AND review_json IS NOT NULL AND review_version IS NOT NULL AND review_updated_at IS NOT NULL)");
 
