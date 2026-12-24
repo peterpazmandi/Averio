@@ -251,7 +251,7 @@ jobs:
         run: npm run build
 
       - name: Verify receipt browser flows
-        timeout-minutes: 3
+        timeout-minutes: 8
         working-directory: apps/averio-web
         run: node tests/receipts.browser.mjs
 

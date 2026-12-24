@@ -84,7 +84,7 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
     });
     const updateSharing = useMutation({
         mutationFn: (scan: ReceiptScanResult) => receiptReviewApi.setSharing(householdId, scan.id, scan.version, !scan.sharedForReview),
-        onSuccess: async () => { setSharing(null); await refresh(); },
+        onSuccess: async result => { setSharing(null); setNotice(t(result.sharedForReview ? 'receipts.reviewShared' : 'receipts.reviewPrivate')); await refresh(); },
         onError: refresh,
     });
     const post = useMutation({
@@ -171,6 +171,7 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
         setReviewLoadError('');
         try {
             const state = await receiptReviewApi.get(householdId, scan.id);
+            receiptLog('review.loaded', { scanId: scan.id, status: (scan.sharedForReview ? 'shared' : 'private') + (state.data ? '.saved' : '.initial') });
             setSavedReview(state.data ?? undefined);
             setReviewRevision(state.version);
             post.reset(); setReview(scan);
@@ -266,6 +267,9 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
                 {scan.status === 'Ready' && scan.draft && <p className="text-lg font-bold">{scan.draft.total ?? '-'} {scan.draft.currency}</p>}
                 {['Queued', 'Processing'].includes(scan.status) && inbox.dataUpdatedAt - Date.parse(scan.createdAt) >= 120000 && <p className="text-xs text-amber-800 dark:text-amber-200">{t('receipts.overview.delayed')}</p>}
                 {scan.status === 'Ready' && <p className="text-sm">{t('receipts.expires', { date: new Date(scan.expiresAt).toLocaleDateString(i18n.resolvedLanguage ?? i18n.language) })}</p>}
+                {scan.status === 'Ready' && <p className={scan.sharedForReview ? 'text-xs font-semibold text-emerald-700 dark:text-emerald-300' : 'text-xs text-slate-600 dark:text-slate-300'}>
+                    {t(scan.sharedForReview ? 'receipts.reviewShared' : 'receipts.reviewPrivate')}
+                </p>}
                 {scan.status === 'Failed' && <div className="grid gap-2">
                     <p className="text-sm">{t(scan.failureCode === 'upload_interrupted' ? 'receipts.uploadInterrupted'
                         : ['provider_unavailable', 'attempts_exhausted', 'timeout', 'processing_failed'].includes(scan.failureCode ?? '') ? 'receipts.providerFailed' : 'receipts.failedHelp')}</p>
@@ -303,6 +307,9 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
         {review?.draft && <TransactionEditor key={review.id} userId={userId} householdId={householdId} transaction={null}
             receiptDraft={review.draft} savedReceiptReview={savedReview} receiptReviewRevision={reviewRevision}
             receiptReviewScanId={review.id} receiptScanVersion={review.version} sharedReceipt={review.sharedForReview}
+            onShareReceiptReview={review.canManage !== false && !review.sharedForReview ? () => {
+                updateSharing.reset(); setSharing(review); setReview(null);
+            } : undefined}
             receiptEvidence={<ReceiptEvidence householdId={householdId} scan={review} onMatch={() => setMatching(review.id)} />}
             receiptPhotoAction={review.imageAvailable ? <ReceiptPhoto householdId={householdId} scan={review} buttonOnly /> : undefined}
             receiptComparison={review.imageAvailable ? <ReceiptPhoto householdId={householdId} scan={review} comparison /> : undefined}

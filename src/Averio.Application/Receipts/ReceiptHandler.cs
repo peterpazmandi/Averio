@@ -209,12 +209,21 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
             foreach (var key in row.Select(x => x.Key).Where(key => !itemAllowed.Contains(key)).ToArray()) row.Remove(key);
             row["personalAmount"] = null;
         }
-        var accountId = enabling ? "" : node["accountId"]?.GetValue<string>() ?? "";
+        // Keep the selected household account when handing off a review. Never
+        // expose a personal or inaccessible account ID to the other reviewer.
+        var accountId = node["accountId"] is JsonValue accountValue && accountValue.TryGetValue<string>(out var value)
+            ? value ?? "" : "";
         if (accountId.Length > 0)
         {
-            if (!Guid.TryParse(accountId, out var accountGuid) || accountAccess is null
-                || (await accountAccess.GetVisibleByIdAsync(household, member, accountGuid, ct))?.Scope != AccountScope.Household)
-                throw Invalid();
+            var account = Guid.TryParse(accountId, out var accountGuid) && accountAccess is not null
+                ? await accountAccess.GetVisibleByIdAsync(household, member, accountGuid, ct) : null;
+            if (account?.Scope != AccountScope.Household)
+            {
+                if (!enabling) throw Invalid();
+                accountId = "";
+            }
+            else if (enabling && account.Status != AccountStatus.Active)
+                accountId = "";
         }
         node["accountId"] = accountId;
         node["visibility"] = "Household";

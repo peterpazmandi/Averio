@@ -23,7 +23,8 @@ internal static class ReceiptVerification
         using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
         var image = png.ToArray();
         ReceiptHandler Handler(IServiceProvider s) => new(user, s.GetRequiredService<IHouseholdRepository>(),
-            s.GetRequiredService<IReceiptRepository>(), new ReceiptImageNormalizer(), store, s.GetRequiredService<IUnitOfWork>(), options, clock, processing: signals);
+            s.GetRequiredService<IReceiptRepository>(), new ReceiptImageNormalizer(), store, s.GetRequiredService<IUnitOfWork>(), options, clock, processing: signals,
+            accountAccess: s.GetRequiredService<IAccountRepository>());
         ReceiptProcessor Processor(IServiceProvider s) => new(s.GetRequiredService<IReceiptRepository>(), store, extract, options, clock);
         async Task<ReceiptScanResult> Upload(Guid operation)
         { using var s = provider.CreateScope(); return await Handler(s.ServiceProvider).UploadAsync(f.HouseholdId, operation, new MemoryStream(image), default); }
@@ -89,12 +90,20 @@ internal static class ReceiptVerification
         var result = await Get(ready.Id);
         Check(await Usage() == initialUsage + 1, "successful extraction consumes one slot");
         Check(result.Status == "Ready" && result.Draft!.Total == "9.00" && result.Draft.Lines[1].Amount == "-1.00", "ready draft");
-        var reviewData = JsonSerializer.SerializeToElement(new {
-            accountId = "", merchant = "Reviewed shop", note = "", activityId = "", occurredOn = "2026-12-22",
-            receiptCurrency = "EUR", reviewedTotal = "9", visibility = "Household",
-            items = new[] { new { key = "line-one", description = "Bread", categoryId = "", amount = "9", personalAmount = (string?)null } },
-            selectedLabelIds = Array.Empty<string>(), checkedItems = new { }, discountTargets = new { }, discountEligibleItems = new { }
-        });
+        JsonElement ReviewData(Guid account, string merchant, string? personalAmount = null) =>
+            JsonSerializer.SerializeToElement(new {
+                accountId = account.ToString(), merchant, note = "Review note", activityId = "private-activity", occurredOn = "2026-12-22",
+                receiptCurrency = "EUR", reviewedTotal = "9", visibility = account == f.PrivateAccountId ? "Private" : "Household",
+                items = new[] { new { key = "line-one", description = "Corrected bread", categoryId = "category", amount = "9",
+                    personalAmount, discountAmount = "-1", receiptDiscountIndices = new[] { 0 } } },
+                selectedLabelIds = new[] { f.PrivateLabelId.ToString() },
+                checkedItems = new Dictionary<string, string> { ["line-one"] = "checked-signature" },
+                discountTargets = new Dictionary<string, string> { ["0"] = "line-one" },
+                discountEligibleItems = new Dictionary<string, string[]> { ["0"] = new[] { "line-one" } }
+            });
+        var reviewData = ReviewData(f.HouseholdAccountId, "Reviewed shop");
+        ReceiptReviewState sharedReview;
+        ReceiptReviewState memberReview;
         ReceiptReviewState firstReview;
         using (var scope = provider.CreateScope())
         {
@@ -104,24 +113,55 @@ internal static class ReceiptVerification
             await Reject<ConflictException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, null, reviewData), default));
             result = await handler.SetSharingAsync(f.HouseholdId, ready.Id, new(result.Version, true), default);
             Check(result.SharedForReview && result.CanManage, "uploader explicitly shares receipt");
+            sharedReview = await handler.GetReviewAsync(f.HouseholdId, ready.Id, default);
+            var saved = (JsonElement)sharedReview.Data!;
+            Check(saved.GetProperty("accountId").GetString() == f.HouseholdAccountId.ToString(), "sharing retains the selected household account");
+            Check(saved.GetProperty("activityId").GetString() == "" && saved.GetProperty("selectedLabelIds").GetArrayLength() == 0,
+                "sharing strips private associations");
+            foreach (var key in new[] { "merchant", "note", "occurredOn", "receiptCurrency", "reviewedTotal", "items", "checkedItems", "discountTargets", "discountEligibleItems" })
+                Check(saved.GetProperty(key).ToString() == reviewData.GetProperty(key).ToString(), $"sharing retains review field {key}");
         }
         user.UserId = f.MemberUserId;
         using (var scope = provider.CreateScope())
         {
             var handler = Handler(scope.ServiceProvider);
             Check((await handler.GetAsync(f.HouseholdId, ready.Id, default)).CanManage == false, "member can see shared receipt");
-            Check((await handler.GetReviewAsync(f.HouseholdId, ready.Id, default)).Data is not null, "member resumes saved review");
+            var resumed = await handler.GetReviewAsync(f.HouseholdId, ready.Id, default);
+            Check(resumed.Version == sharedReview.Version && resumed.UpdatedAt == sharedReview.UpdatedAt
+                && ((JsonElement)resumed.Data!).GetRawText() == ((JsonElement)sharedReview.Data!).GetRawText(),
+                "second member resumes the exact same persisted review revision and data");
             await Reject<NotFoundException>(() => handler.DiscardAsync(f.HouseholdId, ready.Id, result.Version, default));
             var sharedRevision = (await handler.GetReviewAsync(f.HouseholdId, ready.Id, default)).Version;
             await Reject<ConflictException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id,
                 new(result.Version, firstReview.Version, reviewData), default));
-            _ = await handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, sharedRevision, reviewData), default);
+            memberReview = await handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, sharedRevision,
+                ReviewData(f.HouseholdAccountId, "Continued by member")), default);
         }
         user.UserId = f.OwnerUserId;
         using (var scope = provider.CreateScope())
-            result = await Handler(scope.ServiceProvider).SetSharingAsync(f.HouseholdId, ready.Id, new(result.Version, false), default);
+        {
+            var handler = Handler(scope.ServiceProvider);
+            var resumed = await handler.GetReviewAsync(f.HouseholdId, ready.Id, default);
+            Check(resumed.Version == memberReview.Version
+                && ((JsonElement)resumed.Data!).GetRawText() == ((JsonElement)memberReview.Data!).GetRawText(),
+                "uploader resumes the second member's saved corrections");
+            result = await handler.SetSharingAsync(f.HouseholdId, ready.Id, new(result.Version, false), default);
+            _ = await handler.SaveReviewAsync(f.HouseholdId, ready.Id,
+                new(result.Version, resumed.Version, ReviewData(f.PrivateAccountId, "Private account review", "2")), default);
+            result = await handler.SetSharingAsync(f.HouseholdId, ready.Id, new(result.Version, true), default);
+            var sanitized = (JsonElement)(await handler.GetReviewAsync(f.HouseholdId, ready.Id, default)).Data!;
+            Check(sanitized.GetProperty("accountId").GetString() == "" && sanitized.GetProperty("visibility").GetString() == "Household"
+                && sanitized.GetProperty("items")[0].GetProperty("personalAmount").ValueKind == JsonValueKind.Null,
+                "private account and personal money are never shared");
+            Check(sanitized.GetProperty("checkedItems").GetProperty("line-one").GetString() == "checked-signature"
+                && sanitized.GetProperty("discountTargets").GetProperty("0").GetString() == "line-one",
+                "privacy sanitization preserves receipt progress");
+            result = await handler.SetSharingAsync(f.HouseholdId, ready.Id, new(result.Version, false), default);
+        }
         user.UserId = f.MemberUserId;
         await Reject<NotFoundException>(() => Get(ready.Id));
+        using (var scope = provider.CreateScope())
+            await Reject<NotFoundException>(() => Handler(scope.ServiceProvider).GetReviewAsync(f.HouseholdId, ready.Id, default));
         user.UserId = f.OwnerUserId;
         using (var scope = provider.CreateScope()) Check((await Handler(scope.ServiceProvider).ImageAsync(f.HouseholdId, ready.Id, default)).Length > 0, "authorized image");
         await Reject<ConflictException>(() => Discard(ready));

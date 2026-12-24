@@ -36,7 +36,7 @@ function path(householdId: string, scanId: string) {
 }
 
 export const receiptReviewApi = {
-    get: (householdId: string, scanId: string) => apiFetch<ReceiptReviewState>(path(householdId, scanId)),
+    get: (householdId: string, scanId: string) => apiFetch<ReceiptReviewState>(path(householdId, scanId), { cache: 'no-store' }),
     save: (householdId: string, scanId: string, scanVersion: string, expectedVersion: string | null, data: SavedReceiptReview) =>
         apiFetch<ReceiptReviewState>(path(householdId, scanId), {
             method: 'PUT', body: JSON.stringify({ scanVersion, expectedVersion, data }),

@@ -61,6 +61,7 @@ interface Props {
     receiptReviewScanId?: string;
     receiptScanVersion?: string;
     sharedReceipt?: boolean;
+    onShareReceiptReview?: () => void;
     receiptEvidence?: ReactNode;
     receiptPhotoAction?: ReactNode;
     receiptComparison?: ReactNode;
@@ -166,7 +167,7 @@ export function TransactionEditor({
     personalRelation,
     initialKind = 'Expense',
     receiptDraft, receiptEvidence, receiptPhotoAction, receiptComparison, onSaveReceipt, savedReceiptReview,
-    receiptReviewRevision, receiptReviewScanId, receiptScanVersion, sharedReceipt,
+    receiptReviewRevision, receiptReviewScanId, receiptScanVersion, sharedReceipt, onShareReceiptReview,
     recurringRule: initialRule,
     initialRecurring = false,
     initialReimbursement = false,
@@ -194,7 +195,8 @@ export function TransactionEditor({
     const [stopped, setStopped] = useState(initialRule?.isStopped ?? false);
     const [stopConsent, setStopConsent] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-    const busy = parentBusy || submitting || refundRefresh === 'pending';
+    const [closingReview, setClosingReview] = useState(false);
+    const busy = parentBusy || submitting || closingReview || refundRefresh === 'pending';
     const { t, i18n } = useTranslation();
     const queryClient = useQueryClient();
     const [receiptCurrency, setReceiptCurrency] = useState(savedReceiptReview?.receiptCurrency ?? receiptDraft?.currency ?? '');
@@ -270,7 +272,7 @@ export function TransactionEditor({
         && (a.visibility !== 'Private' || receiptBilling.data?.premium)) ? accountId : '') : accountId || writableAccounts[0]?.id || '';
     const account = writableAccounts.find(item => item.id === resolvedAccountId);
     const forcedVisibility: TransactionVisibility | undefined =
-        account?.visibility === 'Private'
+        sharedReceipt ? 'Household' : account?.visibility === 'Private'
             ? 'Private'
             : account?.scope === 'Household'
                 ? 'Household'
@@ -455,26 +457,32 @@ export function TransactionEditor({
     const reviewVersion = useRef(receiptReviewRevision ?? null);
     const reviewQueue = useRef<Promise<void>>(Promise.resolve());
     const reviewPayload = receiptReviewScanId ? JSON.stringify({
-        accountId, merchant, note, activityId, occurredOn, receiptCurrency, reviewedTotal, visibility,
+        accountId, merchant, note, activityId, occurredOn, receiptCurrency, reviewedTotal, visibility: sharedReceipt ? 'Household' : visibility,
         items, selectedLabelIds, checkedItems, discountTargets, discountEligibleItems,
     }) : '';
     const lastSavedPayload = useRef(reviewPayload);
     const latestPayload = useRef(reviewPayload);
     useEffect(() => { latestPayload.current = reviewPayload; }, [reviewPayload]);
     const saveReview = useCallback((payload: string): Promise<void> => {
-        if (!receiptReviewScanId || !receiptScanVersion || reviewSavingDisabled.current || payload === lastSavedPayload.current)
+        if (!receiptReviewScanId || !receiptScanVersion || reviewSavingDisabled.current)
             return reviewQueue.current;
-        if (reviewConflict.current) return Promise.reject(new Error('Receipt review was changed elsewhere.'));
-        setReviewSaveState('saving');
+        // A queued save may still change lastSavedPayload. Compare only after
+        // earlier writes settle, including when a user reverts an edit.
         const next = reviewQueue.current.then(async () => {
-            if (payload === lastSavedPayload.current) return;
+            if (reviewConflict.current) throw new Error('Receipt review was changed elsewhere.');
+            if (reviewSavingDisabled.current) return;
+            if (payload === lastSavedPayload.current) {
+                if (latestPayload.current === payload && reviewVersion.current) setReviewSaveState('saved');
+                return;
+            }
+            setReviewSaveState('saving');
             const result = await receiptReviewApi.save(householdId, receiptReviewScanId, receiptScanVersion,
                 reviewVersion.current, JSON.parse(payload) as SavedReceiptReview);
             reviewVersion.current = result.version;
             lastSavedPayload.current = payload;
             if (latestPayload.current === payload) setReviewSaveState('saved');
         }).catch(reason => {
-            if (reason instanceof ApiError && reason.status === 409) {
+            if (reviewConflict.current || reason instanceof ApiError && reason.status === 409) {
                 reviewConflict.current = true;
                 setReviewSaveState('conflict');
             } else setReviewSaveState('failed');
@@ -488,12 +496,15 @@ export function TransactionEditor({
         const timer = window.setTimeout(() => { void saveReview(reviewPayload).catch(() => undefined); }, 600);
         return () => window.clearTimeout(timer);
     }, [receiptReviewScanId, reviewPayload, saveReview]);
-    async function dismissReview() {
-        if (!receiptReviewScanId) { onCancel(); return; }
+    async function dismissReview(afterSave = onCancel) {
+        if (closingReview) return;
+        if (!receiptReviewScanId) { afterSave(); return; }
         (document.activeElement as HTMLElement | null)?.blur();
+        setClosingReview(true);
         await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-        try { await saveReview(latestPayload.current); onCancel(); }
+        try { await saveReview(latestPayload.current); afterSave(); }
         catch { setReviewSaveState(reviewConflict.current ? 'conflict' : 'failed'); }
+        finally { setClosingReview(false); }
     }
     async function refreshAfterRefund(origin: 'refund' | 'payment' = 'refund', outcomeUnknown = false) {
         if (!transaction) return;
@@ -868,6 +879,13 @@ export function TransactionEditor({
                 <p className="text-xs min-[601px]:text-sm">{formatDateInput(occurredOn, language) || t('receipts.ux.checkDate')} · {account?.name || t('receipts.ux.chooseAccount')}</p>
                 <p className="hidden font-semibold min-[601px]:block">{t('receipts.reviewedTotal')}: {reviewedTotal || '—'} {receiptCurrency}</p>
                 <p className="hidden text-xs min-[601px]:block">{t(effectiveVisibility === 'Private' ? 'transactionManagement.private' : 'transactionManagement.household')}</p>
+                {receiptReviewScanId && <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className={sharedReceipt ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-slate-600 dark:text-slate-300'}>
+                        {t(sharedReceipt ? 'receipts.reviewShared' : 'receipts.reviewPrivate')}
+                    </span>
+                    {onShareReceiptReview && <AverioButton disabled={busy || reviewSaveState === 'conflict'}
+                        onClick={() => void dismissReview(onShareReceiptReview)}>{t('receipts.saveAndShareReview')}</AverioButton>}
+                </div>}
                 <nav aria-label={t('receipts.review')} className="mt-1 hidden flex-wrap items-center gap-2 min-[601px]:flex">
                     <AverioButton onClick={() => jumpToReceiptSection(receiptDetailsHeading.current)}>{t('receipts.ux.jumpDetails')}</AverioButton>
                     <AverioButton onClick={() => jumpToReceiptSection(receiptItemsHeading.current)}>{t('receipts.ux.jumpItems')}</AverioButton>
