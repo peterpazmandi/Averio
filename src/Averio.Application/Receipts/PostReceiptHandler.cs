@@ -43,6 +43,8 @@ public sealed class PostReceiptHandler(ICurrentUser user, IHouseholdRepository h
         if (scan.Status != ReceiptScanStatus.Ready || scan.Version != expectedVersion
             || scan.ExpiresAt <= clock.GetUtcNow() || scan.DocumentDeletedAt is not null)
             throw new ConflictException("receipt_changed", "Error_ReceiptChanged");
+        if (scan.ReviewVersion != expectedReviewVersion)
+            throw new ConflictException("receipt_changed", "Error_ReceiptChanged");
         if (scan.SharedForReview && (editorToken is null || scan.ReviewEditorToken != editorToken
             || scan.ReviewEditorMemberId != member.Id || scan.ReviewEditorUntil <= clock.GetUtcNow()
             || scan.ReviewVersion != expectedReviewVersion))

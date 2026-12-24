@@ -29,7 +29,7 @@ test('receipt inbox separates history, keeps failures actionable and deduplicate
     assert.equal(receiptInboxRows(scans, true, 'Ready').length, 0);
     assert.equal(receiptPageSize, 10);
 });
-const { assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, suggestReceiptCategory, suggestReceiptDiscountItem } = load('../src/features/receipts/receiptReview.ts', {
+const { assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, receiptAllocationChanged, suggestReceiptCategory, suggestReceiptDiscountItem } = load('../src/features/receipts/receiptReview.ts', {
     '../../shared/money/decimalAmount': money,
 });
 
@@ -316,3 +316,17 @@ test('AI names prefill edit fields without replacing original evidence or breaki
     assert.equal(receiptItems({ lines: [{ ...item, suggestedDescription: null }] })[0].description, 'TS DHUS');
 });
 
+
+test('changing a gross price after voucher allocation requires reallocation', () => {
+    const voucher = [{ amount: '-200' }];
+    const targets = [{ kind: 'receipt', eligibleItems: [0, 1] }];
+    const original = assignReceiptDiscounts([{ amount: '1000' }, { amount: '1000' }], voucher, targets, '1800', 'HUF');
+    assert.ok(original);
+    assert.equal(receiptAllocationChanged(original, assignReceiptDiscounts(original, voucher, targets, '1800', 'HUF')), false);
+    const edited = original.map((item, index) => index === 0 ? { ...item, amount: '1900' } : item);
+    const proposal = assignReceiptDiscounts(edited, voucher, targets, '2800', 'HUF');
+    assert.ok(proposal);
+    assert.equal(receiptAllocationChanged(edited, proposal), true);
+    assert.equal(proposal[0].amount, '1867');
+    assert.equal(proposal[1].amount, '933');
+});

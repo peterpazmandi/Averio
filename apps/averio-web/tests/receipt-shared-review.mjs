@@ -11,6 +11,7 @@ export async function verifySharedReceiptReview(browser, url, copy) {
     let revision = 0;
     let lease = null;
     let requestedBy = null;
+    let reservedFor = null;
     let state = { version: null, data: null, updatedAt: null };
     const scan = isOwner => ({
         id: 'shared-review', status: 'Ready', version: scanVersion, attempts: 1,
@@ -44,14 +45,17 @@ export async function verifySharedReceiptReview(browser, url, copy) {
                 const caller = isOwner ? 'owner' : 'member';
                 if (request.method() === 'PUT') {
                     const { action } = request.postDataJSON();
-                    if (action === 'acquire' && !lease) lease = { caller, token };
+                    if (action === 'acquire' && !lease && (!reservedFor || reservedFor === caller)) { lease = { caller, token }; reservedFor = null; }
                     if (action === 'release' && lease?.caller === caller && lease?.token === token) {
                         lease = null; requestedBy = null;
                     }
-                    if (action === 'request' && lease && lease.token !== token) requestedBy = caller;
+                    if (action === 'request' && lease && lease.token !== token && !requestedBy) requestedBy = caller;
+                    if (action === 'handover' && lease?.caller === caller && lease?.token === token && requestedBy) {
+                        reservedFor = requestedBy; requestedBy = null; lease = null;
+                    }
                 }
                 return json({ reviewerMemberId: lease?.caller ?? null, expiresAt: lease ? new Date(Date.now() + 90_000).toISOString() : null,
-                    requestedByMemberId: requestedBy, canEdit: !!lease && lease.caller === caller && lease.token === token });
+                    requestedByMemberId: requestedBy, reservedForMemberId: reservedFor, canEdit: !!lease && lease.caller === caller && lease.token === token });
             }
             if (path.endsWith('/receipt-scans/shared-review/review')) {
                 if (!isOwner && !shared) return fail(404);
@@ -134,8 +138,9 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         await review(member).getByText(new Intl.NumberFormat('en', { style: 'currency', currency: 'EUR' }).format(9.1), { exact: true }).waitFor();
         await member.getByRole('button', { name: copy.reviewLease.request, exact: true }).click();
         await owner.getByText(copy.reviewLease.requestReceived.replace('{{name}}', 'Member B'), { exact: true }).waitFor();
-        await owner.getByRole('button', { name: copy.reviewLease.release, exact: true }).click();
+        await owner.getByRole('button', { name: copy.reviewLease.handover, exact: true }).click();
         await review(owner).waitFor({ state: 'hidden' });
+        await member.getByText(copy.reviewLease.reservedForYou, { exact: true }).waitFor();
         await member.getByRole('button', { name: copy.reviewLease.start, exact: true }).click();
         await review(member).getByText(copy.reviewLease.editing, { exact: true }).waitFor();
         await member.getByTestId('receipt-account-select').getByText('Shared bank · EUR', { exact: true }).waitFor();

@@ -97,7 +97,8 @@ export function assignReceiptDiscounts<T extends DiscountedReceiptItem>(
         const amount = normalizeReceiptAmount(item.amount);
         const previousDiscount = normalizeReceiptAmount(item.discountAmount || '0');
         if (amount === null || previousDiscount === null || (previousDiscount !== '0' && !previousDiscount.startsWith('-'))) return null;
-        proposal.push({ ...item, amount: previousDiscount === '0' ? item.amount : subtractDecimalAmounts(amount, previousDiscount),
+        const gross = subtractDecimalAmounts(amount, previousDiscount);
+        proposal.push({ ...item, amount: gross, originalAmount: gross,
             discountAmount: '', productDiscountAmount: '', receiptDiscountAmount: '',
             receiptDiscountIndices: [] as number[], receiptLevelDiscountIndices: [] as number[] });
     }
@@ -196,3 +197,26 @@ export function suggestReceiptCategory(description: string, categories: readonly
     return matches.length === 1 ? matches[0] : undefined;
 }
 
+
+type ReviewCheckItem = DiscountedReceiptItem & { key: string; description: string; categoryId: string };
+
+export function receiptItemCheckSignature(item: ReviewCheckItem, currency: string) {
+    return JSON.stringify([item.description, item.categoryId, item.amount, currency,
+        item.receiptDiscountIndices, item.receiptLevelDiscountIndices, item.receiptDiscountAmount]);
+}
+
+export function receiptItemChecked(item: ReviewCheckItem, currency: string, checked: Record<string, string>) {
+    const amount = normalizeReceiptAmount(item.amount);
+    const gross = normalizeReceiptAmount(item.originalAmount || '');
+    const valid = amount !== null && !amount.startsWith('-') && (amount !== '0'
+        || (gross !== null && gross !== '0' && normalizeReceiptAmount(item.discountAmount || '') === '-' + gross));
+    return valid && !!item.description.trim() && !!item.categoryId && checked[item.key] === receiptItemCheckSignature(item, currency);
+}
+
+export function receiptAllocationChanged(items: readonly DiscountedReceiptItem[], proposal: readonly DiscountedReceiptItem[] | null) {
+    if (!proposal || items.length !== proposal.length) return true;
+    const signature = (item: DiscountedReceiptItem) => [normalizeReceiptAmount(item.amount),
+        normalizeReceiptAmount(item.discountAmount || '0'), normalizeReceiptAmount(item.receiptDiscountAmount || '0'),
+        normalizeReceiptAmount(item.productDiscountAmount || '0')];
+    return items.some((item, index) => JSON.stringify(signature(item)) !== JSON.stringify(signature(proposal[index])));
+}

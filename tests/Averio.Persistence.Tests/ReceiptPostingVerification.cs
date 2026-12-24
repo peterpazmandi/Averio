@@ -77,6 +77,18 @@ internal static class ReceiptPostingVerification
         var ready = await Draft();
         Check(await ReadyCount() == ownerReadyBefore + 1, "owner's Ready receipt was not counted");
         var before = await Fingerprint();
+        var privateRevision = Guid.NewGuid();
+        using (var scope = provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE receipt_scans SET review_json = { "{}" }, review_version = {privateRevision}, review_updated_at = {now} WHERE id = {ready.Id}");
+        }
+        await Reject<ConflictException>(() => Post(ready));
+        using (var scope = provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE receipt_scans SET review_json = NULL, review_version = NULL, review_updated_at = NULL WHERE id = {ready.Id}");
+        }
         user.UserId = f.MemberUserId;
         Check(await ReadyCount() == memberReadyBefore, "private receipt leaked into another member's badge");
         await Reject<NotFoundException>(() => Post(ready));

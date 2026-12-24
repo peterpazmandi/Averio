@@ -3,6 +3,7 @@ import type { ReceiptScanResult } from '../../shared/api/generated';
 
 // Editor state is a view model, never a trusted transaction or ledger input.
 export interface SavedReceiptReview {
+    schemaVersion?: 1;
     accountId: string;
     merchant: string;
     note: string;
@@ -36,16 +37,17 @@ export interface ReceiptReviewPresence {
     expiresAt: string | null;
     requestedByMemberId: string | null;
     canEdit: boolean;
+    reservedForMemberId?: string | null;
 }
 
-export type ReceiptReviewLeaseAction = 'acquire' | 'renew' | 'release' | 'request';
+export type ReceiptReviewLeaseAction = 'acquire' | 'renew' | 'release' | 'request' | 'handover';
 
 function path(householdId: string, scanId: string) {
     return `/api/v1/households/${encodeURIComponent(householdId)}/receipt-scans/${encodeURIComponent(scanId)}/review`;
 }
 
 export const receiptReviewApi = {
-    get: (householdId: string, scanId: string) => apiFetch<ReceiptReviewState>(path(householdId, scanId), { cache: 'no-store' }),
+    get: (householdId: string, scanId: string, signal?: AbortSignal) => apiFetch<ReceiptReviewState>(path(householdId, scanId), { cache: 'no-store', signal }),
     save: (householdId: string, scanId: string, scanVersion: string, expectedVersion: string | null, data: SavedReceiptReview, token?: string | null) =>
         apiFetch<ReceiptReviewState>(path(householdId, scanId), {
             method: 'PUT', body: JSON.stringify({ scanVersion, expectedVersion, data }),

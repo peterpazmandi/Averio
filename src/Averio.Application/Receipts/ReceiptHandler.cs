@@ -15,7 +15,7 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
     IReceiptRepository receipts, IReceiptImageNormalizer images, IReceiptDocumentStore documents,
     IUnitOfWork uow, ReceiptOptions options, TimeProvider clock, ReceiptCategorization? categorization = null,
     ILogger<ReceiptHandler>? logger = null, IReceiptProcessingSignal? processing = null, IHouseholdEntitlements? entitlements = null,
-    IAccountRepository? accountAccess = null)
+    IAccountRepository? accountAccess = null, ILabelRepository? labelAccess = null)
 {
     private readonly IHouseholdEntitlements access = entitlements ?? new HouseholdEntitlements(new(), options, clock);
     private readonly ILogger<ReceiptHandler> log = logger ?? NullLogger<ReceiptHandler>.Instance;
@@ -136,7 +136,9 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
         var rows = await receipts.ListAsync(household, member, skip, ct);
         log.LogDebug("Receipt inbox polled: Count={Count}, Skip={Skip}, Queued={Queued}, Processing={Processing}, TraceId={TraceId}", rows.Count, skip, rows.Count(x => x.Status == ReceiptScanStatus.Queued), rows.Count(x => x.Status == ReceiptScanStatus.Processing), Activity.Current?.TraceId.ToString());
         var duplicates = await receipts.DuplicateHashesAsync(household, member, rows.Select(x => x.ContentHash).Distinct().ToArray(), clock.GetUtcNow(), ct);
-        var mapped = rows.Select(x => Map(x) with { PossibleDuplicate = duplicates.Contains(x.ContentHash), CanManage = x.HouseholdMemberId == member }).ToArray();
+        var mapped = rows.Select(x => Map(x) with { PossibleDuplicate = duplicates.Contains(x.ContentHash) || (x.Status == ReceiptScanStatus.Ready
+            && rows.Any(y => y.Id != x.Id && y.Status == ReceiptScanStatus.Ready && y.ExpiresAt > clock.GetUtcNow()
+                && ReceiptReviewValidation.Similar(x, y))), CanManage = x.HouseholdMemberId == member }).ToArray();
         return categorization is null ? mapped : await categorization.ApplyAsync(household, mapped, ct);
     }
     public async Task<int> CountReadyAsync(Guid household, CancellationToken ct)
@@ -148,11 +150,11 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
     {
         var scan = await Find(household, id, ct);
         var member = await Authorize(household, ct);
-        var duplicates = scan.HouseholdMemberId == member
-            ? await receipts.DuplicateHashesAsync(household, member, [scan.ContentHash], clock.GetUtcNow(), ct)
-            : (IReadOnlySet<string>)new HashSet<string>();
-        var match = duplicates.Contains(scan.ContentHash)
-            ? await receipts.FindDuplicateAsync(household, member, scan.Id, scan.ContentHash, clock.GetUtcNow(), ct) : null;
+        var match = await receipts.FindDuplicateAsync(household, member, scan.Id, scan.ContentHash, clock.GetUtcNow(), ct);
+        if (match is null && scan.Status == ReceiptScanStatus.Ready)
+            match = (await receipts.ListAsync(household, member, 0, ct))
+                .FirstOrDefault(candidate => candidate.Id != scan.Id && candidate.Status == ReceiptScanStatus.Ready
+                    && candidate.ExpiresAt > clock.GetUtcNow() && ReceiptReviewValidation.Similar(scan, candidate));
         var mapped = Map(scan) with { PossibleDuplicate = match is not null, MatchingReceiptId = match?.Id, CanManage = scan.HouseholdMemberId == member };
         return categorization is null ? mapped : (await categorization.ApplyAsync(household, [mapped], ct))[0];
     }
@@ -173,6 +175,8 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
         var active = scan.ReviewEditorToken is not null && scan.ReviewEditorUntil > clock.GetUtcNow()
             && h.Members.Any(x => x.Id == scan.ReviewEditorMemberId && x.LeftAtUtc == null);
         if (!active) return new(null, null, null, false);
+        if (scan.ReviewEditorToken == Guid.Empty)
+            return new(null, scan.ReviewEditorUntil, null, false, scan.ReviewEditorMemberId);
         var owns = token != Guid.Empty && scan.ReviewEditorMemberId == member.Id && scan.ReviewEditorToken == token;
         return new(scan.ReviewEditorMemberId, scan.ReviewEditorUntil,
             h.Members.Any(x => x.Id == scan.ReviewRequestedByMemberId && x.LeftAtUtc == null)
@@ -181,7 +185,7 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
 
     public async Task<ReceiptReviewPresence> ChangeReviewPresenceAsync(Guid household, Guid id, Guid token, string action, CancellationToken ct)
     {
-        if (token == Guid.Empty || action is not ("acquire" or "renew" or "release" or "request")) throw Invalid();
+        if (token == Guid.Empty || action is not ("acquire" or "renew" or "release" or "request" or "handover")) throw Invalid();
         var member = await Authorize(household, ct);
         _ = await ReviewPresenceAsync(household, id, token, ct);
         await receipts.ChangeReviewLeaseAsync(household, member, id, token, action, clock.GetUtcNow(), ct);
@@ -205,12 +209,26 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
         if (request.ScanVersion == Guid.Empty || request.ExpectedVersion == Guid.Empty
             || request.Data.ValueKind != JsonValueKind.Object) throw Invalid();
         var scan = await receipts.GetAsync(household, member, id, ct) ?? throw new NotFoundException("receipt", id);
-        var json = scan.SharedForReview ? await SharedReviewJson(household, member, request.Data, false, ct) : request.Data.GetRawText();
+        if (request.Data.GetRawText().Length > 131072) throw Invalid();
+        var validated = ReceiptReviewValidation.Validate(request.Data, scan.DraftJson);
+        var selected = validated.GetProperty("accountId").GetString();
+        if (!string.IsNullOrEmpty(selected) && (!Guid.TryParse(selected, out var selectedId)
+            || accountAccess is null || await accountAccess.GetVisibleByIdAsync(household, member, selectedId, ct) is null))
+            throw Invalid();
+        var json = scan.SharedForReview ? await SharedReviewJson(household, member, validated, false, ct) : validated.GetRawText();
         if (json.Length > 131072) throw Invalid();
         var now = clock.GetUtcNow();
         var next = Guid.NewGuid();
         if (!await receipts.SaveReviewAsync(household, member, id, request.ScanVersion,
-                request.ExpectedVersion, json, next, now, ct, editorToken)) throw Conflict();
+                request.ExpectedVersion, json, next, now, ct, editorToken))
+        {
+            var current = await receipts.GetAsync(household, member, id, ct);
+            if (current is null || current.Version != request.ScanVersion || current.Status != ReceiptScanStatus.Ready
+                || current.ExpiresAt <= now || !JsonNode.DeepEquals(JsonNode.Parse(current.ReviewJson ?? "null"), JsonNode.Parse(json)) || current.ReviewVersion is null
+                || (current.SharedForReview && (editorToken is null || current.ReviewEditorMemberId != member
+                    || current.ReviewEditorToken != editorToken || current.ReviewEditorUntil <= now))) throw Conflict();
+            return new(current.ReviewVersion, JsonSerializer.Deserialize<JsonElement>(json), current.ReviewUpdatedAt);
+        }
         return new(next, JsonSerializer.Deserialize<JsonElement>(json), now);
     }
     public async Task<ReceiptScanResult> SetSharingAsync(Guid household, Guid id, SetReceiptSharingRequest request, CancellationToken ct)
@@ -237,7 +255,7 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
     {
         var node = JsonNode.Parse(data.GetRawText()) as JsonObject;
         if (node is null || node["items"] is not JsonArray items || items.Count is < 1 or > 100) throw Invalid();
-        var allowed = new HashSet<string> { "accountId", "merchant", "note", "activityId", "occurredOn", "receiptCurrency", "reviewedTotal", "visibility", "items", "selectedLabelIds", "checkedItems", "discountTargets", "discountEligibleItems" };
+        var allowed = new HashSet<string> { "schemaVersion", "accountId", "merchant", "note", "activityId", "occurredOn", "receiptCurrency", "reviewedTotal", "visibility", "items", "selectedLabelIds", "checkedItems", "discountTargets", "discountEligibleItems" };
         foreach (var key in node.Select(x => x.Key).Where(key => !allowed.Contains(key)).ToArray()) node.Remove(key);
         foreach (var item in items)
         {
@@ -265,7 +283,13 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
         node["accountId"] = accountId;
         node["visibility"] = "Household";
         node["activityId"] = "";
-        if (enabling) node["selectedLabelIds"] = new JsonArray();
+        IReadOnlyList<Averio.Domain.Labels.Label> applicable = labelAccess is null ? [] : await labelAccess.GetApplicableAsync(household,
+            Guid.TryParse(accountId, out var selectedAccount) ? selectedAccount : null, ct);
+        var allowedLabels = applicable.Select(label => label.Id).ToHashSet();
+        if (node["selectedLabelIds"] is JsonArray labels)
+            node["selectedLabelIds"] = new JsonArray(labels.Where(label => Guid.TryParse(label?.GetValue<string>(), out var id)
+                && allowedLabels.Contains(id)).Select(label => label!.DeepClone()).ToArray());
+        else node["selectedLabelIds"] = new JsonArray();
         return node.ToJsonString();
     }
     public async Task<byte[]> ImageAsync(Guid household, Guid id, CancellationToken ct)

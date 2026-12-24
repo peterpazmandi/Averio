@@ -22,9 +22,11 @@ export function useNotificationLiveUpdates(userId: string) {
                     && query.queryKey[2] !== 'preferences',
             });
         };
+        const setReceiptConnection = (connected: boolean) => queryClient.setQueryData(['receipt-realtime', userId], connected);
+        setReceiptConnection(false);
         const start = () => {
             if (disposed) return;
-            void connection.start().catch((error: unknown) => {
+            void connection.start().then(() => { if (!disposed) { setReceiptConnection(true); refresh(); refreshReceiptInbox(); } }).catch((error: unknown) => {
                 const status = (error as { statusCode?: number })?.statusCode;
                 if (!disposed && status !== 401 && status !== 403) retry = setTimeout(start, 30_000);
             });
@@ -32,7 +34,7 @@ export function useNotificationLiveUpdates(userId: string) {
         const refreshReceipts = () => {
             void queryClient.invalidateQueries({
                 predicate: query => query.queryKey[0] === 'receipts' && query.queryKey[1] === userId
-                    && (query.queryKey[3] === 'presence' || query.queryKey[3] === 'watch'),
+                    && (query.queryKey[3] === 'presence' || query.queryKey[3] === 'watch' || query.queryKey[3] === 'overview'),
             });
         };
         const refreshReceiptInbox = () => {
@@ -43,13 +45,16 @@ export function useNotificationLiveUpdates(userId: string) {
         connection.on('NotificationChanged', refresh);
         connection.on('ReceiptReviewChanged', refreshReceipts);
         connection.on('ReceiptInboxChanged', refreshReceiptInbox);
-        connection.onreconnected(() => { refresh(); refreshReceiptInbox(); }); // A reconnect may have missed an event.
+        connection.onreconnecting(() => setReceiptConnection(false));
+        connection.onreconnected(() => { setReceiptConnection(true); refresh(); refreshReceiptInbox(); }); // A reconnect may have missed an event.
         connection.onclose(() => {
+            if (!disposed) setReceiptConnection(false);
             if (!disposed) retry = setTimeout(start, 30_000);
         });
         start();
         return () => {
             disposed = true;
+            setReceiptConnection(false);
             if (retry) clearTimeout(retry);
             void connection.stop();
         };

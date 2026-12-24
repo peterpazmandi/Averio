@@ -34,7 +34,7 @@ public sealed record ReceiptReviewState(Guid? Version, object? Data, DateTimeOff
 public sealed record SaveReceiptReviewRequest(Guid ScanVersion, Guid? ExpectedVersion, JsonElement Data);
 // UI session token is never returned to another reviewer. All times are server UTC.
 public sealed record ReceiptReviewPresence(Guid? ReviewerMemberId, DateTimeOffset? ExpiresAt,
-    Guid? RequestedByMemberId, bool CanEdit);
+    Guid? RequestedByMemberId, bool CanEdit, Guid? ReservedForMemberId = null);
 public sealed record SetReceiptSharingRequest(Guid ExpectedVersion, bool Shared);
 public interface IReceiptImageNormalizer { Task<byte[]> NormalizeAsync(Stream input, CancellationToken ct); }
 public interface IReceiptDocumentStore

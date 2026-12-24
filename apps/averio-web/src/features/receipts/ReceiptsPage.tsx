@@ -21,6 +21,8 @@ import { receiptKeys, receiptQueries, receiptsApi } from './receiptQueries';
 import { receiptReviewApi } from './receiptReviewApi';
 import type { SavedReceiptReview } from './receiptReviewApi';
 import { ReceiptReviewWatcher } from './ReceiptReviewWatcher';
+import { ApiError } from '../../shared/api/ApiError';
+import { ReceiptReviewOverview } from './ReceiptReviewOverview';
 
 const pending = new Set(['Uploading', 'Queued', 'Processing']);
 
@@ -44,15 +46,18 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
     const [reviewToken, setReviewToken] = useState<string | null>(null);
     const [watch, setWatch] = useState<{ scan: ReceiptScanResult; token: string } | null>(null);
     const [leaseLost, setLeaseLost] = useState(false);
+    const [renewFailed, setRenewFailed] = useState(false);
     const activeScanId = review?.sharedForReview && reviewToken ? review.id : '';
     const presenceKey = receiptKeys.presence(userId, householdId, activeScanId, reviewToken ?? '');
     const presence = useQuery({
         queryKey: presenceKey,
         enabled: !!activeScanId && !!reviewToken && !leaseLost,
         queryFn: ({ signal }) => receiptReviewApi.presence(householdId, activeScanId, reviewToken!, signal),
-        retry: false, refetchInterval: 10_000,
+        retry: false, refetchInterval: query => query.state.status === 'error' ? 3_000 : 15_000,
     });
-    const lostEditingAccess = !!activeScanId && (leaseLost || presence.isError || presence.data?.canEdit === false);
+    const terminalPresenceError = presence.error instanceof ApiError && [401, 403, 404, 409].includes(presence.error.status);
+    const lostEditingAccess = !!activeScanId && (leaseLost || terminalPresenceError || presence.data?.canEdit === false);
+    const reconnecting = !!activeScanId && !lostEditingAccess && (renewFailed || presence.isError);
     useEffect(() => {
         if (!activeScanId || !reviewToken || lostEditingAccess) return;
         let disposed = false;
@@ -64,12 +69,17 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
                 if (disposed) return;
                 cache.setQueryData(receiptKeys.presence(userId, householdId, activeScanId, reviewToken), next);
                 if (!next.canEdit) setLeaseLost(true);
-            }).catch(() => { if (!disposed) setLeaseLost(true); }).finally(() => { renewing = false; });
-        }, 30_000);
+                setRenewFailed(false);
+            }).catch(error => {
+                if (disposed) return;
+                if (error instanceof ApiError && [401, 403, 404, 409].includes(error.status)) setLeaseLost(true);
+                else setRenewFailed(true);
+            }).finally(() => { renewing = false; });
+        }, reconnecting ? 3_000 : 30_000);
         // Normal dialog dismissal releases explicitly after flushing autosave.
         // On a crash, navigation or suspended tab the server lease expires.
         return () => { disposed = true; window.clearInterval(timer); };
-    }, [activeScanId, reviewToken, lostEditingAccess, householdId, userId, cache]);
+    }, [activeScanId, reviewToken, lostEditingAccess, reconnecting, householdId, userId, cache]);
     const [loadingReviewId, setLoadingReviewId] = useState<string | null>(null);
     const [manual, setManual] = useState<ReceiptScanResult | null>(null);
     const [matching, setMatching] = useState<string | null>(null);
@@ -211,6 +221,10 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
         let token: string | null = null;
         let acquired = false;
         try {
+            // Revalidate even a private list entry before opening; sharing can
+            // have changed on a different device.
+            scan = await receiptsApi.apiV1HouseholdsHouseholdIdReceiptScansIdGet({ householdId, id: scan.id });
+            if (scan.status !== 'Ready' || !scan.draft) throw new Error('Review unavailable');
             if (scan.sharedForReview) {
                 token = existingToken ?? crypto.randomUUID();
                 const current = await receiptReviewApi.changePresence(householdId, scan.id, token, 'acquire');
@@ -228,7 +242,7 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
             receiptLog('review.loaded', { scanId: scan.id, status: (scan.sharedForReview ? 'shared' : 'private') + (state.data ? '.saved' : '.initial') });
             setSavedReview(state.data ?? undefined);
             setReviewRevision(state.version);
-            setReviewToken(token); setLeaseLost(false); setWatch(null);
+            setReviewToken(token); setLeaseLost(false); setRenewFailed(false); setWatch(null);
             post.reset(); setReview(scan);
         } catch {
             if (acquired && token) void receiptReviewApi.changePresence(householdId, scan.id, token, 'release').catch(() => undefined);
@@ -238,10 +252,18 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
         finally { setLoadingReviewId(null); }
     }
 
+    async function handOverReview() {
+        if (!review || !reviewToken) return;
+        const result = await receiptReviewApi.changePresence(householdId, review.id, reviewToken, 'handover');
+        if (result.canEdit) throw new Error(t('receipts.reviewLease.requestFailed'));
+        setReview(null); setReviewToken(null); setLeaseLost(false); setRenewFailed(false);
+        void refresh();
+    }
+
     function closeReview() {
         const scan = review;
         const token = reviewToken;
-        setReview(null); setReviewToken(null); setLeaseLost(false);
+        setReview(null); setReviewToken(null); setLeaseLost(false); setRenewFailed(false);
         if (scan?.sharedForReview && token) {
             void receiptReviewApi.changePresence(householdId, scan.id, token, 'release').catch(() => {
                 // A stale release must never remove another reviewer's lease.
@@ -343,6 +365,7 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
                 {scan.status === 'Ready' && <p className={scan.sharedForReview ? 'text-xs font-semibold text-emerald-700 dark:text-emerald-300' : 'text-xs text-slate-600 dark:text-slate-300'}>
                     {t(scan.sharedForReview ? 'receipts.reviewShared' : 'receipts.reviewPrivate')}
                 </p>}
+                {scan.status === 'Ready' && scan.draft && <ReceiptReviewOverview userId={userId} householdId={householdId} scan={scan} />}
                 {scan.status === 'Failed' && <div className="grid gap-2">
                     <p className="text-sm">{t(scan.failureCode === 'upload_interrupted' ? 'receipts.uploadInterrupted'
                         : ['provider_unavailable', 'attempts_exhausted', 'timeout', 'processing_failed'].includes(scan.failureCode ?? '') ? 'receipts.providerFailed' : 'receipts.failedHelp')}</p>
@@ -386,6 +409,7 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
             receiptDraft={review.draft} savedReceiptReview={savedReview} receiptReviewRevision={reviewRevision}
             receiptReviewScanId={review.id} receiptScanVersion={review.version} sharedReceipt={review.sharedForReview}
             receiptReviewToken={reviewToken} receiptReviewLeaseLost={lostEditingAccess}
+            receiptReviewReconnecting={reconnecting} onHandOverReview={handOverReview}
             receiptReviewRequestedBy={presence.data?.requestedByMemberId ?? null}
             onShareReceiptReview={review.canManage !== false && !review.sharedForReview ? () => {
                 updateSharing.reset(); setSharing(review); setReview(null);

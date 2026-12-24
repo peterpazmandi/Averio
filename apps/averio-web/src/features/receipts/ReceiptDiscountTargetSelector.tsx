@@ -111,7 +111,7 @@ function TargetDialog({ items, discounts, targets, eligible, index, reviewedTota
                 {exceedsPrice && <p className="text-red-700 dark:text-red-300">{t('receipts.ux.discountExceedsPrice')}</p>}
             </div>}
             <AverioButton onClick={onDismiss}>{t('common.actions.close')}</AverioButton>
-            <AverioButton variant="primary" disabled={!validSelection || busy} onClick={() => { onTarget(selected); onDismiss(); }}>
+            <AverioButton variant="primary" disabled={!validSelection || busy || exceedsPrice} onClick={() => { onTarget(selected); onDismiss(); }}>
                 {t('receipts.ux.confirmDiscountTarget')}
             </AverioButton>
         </>}>
@@ -120,21 +120,21 @@ function TargetDialog({ items, discounts, targets, eligible, index, reviewedTota
                 <strong className="min-w-0 wrap-anywhere text-slate-900 dark:text-slate-100">{discount.description}</strong>
                 <strong className="text-emerald-800 dark:text-emerald-200">{money(discount.amount)}</strong>
             </div>
-            <AverioInput type="search" aria-label={t('receipts.ux.searchItems')} placeholder={t('receipts.ux.searchItemsPlaceholder')}
+            <AverioInput type="search" disabled={busy} aria-label={t('receipts.ux.searchItems')} placeholder={t('receipts.ux.searchItemsPlaceholder')}
                 value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} />
             <div role="group" aria-label={t('receipts.ux.discountFilter')} className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-                {(['all', 'none', 'discounted'] as const).map(value => <button key={value} type="button" aria-pressed={filter === value}
+                {(['all', 'none', 'discounted'] as const).map(value => <button key={value} type="button" disabled={busy} aria-pressed={filter === value}
                     onClick={() => setFilter(value)} className={'min-h-11 min-w-0 rounded-lg px-1 py-1 text-xs font-semibold wrap-anywhere focus-visible:outline-2 focus-visible:outline-primary-500 '
                     + (filter === value ? 'bg-white text-emerald-800 shadow-sm dark:bg-slate-950 dark:text-emerald-200' : 'text-slate-600 dark:text-slate-300')}>
                     {t(value === 'all' ? 'receipts.ux.allItemsTab' : value === 'none' ? 'receipts.ux.noOtherDiscounts' : 'receipts.ux.discountedItems')}
                 </button>)}
             </div>
-            <button type="button" data-discount-target={receiptDiscountScope} aria-pressed={selected === receiptDiscountScope}
+            <button type="button" disabled={busy} data-discount-target={receiptDiscountScope} aria-pressed={selected === receiptDiscountScope}
                 className={choiceClass(selected === receiptDiscountScope)} onClick={() => setSelected(receiptDiscountScope)}>
                 <span className="flex min-w-0 items-center gap-2 font-semibold"><ConceptIcon name="receipt" />{t('receipts.ux.wholeReceipt')}</span>
                 {selected === receiptDiscountScope && <ConceptIcon name="check" />}
             </button>
-            {selected !== '' && <AverioButton onClick={() => setSelected('')}>{t('receipts.ux.clearDiscountTarget')}</AverioButton>}
+            {selected !== '' && <AverioButton disabled={busy} onClick={() => setSelected('')}>{t('receipts.ux.clearDiscountTarget')}</AverioButton>}
             <div className="grid min-w-0 gap-2">
                 {visible.map(({ item, i, others }) => {
                     const amount = normalizeReceiptAmount(item.amount);
@@ -142,7 +142,7 @@ function TargetDialog({ items, discounts, targets, eligible, index, reviewedTota
                     const gross = amount !== null && tracked !== null ? subtractDecimalAmounts(amount, tracked) : null;
                     const active = selected === item.key;
                     return <div key={item.key} className={'min-w-0 rounded-xl border ' + (active ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-700')}>
-                        <button type="button" data-discount-item-index={i} data-discount-target={item.key} aria-pressed={active}
+                        <button type="button" disabled={busy} data-discount-item-index={i} data-discount-target={item.key} aria-pressed={active}
                             onClick={() => setSelected(item.key)} className="flex w-full min-w-0 items-start gap-2 rounded-xl p-3 text-left text-slate-900 focus-visible:outline-2 focus-visible:outline-primary-500 dark:text-slate-100">
                             <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{i + 1}.</span>
                             <span className="grid min-w-0 flex-1 gap-1">

@@ -24,7 +24,7 @@ internal static class ReceiptVerification
         var image = png.ToArray();
         ReceiptHandler Handler(IServiceProvider s) => new(user, s.GetRequiredService<IHouseholdRepository>(),
             s.GetRequiredService<IReceiptRepository>(), new ReceiptImageNormalizer(), store, s.GetRequiredService<IUnitOfWork>(), options, clock, processing: signals,
-            accountAccess: s.GetRequiredService<IAccountRepository>());
+            accountAccess: s.GetRequiredService<IAccountRepository>(), labelAccess: s.GetRequiredService<ILabelRepository>());
         ReceiptProcessor Processor(IServiceProvider s) => new(s.GetRequiredService<IReceiptRepository>(), store, extract, options, clock);
         async Task<ReceiptScanResult> Upload(Guid operation)
         { using var s = provider.CreateScope(); return await Handler(s.ServiceProvider).UploadAsync(f.HouseholdId, operation, new MemoryStream(image), default); }
@@ -110,9 +110,11 @@ internal static class ReceiptVerification
         using (var scope = provider.CreateScope())
         {
             var handler = Handler(scope.ServiceProvider);
+            await Reject<BusinessRuleException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id,
+                new(result.Version, null, JsonSerializer.SerializeToElement(new { items = "invalid" })), default));
             firstReview = await handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, null, reviewData), default);
             Check((await handler.GetReviewAsync(f.HouseholdId, ready.Id, default)).Data is not null, "review survives another request");
-            await Reject<ConflictException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, null, reviewData), default));
+            Check((await handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, null, reviewData), default)).Version == firstReview.Version, "retry of acknowledged state is idempotent");
             result = await handler.SetSharingAsync(f.HouseholdId, ready.Id, new(result.Version, true), default);
             Check(result.SharedForReview && result.CanManage, "uploader explicitly shares receipt");
             Check((await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, ownerToken, "acquire", default)).CanEdit,
@@ -149,8 +151,10 @@ internal static class ReceiptVerification
             user.UserId = f.OwnerUserId;
             Check((await handler.ReviewPresenceAsync(f.HouseholdId, ready.Id, ownerToken, default)).RequestedByMemberId == f.MemberId,
                 "owner receives takeover request");
-            Check(!(await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, ownerToken, "release", default)).CanEdit,
-                "owner releases lease");
+            var handedOver = await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, ownerToken, "handover", default);
+            Check(!handedOver.CanEdit && handedOver.ReservedForMemberId == f.MemberId, "owner reserves handover for requester");
+            Check(!(await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, Guid.NewGuid(), "acquire", default)).CanEdit,
+                "old reviewer cannot steal reserved handover");
             user.UserId = f.MemberUserId;
             Check((await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, memberToken, "acquire", default)).CanEdit,
                 "second member acquires after release");

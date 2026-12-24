@@ -31,12 +31,12 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
                     || (x.Status == ReceiptScanStatus.Processing
                         && (x.Attempts < ReceiptOptions.MaxAttempts || x.LeaseUntil > now))))), ct);
     public async Task<IReadOnlySet<string>> DuplicateHashesAsync(Guid h, Guid m, string[] hashes, DateTimeOffset now, CancellationToken ct)
-        => (await Owned(h, m).Where(x => hashes.Contains(x.ContentHash)
+        => (await Visible(h, m).Where(x => hashes.Contains(x.ContentHash)
                 && (x.Status == ReceiptScanStatus.Posted || (x.ExpiresAt > now
                     && (x.Status == ReceiptScanStatus.Queued || x.Status == ReceiptScanStatus.Processing || x.Status == ReceiptScanStatus.Ready))))
             .GroupBy(x => x.ContentHash).Where(g => g.Count() > 1).Select(g => g.Key).ToListAsync(ct)).ToHashSet();
     public Task<ReceiptScan?> FindDuplicateAsync(Guid h, Guid m, Guid id, string hash, DateTimeOffset now, CancellationToken ct)
-        => Owned(h, m).Where(x => x.Id != id && x.ContentHash == hash
+        => Visible(h, m).Where(x => x.Id != id && x.ContentHash == hash
                 && (x.Status == ReceiptScanStatus.Posted || (x.ExpiresAt > now
                     && (x.Status == ReceiptScanStatus.Queued || x.Status == ReceiptScanStatus.Processing || x.Status == ReceiptScanStatus.Ready))))
             .OrderByDescending(x => x.Status == ReceiptScanStatus.Posted).ThenBy(x => x.CreatedAt).ThenBy(x => x.Id)
@@ -71,6 +71,7 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
         return action switch
         {
             "acquire" => await ready.Where(x => x.ReviewEditorToken == null || x.ReviewEditorUntil <= now
+                || (x.ReviewEditorToken == Guid.Empty && x.ReviewEditorMemberId == m)
                 || !db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == x.ReviewEditorMemberId && y.LeftAtUtc == null))
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReviewEditorMemberId, (Guid?)m)
                     .SetProperty(x => x.ReviewEditorToken, (Guid?)token)
@@ -80,7 +81,15 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
             "release" => await owned.ExecuteUpdateAsync(s => s.SetProperty(x => x.ReviewEditorMemberId, (Guid?)null)
                 .SetProperty(x => x.ReviewEditorToken, (Guid?)null).SetProperty(x => x.ReviewEditorUntil, (DateTimeOffset?)null)
                 .SetProperty(x => x.ReviewRequestedByMemberId, (Guid?)null), ct) == 1,
-            "request" => await active.Where(x => x.ReviewEditorToken != token)
+            "handover" => await owned.Where(x => x.ReviewRequestedByMemberId != null
+                    && db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == x.ReviewRequestedByMemberId && y.LeftAtUtc == null))
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReviewEditorMemberId, x => x.ReviewRequestedByMemberId)
+                    .SetProperty(x => x.ReviewEditorToken, (Guid?)Guid.Empty)
+                    .SetProperty(x => x.ReviewEditorUntil, (DateTimeOffset?)now.AddSeconds(30))
+                    .SetProperty(x => x.ReviewRequestedByMemberId, (Guid?)null), ct) == 1,
+            "request" => await active.Where(x => x.ReviewEditorToken != token && x.ReviewEditorToken != Guid.Empty
+                    && (x.ReviewRequestedByMemberId == null || x.ReviewRequestedByMemberId == m
+                        || !db.HouseholdMembers.Any(y => y.HouseholdId == h && y.Id == x.ReviewRequestedByMemberId && y.LeftAtUtc == null)))
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReviewRequestedByMemberId, (Guid?)m), ct) == 1,
             _ => false,
         };
@@ -126,6 +135,7 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
         Guid? reviewer = null, Guid? editorToken = null, Guid? expectedReviewVersion = null)
         => await db.Set<ReceiptScan>().Where(x => x.Id == id && x.Version == version
                 && x.Status == ReceiptScanStatus.Ready && x.ExpiresAt > now && x.DocumentDeletedAt == null
+                && x.ReviewVersion == expectedReviewVersion
                 && (!x.SharedForReview || (reviewer != null && editorToken != null && x.ReviewEditorMemberId == reviewer
                     && x.ReviewEditorToken == editorToken && x.ReviewEditorUntil > now && x.ReviewVersion == expectedReviewVersion
                     && db.HouseholdMembers.Any(m => m.HouseholdId == x.HouseholdId && m.Id == reviewer && m.LeftAtUtc == null)

@@ -12,7 +12,7 @@ import { getCategoryDisplayName } from '../transactions/categoryLocalization';
 import { receiptKeys } from './receiptQueries';
 import { receiptReviewApi } from './receiptReviewApi';
 import type { SavedReceiptReview } from './receiptReviewApi';
-import { normalizeReceiptAmount, receiptItems } from './receiptReview';
+import { normalizeReceiptAmount, receiptItems, receiptItemChecked } from './receiptReview';
 import { receiptDiscountScope } from './ReceiptDiscountTargetSelector';
 
 interface Props {
@@ -33,15 +33,16 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
     const { t, i18n } = useTranslation();
     const cache = useQueryClient();
     const key = receiptKeys.watch(userId, householdId, scan.id, token);
+    const realtime = useQuery({ queryKey: ['receipt-realtime', userId], queryFn: () => Promise.resolve(false), enabled: false });
     const review = useQuery({
         queryKey: key,
         queryFn: async ({ signal }) => {
             const presence = await receiptReviewApi.presence(householdId, scan.id, token, signal);
-            const state = await receiptReviewApi.get(householdId, scan.id);
+            const state = await receiptReviewApi.get(householdId, scan.id, signal);
             return { presence, state };
         },
         retry: false,
-        refetchInterval: 5_000,
+        refetchInterval: realtime.data ? 15_000 : 5_000,
     });
     const owners = useQuery(accountsQueries.ownerOptions(userId, householdId));
     const accounts = useQuery(accountsQueries.list(userId, householdId));
@@ -56,8 +57,9 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
     const reviewerName = presence?.reviewerMemberId === memberId && memberId
         ? t('receipts.reviewLease.reviewerYou')
         : owners.data?.members.find(member => member.householdMemberId === presence?.reviewerMemberId)?.displayName;
-    const isRequested = request.isSuccess && presence?.reviewerMemberId !== null
-        && (!memberId || presence?.requestedByMemberId === memberId);
+    const isRequested = !!memberId && presence?.requestedByMemberId === memberId;
+    const reservedForMe = !!memberId && presence?.reservedForMemberId === memberId;
+    const reservedForOther = !!presence?.reservedForMemberId && !reservedForMe;
     const draft = scan.draft;
     const currency = saved?.receiptCurrency ?? draft?.currency ?? '';
     const language = i18n.resolvedLanguage ?? i18n.language;
@@ -67,9 +69,7 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
     };
     const items: SavedReceiptReview['items'] = saved?.items
         ?? (draft ? receiptItems(draft).map((item, index) => ({ ...item, key: 'initial-' + index, personalAmount: null })) : []);
-    const checked = (item: SavedReceiptReview['items'][number]) => !!saved && !!item.categoryId
-        && saved.checkedItems[item.key] === JSON.stringify([item.description, item.categoryId, item.amount, currency,
-            item.receiptDiscountIndices, item.receiptLevelDiscountIndices, item.receiptDiscountAmount]);
+    const checked = (item: SavedReceiptReview['items'][number]) => !!saved && receiptItemChecked(item, currency, saved.checkedItems);
     const checkedCount = items.filter(checked).length;
     const accountName = accounts.data?.find(account => account.id === saved?.accountId)?.name;
     const discounts = draft?.lines.filter(line => line.kind === 'Discount') ?? [];
@@ -77,10 +77,10 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
     return <AverioDialog open wide compactActions title={t('receipts.review')} closeLabel={t('common.actions.close')}
         onDismiss={onClose} busy={loading} actions={<>
             <AverioButton disabled={loading} onClick={onClose}>{t('common.actions.close')}</AverioButton>
-            {available && !presence.reviewerMemberId && <AverioButton variant="primary" disabled={loading} onClick={onStart}>
+            {available && !presence.reviewerMemberId && !reservedForOther && <AverioButton variant="primary" disabled={loading} onClick={onStart}>
                 {t('receipts.reviewLease.start')}
             </AverioButton>}
-            {available && presence.reviewerMemberId && <AverioButton disabled={loading || request.isPending || isRequested}
+            {available && presence.reviewerMemberId && <AverioButton disabled={loading || request.isPending || isRequested || !!presence.requestedByMemberId}
                 onClick={() => request.mutate()}>{t(isRequested ? 'receipts.reviewLease.requested' : 'receipts.reviewLease.request')}</AverioButton>}
         </>}>
         {review.isPending && <p role="status">{t('receipts.reviewLease.waiting')}</p>}
@@ -94,7 +94,7 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
                         <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
                         {presence.reviewerMemberId
                             ? reviewerName ? t('receipts.reviewLease.watching', { name: reviewerName }) : t('receipts.reviewLease.watchingUnknown')
-                            : t('receipts.reviewLease.free')}
+                            : t(reservedForMe ? 'receipts.reviewLease.reservedForYou' : reservedForOther ? 'receipts.reviewLease.reservedForOther' : 'receipts.reviewLease.free')}
                     </div>
                     <p className="text-xs">{t('receipts.reviewLease.readOnly')}</p>
                 </div>
@@ -106,6 +106,8 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
                 <progress className="h-2 w-full accent-emerald-500" max={Math.max(items.length, 1)} value={checkedCount}
                     aria-label={t('receipts.reviewLease.progress', { checked: checkedCount, total: items.length })} />
                 <p className="text-xs">{t('receipts.reviewLease.progress', { checked: checkedCount, total: items.length })}</p>
+                <p className="text-xs">{t('receipts.reviewLease.categoriesProgress', { checked: items.filter(item => !!item.categoryId).length, total: items.length })}</p>
+                {discounts.length > 0 && <p className="text-xs">{t('receipts.reviewLease.discountsProgress', { checked: discounts.filter((_, i) => items.some(item => item.receiptDiscountIndices?.includes(i))).length, total: discounts.length })}</p>}
                 {photoAction}
             </AverioCard>
             <ul className="grid gap-2">
