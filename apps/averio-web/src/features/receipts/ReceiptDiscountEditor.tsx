@@ -5,7 +5,6 @@ import { formatDecimalAmount, negateDecimalAmount, subtractDecimalAmounts, sumDe
 import { normalizeReceiptAmount } from './receiptReview';
 
 import { ReceiptDiscountTargetSelector, receiptDiscountScope } from './ReceiptDiscountTargetSelector';
-export { receiptDiscountScope } from './ReceiptDiscountTargetSelector';
 
 interface Item {
     key: string;

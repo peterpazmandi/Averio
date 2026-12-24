@@ -101,7 +101,15 @@ function TargetDialog({ items, discounts, targets, eligible, index, reviewedTota
     const choiceClass = (active: boolean) => 'flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border p-3 text-left text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:text-slate-100 '
         + (active ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40' : 'border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800');
     return <AverioDialog open animated dismissOnBackdrop title={t('receipts.ux.discountPickerTitle')} closeLabel={t('common.actions.close')}
-        onDismiss={onDismiss} busy={busy} actions={<>
+        onDismiss={onDismiss} busy={busy} compactActions actions={<>
+            {chosen && net !== null && <div role="status" className="grid w-full min-w-0 gap-1 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 dark:border-emerald-900 dark:bg-emerald-950/30">
+                <strong className="wrap-anywhere">{chosen.description}</strong>
+                <div className="flex flex-wrap justify-between gap-2">
+                    <span>{t(beforeVouchers ? 'receipts.ux.productNetPreview' : 'receipts.ux.discountNetPreview')}</span>
+                    <strong className={exceedsPrice ? 'text-red-700 dark:text-red-300' : 'text-emerald-800 dark:text-emerald-200'}>{money(net)}</strong>
+                </div>
+                {exceedsPrice && <p className="text-red-700 dark:text-red-300">{t('receipts.ux.discountExceedsPrice')}</p>}
+            </div>}
             <AverioButton onClick={onDismiss}>{t('common.actions.close')}</AverioButton>
             <AverioButton variant="primary" disabled={!validSelection || busy} onClick={() => { onTarget(selected); onDismiss(); }}>
                 {t('receipts.ux.confirmDiscountTarget')}
@@ -126,6 +134,7 @@ function TargetDialog({ items, discounts, targets, eligible, index, reviewedTota
                 <span className="flex min-w-0 items-center gap-2 font-semibold"><ConceptIcon name="receipt" />{t('receipts.ux.wholeReceipt')}</span>
                 {selected === receiptDiscountScope && <ConceptIcon name="check" />}
             </button>
+            {selected !== '' && <AverioButton onClick={() => setSelected('')}>{t('receipts.ux.clearDiscountTarget')}</AverioButton>}
             <div className="grid min-w-0 gap-2">
                 {visible.map(({ item, i, others }) => {
                     const amount = normalizeReceiptAmount(item.amount);
@@ -156,15 +165,6 @@ function TargetDialog({ items, discounts, targets, eligible, index, reviewedTota
                 })}
                 {!visible.length && <p role="status" className="py-2 text-sm">{t('receipts.ux.noSearchResults')}</p>}
             </div>
-            {chosen && net !== null && <div role="status" className="grid gap-1 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 dark:border-emerald-900 dark:bg-emerald-950/30">
-                <strong className="wrap-anywhere">{chosen.description}</strong>
-                <div className="flex flex-wrap justify-between gap-2">
-                    <span>{t(beforeVouchers ? 'receipts.ux.productNetPreview' : 'receipts.ux.discountNetPreview')}</span>
-                    <strong className={exceedsPrice ? 'text-red-700 dark:text-red-300' : 'text-emerald-800 dark:text-emerald-200'}>{money(net)}</strong>
-                </div>
-                {exceedsPrice && <p className="text-red-700 dark:text-red-300">{t('receipts.ux.discountExceedsPrice')}</p>}
-            </div>}
-            {selected !== '' && <AverioButton onClick={() => setSelected('')}>{t('receipts.ux.clearDiscountTarget')}</AverioButton>}
         </div>
     </AverioDialog>;
 }
