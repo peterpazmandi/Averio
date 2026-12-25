@@ -12,7 +12,7 @@ builder.Services.AddLocalization(options => options.ResourcesPath = "Resources")
 builder.Services.AddAuthentication();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddApplication();
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration, allowLocalReceiptStorage: builder.Environment.IsDevelopment());
 builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(3) });
 builder.Services.AddScoped<Averio.Application.Notifications.INotificationChangePublisher, WorkerNotificationChangePublisher>();
 builder.Services.AddScoped<ICurrentUser, WorkerCurrentUser>();

@@ -24,6 +24,7 @@ var checks = new (string Name, Action Run)[]
     ("Money manager XLSX import validation", ImportChecks.Run),
     ("YNAB register import validation", YnabImportChecks.Run),
     ("receipt quotas, UTC resets, retention and metrics", ReceiptRolloutChecks.Run),
+    ("development-only receipt storage and path isolation", () => LocalReceiptStorageChecks.RunAsync().GetAwaiter().GetResult()),
     ("household entitlements and unlimited receipt grants", HouseholdEntitlementChecks.Run),
     ("subscription lifecycle, payer and billing consent", SubscriptionLifecycleChecks.Run),
     ("Stripe signatures, environment isolation and CSRF boundary", StripeBillingChecks.Run),

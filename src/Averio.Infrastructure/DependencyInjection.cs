@@ -18,7 +18,7 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration, bool allowLocalReceiptStorage = false)
     {
         var connectionString = configuration.GetConnectionString("AverioDatabase");
 
@@ -151,7 +151,7 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordResetRequestThrottle, PasswordResetRequestThrottle>();
         services.AddSingleton<IResendEmailVerificationThrottle, ResendEmailVerificationThrottle>();
 
-        Receipts.ReceiptServices.AddReceiptServices(services, configuration);
+        Receipts.ReceiptServices.AddReceiptServices(services, configuration, allowLocalReceiptStorage);
         ConfigureEmail(services, configuration);
 
         services.AddScoped<Averio.Application.Imports.IXlsxImportReader, Imports.MoneyManagerXlsxReader>();
