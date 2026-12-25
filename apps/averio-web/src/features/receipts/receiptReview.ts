@@ -1,4 +1,5 @@
 import type { ReceiptDraft } from '../../shared/api/generated';
+import type { SavedReceiptReview } from './receiptReviewApi';
 import { fromScaledDecimal, normalizeBalanceInput, subtractDecimalAmounts, sumDecimalAmounts, toScaledDecimal } from '../../shared/money/decimalAmount';
 
 // Compare printed evidence, never AI-renamed descriptions. Require two meaningful
@@ -218,4 +219,79 @@ export function receiptAllocationChanged(items: readonly DiscountedReceiptItem[]
         normalizeReceiptAmount(item.discountAmount || '0'), normalizeReceiptAmount(item.receiptDiscountAmount || '0'),
         normalizeReceiptAmount(item.productDiscountAmount || '0')];
     return items.some((item, index) => JSON.stringify(signature(item)) !== JSON.stringify(signature(proposal[index])));
+}
+
+// Resolve the same pending discount targets and voucher eligibility for the
+// editor and its observers. A selected target is not an applied discount.
+export function receiptDiscountReview<T extends ReviewCheckItem & { originalDescription?: string; isReceiptDeposit?: boolean }>(
+    items: readonly T[], discounts: readonly { description: string; amount: string | null }[],
+    targets: Record<number, string>, eligible: Record<number, string[]>, total: string, currency: string, manual = false,
+) {
+    const wholeReceipt = '__receipt__';
+    const hasAssignedDiscounts = items.some(item => item.discountAmount);
+    const canAssignDiscounts = discounts.length > 0 && (manual || hasAssignedDiscounts || !receiptReconciles(total, items));
+    const appliedDiscountTarget = (index: number) => items.some(item => item.receiptLevelDiscountIndices?.includes(index))
+        ? wholeReceipt : items.find(item => item.receiptDiscountIndices?.includes(index))?.key ?? '';
+    const discountTarget = (index: number) => targets[index] ?? (appliedDiscountTarget(index)
+        || (!manual ? items[suggestReceiptDiscountItem(discounts[index].description, items)]?.key : '') || '');
+    const discountEligibility = (index: number) => (eligible[index] ?? (appliedDiscountTarget(index) === wholeReceipt
+        ? items.filter(item => item.receiptLevelDiscountIndices?.includes(index)).map(item => item.key)
+        : items.filter(item => !item.isReceiptDeposit).map(item => item.key))).filter(key => items.some(item => item.key === key));
+    const discountProposal = canAssignDiscounts ? assignReceiptDiscounts(items, discounts,
+        discounts.map((_, index) => discountTarget(index) === wholeReceipt
+            ? { kind: 'receipt' as const, eligibleItems: discountEligibility(index).map(key => items.findIndex(item => item.key === key)) }
+            : items.findIndex(item => item.key === discountTarget(index))), total, currency) : null;
+    const allocationOutdated = hasAssignedDiscounts && receiptAllocationChanged(items, discountProposal);
+    const targetChanged = (index: number) => {
+        const applied = appliedDiscountTarget(index);
+        return discountTarget(index) !== applied || (applied === wholeReceipt
+            && JSON.stringify([...discountEligibility(index)].sort()) !== JSON.stringify(items
+                .filter(item => item.receiptLevelDiscountIndices?.includes(index)).map(item => item.key).sort()));
+    };
+    const discountAssignmentsChanged = canAssignDiscounts && (allocationOutdated || discounts.some((_, index) => targetChanged(index)));
+    const appliedCount = discounts.filter((_, index) => !!appliedDiscountTarget(index) && !targetChanged(index)).length;
+    const included = discounts.length > 0 && !canAssignDiscounts;
+    return { hasAssignedDiscounts, canAssignDiscounts, discountTarget, discountEligibility, discountProposal,
+        allocationOutdated, discountAssignmentsChanged, appliedCount, included, count: discounts.length,
+        complete: discounts.length === 0 || included || (appliedCount === discounts.length && !discountAssignmentsChanged && !!discountProposal) };
+}
+
+export interface ReceiptReviewSummary {
+    itemCount: number;
+    checkedCount: number;
+    categoryCount: number;
+    detailsComplete: boolean;
+    discounts: { count: number; appliedCount: number; included: boolean; complete: boolean };
+    reconciled: boolean;
+    difference: string | null;
+    completedChecks: number;
+    totalChecks: number;
+}
+
+// Progress is measured in applicable review checks, not just checked items.
+// Final recording remains an explicit separate action and server validation.
+export function receiptReviewSummary(items: readonly ReviewCheckItem[], checked: Record<string, string>, currency: string,
+    total: string, detailsComplete: boolean, discounts: ReceiptReviewSummary['discounts']): ReceiptReviewSummary {
+    const itemCount = items.length;
+    const checkedCount = items.filter(item => receiptItemChecked(item, currency, checked)).length;
+    const categoryCount = items.filter(item => !!item.categoryId).length;
+    const reconciled = receiptReconciles(total, items);
+    const amounts = items.map(item => normalizeReceiptAmount(item.amount));
+    const normalizedTotal = normalizeReceiptAmount(total);
+    const difference = normalizedTotal !== null && amounts.every(amount => amount !== null)
+        ? subtractDecimalAmounts(sumDecimalAmounts(amounts as string[]), normalizedTotal) : null;
+    const checks = [detailsComplete, itemCount > 0 && checkedCount === itemCount && categoryCount === itemCount,
+        ...(discounts.count > 0 ? [discounts.complete] : []), reconciled];
+    return { itemCount, checkedCount, categoryCount, detailsComplete, discounts, reconciled, difference,
+        completedChecks: checks.filter(Boolean).length, totalChecks: checks.length };
+}
+
+export function savedReceiptReviewSummary(draft: ReceiptDraft, saved: SavedReceiptReview | null | undefined, accountReady: boolean) {
+    const items = saved?.items ?? receiptItems(draft).map((item, index) => ({ ...item, key: 'initial-' + index }));
+    const total = saved?.reviewedTotal ?? draft.total ?? '';
+    const currency = saved?.receiptCurrency ?? draft.currency ?? '';
+    const discounts = receiptDiscountReview(items, draft.lines.filter(line => line.kind === 'Discount'),
+        saved?.discountTargets ?? {}, saved?.discountEligibleItems ?? {}, total, currency);
+    return receiptReviewSummary(items, saved?.checkedItems ?? {}, currency, total,
+        accountReady && !!(saved?.occurredOn ?? draft.date), discounts);
 }

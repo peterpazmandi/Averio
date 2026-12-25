@@ -13,7 +13,7 @@ import { getCategoryDisplayName } from '../transactions/categoryLocalization';
 import { receiptKeys } from './receiptQueries';
 import { receiptReviewApi } from './receiptReviewApi';
 import type { SavedReceiptReview } from './receiptReviewApi';
-import { normalizeReceiptAmount, receiptItems, receiptItemChecked } from './receiptReview';
+import { normalizeReceiptAmount, receiptItems, receiptItemChecked, savedReceiptReviewSummary } from './receiptReview';
 import { receiptDiscountScope } from './ReceiptDiscountTargetSelector';
 import { AverioProgressBar } from '../../shared/components/ui/AverioProgressBar';
 import { ReceiptReviewProgress } from './ReceiptReviewProgress';
@@ -91,8 +91,10 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
     const items: SavedReceiptReview['items'] = saved?.items
         ?? (draft ? receiptItems(draft).map((item, index) => ({ ...item, key: 'initial-' + index, personalAmount: null })) : []);
     const checked = (item: SavedReceiptReview['items'][number]) => !!saved && receiptItemChecked(item, currency, saved.checkedItems);
-    const checkedCount = items.filter(checked).length;
-    const accountName = accounts.data?.find(account => account.id === saved?.accountId)?.name;
+    const account = accounts.data?.find(account => account.id === saved?.accountId);
+    const accountName = account?.name;
+    const summary = draft ? savedReceiptReviewSummary(draft, saved, !!account && account.status === 'Active'
+        && account.scope === 'Household' && account.visibility !== 'Private' && account.currency === currency) : null;
     const discounts = draft?.lines.filter(line => line.kind === 'Discount') ?? [];
     const available = review.isSuccess && !review.isError && !!presence;
     const terminalError = review.error instanceof ApiError && [401, 403, 404, 409].includes(review.error.status);
@@ -151,9 +153,7 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
                     <span>{money(saved?.reviewedTotal ?? draft?.total)}</span>
                 </div>
                 <p className="text-xs">{saved?.occurredOn ?? draft?.date} · {accountName || t('receipts.reviewLease.noAccount')}</p>
-                <ReceiptReviewProgress checked={checkedCount} total={items.length} />
-                <p className="text-xs">{t('receipts.reviewLease.categoriesProgress', { checked: items.filter(item => !!item.categoryId).length, total: items.length })}</p>
-                {discounts.length > 0 && <p className="text-xs">{t('receipts.reviewLease.discountsProgress', { checked: discounts.filter((_, i) => items.some(item => item.receiptDiscountIndices?.includes(i))).length, total: discounts.length })}</p>}
+                {summary && <ReceiptReviewProgress summary={summary} currency={currency} />}
                 {photoAction}
             </AverioCard>
             <ul className="grid gap-2">

@@ -3,7 +3,7 @@ import { ReimbursementFields } from '../../recurring/ReimbursementFields';
 import { ReimbursementsPanel } from '../../reimbursements/ReimbursementsPanel';
 import type { RecurringReimbursementConfiguration } from '../../../shared/api/generated';
 import type { ReceiptDraft, RememberReceiptCategoryRequest } from '../../../shared/api/generated';
-import { assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, receiptItemCheckSignature, receiptItemChecked, receiptAllocationChanged, suggestReceiptCategory, suggestReceiptDiscountItem } from '../../receipts/receiptReview';
+import { normalizeReceiptAmount, receiptItems, receiptReconciles, receiptItemCheckSignature, receiptItemChecked, receiptDiscountReview, receiptReviewSummary, suggestReceiptCategory } from '../../receipts/receiptReview';
 import { ReceiptDiscountEditor } from '../../receipts/ReceiptDiscountEditor';
 import { receiptDiscountScope } from '../../receipts/ReceiptDiscountTargetSelector';
 import { receiptReviewApi } from '../../receipts/receiptReviewApi';
@@ -624,30 +624,10 @@ export function TransactionEditor({
     const manualTargetTotal = sumDecimalAmounts([manualGross, ...extractedDiscounts.map(line => normalizeReceiptAmount(line.amount ?? '') || '0')]);
     const discountReviewTotal = receiptDraft ? reviewedTotal : manualTargetTotal;
     const discountCurrency = receiptDraft ? receiptCurrency : currency;
-    const hasAssignedDiscounts = items.some(item => item.discountAmount);
-    const canAssignDiscounts = extractedDiscounts.length > 0
-        && (manualReceipt || !!receiptDraft && (hasAssignedDiscounts || !receiptReconciles(reviewedTotal, items)));
-    const appliedDiscountTarget = (index: number) => items.some(item => item.receiptLevelDiscountIndices?.includes(index))
-        ? receiptDiscountScope : items.find(item => item.receiptDiscountIndices?.includes(index))?.key ?? '';
-    const discountTarget = (index: number) => discountTargets[index]
-        ?? (appliedDiscountTarget(index)
-            || (receiptDraft ? items[suggestReceiptDiscountItem(extractedDiscounts[index].description, items)]?.key : '') || '');
-    const discountEligibility = (index: number) => (discountEligibleItems[index]
-        ?? (appliedDiscountTarget(index) === receiptDiscountScope
-            ? items.filter(item => item.receiptLevelDiscountIndices?.includes(index)).map(item => item.key)
-            : items.filter(item => !item.isReceiptDeposit).map(item => item.key)))
-        .filter(key => items.some(item => item.key === key));
-    const discountProposal = canAssignDiscounts ? assignReceiptDiscounts(items, extractedDiscounts,
-        extractedDiscounts.map((_, index) => discountTarget(index) === receiptDiscountScope
-            ? { kind: 'receipt' as const, eligibleItems: discountEligibility(index).map(key => items.findIndex(item => item.key === key)) }
-            : items.findIndex(item => item.key === discountTarget(index))), discountReviewTotal, discountCurrency) : null;
-    const allocationOutdated = hasAssignedDiscounts && receiptAllocationChanged(items, discountProposal);
-    const discountAssignmentsChanged = canAssignDiscounts && (allocationOutdated || extractedDiscounts.some((_, index) => {
-        const applied = appliedDiscountTarget(index);
-        return discountTarget(index) !== applied || (applied === receiptDiscountScope
-            && JSON.stringify([...discountEligibility(index)].sort()) !== JSON.stringify(items
-                .filter(item => item.receiptLevelDiscountIndices?.includes(index)).map(item => item.key).sort()));
-    }));
+    const discountReview = receiptDiscountReview(items, extractedDiscounts, discountTargets, discountEligibleItems,
+        discountReviewTotal, discountCurrency, manualReceipt);
+    const { hasAssignedDiscounts, canAssignDiscounts, discountTarget, discountEligibility, discountProposal,
+        allocationOutdated, discountAssignmentsChanged } = discountReview;
     const manualDiscountSignature = JSON.stringify([manualDiscounts, extractedDiscounts.map((_, index) => discountTarget(index)),
         extractedDiscounts.map((_, index) => discountEligibility(index)), discountCurrency]);
     const manualPending = manualReceipt && manualDiscounts.length > 0
@@ -673,8 +653,9 @@ export function TransactionEditor({
     const itemNeedsReview = (item: EditorItem) => !receiptItemChecked(item, receiptCurrency, checkedItems);
     const attentionItems = receiptDraft ? resolvedItems.filter(itemNeedsReview) : [];
     const checkedCount = receiptDraft ? resolvedItems.length - attentionItems.length : 0;
-    const discountReviewCount = receiptDraft ? extractedDiscounts.filter((_, index) => !appliedDiscountTarget(index)
-        || discountTarget(index) !== appliedDiscountTarget(index)).length : 0;
+    const discountReviewCount = receiptDraft && canAssignDiscounts ? extractedDiscounts.length - discountReview.appliedCount : 0;
+    const reviewSummary = receiptDraft ? receiptReviewSummary(items, checkedItems, receiptCurrency, reviewedTotal,
+        !!resolvedAccountId && !!occurredOn && receiptCurrency === currency, discountReview) : null;
     const visibleReceiptEntries = resolvedItems.map((item, index) => ({ item, index })).filter(({ item, index }) =>
         !mobileReceipt || !receiptDraft || item.key === receiptItemKey || ((mobileReceiptView !== 'attention' || itemNeedsReview(item))
         && (receiptSearch.trim() === '' || `${index + 1} ${item.description} ${item.originalDescription || ''}`
@@ -966,9 +947,7 @@ export function TransactionEditor({
                     </div>}
                 </div>}
                 <div className="grid gap-1 text-xs">
-                    <ReceiptReviewProgress checked={checkedCount} total={resolvedItems.length} />
-                    <p>{t('receipts.reviewLease.categoriesProgress', { checked: items.filter(item => !!item.categoryId).length, total: items.length })}</p>
-                    {canAssignDiscounts && <p>{t('receipts.reviewLease.discountsProgress', { checked: extractedDiscounts.length - discountReviewCount, total: extractedDiscounts.length })}</p>}
+                    {reviewSummary && <ReceiptReviewProgress summary={reviewSummary} currency={receiptCurrency} />}
                     {attentionItems.length > 0 && <AverioButton disabled={busy} onClick={() => {
                         const first = attentionItems[0]; setReceiptSearch(''); setMobileReceiptView('attention');
                         if (mobileReceipt) setReceiptItemKey(first.key);

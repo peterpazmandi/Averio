@@ -29,7 +29,7 @@ test('receipt inbox separates history, keeps failures actionable and deduplicate
     assert.equal(receiptInboxRows(scans, true, 'Ready').length, 0);
     assert.equal(receiptPageSize, 10);
 });
-const { assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, receiptAllocationChanged, suggestReceiptCategory, suggestReceiptDiscountItem } = load('../src/features/receipts/receiptReview.ts', {
+const { assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, receiptAllocationChanged, receiptItemCheckSignature, receiptDiscountReview, receiptReviewSummary, suggestReceiptCategory, suggestReceiptDiscountItem } = load('../src/features/receipts/receiptReview.ts', {
     '../../shared/money/decimalAmount': money,
 });
 
@@ -329,4 +329,45 @@ test('changing a gross price after voucher allocation requires reallocation', ()
     assert.equal(receiptAllocationChanged(edited, proposal), true);
     assert.equal(proposal[0].amount, '1867');
     assert.equal(proposal[1].amount, '933');
+});
+
+test('all items checked is not a complete receipt review when discounts or totals are unresolved', () => {
+    const items = ['500', '500', '378'].map((amount, index) => ({ key: String(index), description: 'Item ' + index, categoryId: 'food', amount }));
+    const checked = Object.fromEntries(items.map(item => [item.key, receiptItemCheckSignature(item, 'HUF')]));
+    const discounts = [{ description: 'Coupon', amount: '-223' }];
+    const targets = { 0: '0' };
+    const pending = receiptDiscountReview(items, discounts, targets, {}, '1155', 'HUF');
+    const before = receiptReviewSummary(items, checked, 'HUF', '1155', true, pending);
+    assert.equal(before.checkedCount, 3);
+    assert.equal(before.categoryCount, 3);
+    assert.equal(before.discounts.appliedCount, 0, 'Selecting a target does not apply the discount');
+    assert.equal(before.difference, '223');
+    assert.equal(before.completedChecks, 2);
+    assert.equal(before.totalChecks, 4);
+    assert.equal(before.reconciled, false);
+    assert.ok(pending.discountProposal);
+    const applied = pending.discountProposal;
+    const after = receiptReviewSummary(applied, checked, 'HUF', '1155', true,
+        receiptDiscountReview(applied, discounts, targets, {}, '1155', 'HUF'));
+    assert.equal(after.discounts.complete, true);
+    assert.equal(after.reconciled, true);
+    assert.equal(after.checkedCount, 2, 'Changed amount requires rechecking');
+    assert.equal(after.completedChecks, 3);
+    const complete = receiptReviewSummary(applied, Object.fromEntries(applied.map(item => [item.key, receiptItemCheckSignature(item, 'HUF')])),
+        'HUF', '1155', true, receiptDiscountReview(applied, discounts, targets, {}, '1155', 'HUF'));
+    assert.equal(complete.completedChecks, 4);
+});
+
+test('already net receipt does not require duplicate discount allocation; missing account or total still blocks completion', () => {
+    const items = [{ key: '1', description: 'Item', categoryId: 'food', amount: '9' }];
+    const checked = { 1: receiptItemCheckSignature(items[0], 'EUR') };
+    const discounts = receiptDiscountReview(items, [{ description: 'Included coupon', amount: '-1' }], {}, {}, '9', 'EUR');
+    assert.equal(discounts.included, true);
+    assert.equal(discounts.complete, true);
+    assert.equal(receiptReviewSummary(items, checked, 'EUR', '9', false, discounts).completedChecks, 3);
+    const noDiscounts = receiptDiscountReview(items, [], {}, {}, '9', 'EUR');
+    const wrongTotal = receiptReviewSummary(items, checked, 'EUR', '10', true, noDiscounts);
+    assert.equal(wrongTotal.totalChecks, 3);
+    assert.equal(wrongTotal.completedChecks, 2);
+    assert.equal(wrongTotal.difference, '-1');
 });

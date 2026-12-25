@@ -143,11 +143,11 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         await share.waitFor({ state: 'hidden' });
         await owner.getByRole('listitem').filter({ hasText: copy.reviewShared }).waitFor();
         const itemKey = state.data.items[0].key;
-        const progressLabel = copy.reviewLease.progress.replace('{{checked}}', '1').replace('{{total}}', '2');
+        const progressLabel = copy.reviewLease.overallProgress.replace('{{checked}}', '3').replace('{{total}}', '4');
         const overviewProgress = owner.getByRole('progressbar', { name: progressLabel, exact: true });
         await overviewProgress.waitFor();
-        assert.equal(await overviewProgress.getAttribute('value'), '1');
-        assert.equal(await overviewProgress.getAttribute('max'), '2');
+        assert.equal(await overviewProgress.getAttribute('value'), '3');
+        assert.equal(await overviewProgress.getAttribute('max'), '4');
         assert.match(await overviewProgress.getAttribute('class'), /bg-primary-500/);
         assert.equal(await overviewProgress.evaluate(el => getComputedStyle(el).appearance), 'none');
 
@@ -160,7 +160,7 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         await review(member).getByText(copy.reviewLease.readOnly, { exact: true }).waitFor();
         const watcherProgress = review(member).getByRole('progressbar', { name: progressLabel, exact: true });
         await watcherProgress.waitFor();
-        assert.equal(await watcherProgress.getAttribute('value'), '1');
+        assert.equal(await watcherProgress.getAttribute('value'), '3');
         assert.match(await watcherProgress.getAttribute('class'), /bg-primary-500/);
         assert.match(await review(member).getByRole('progressbar', { name: copy.reviewLease.leaseCountdown, exact: true }).getAttribute('class'), /bg-amber-500/);
         await review(member).getByText(copy.reviewLease.watching.replace('{{name}}', 'Member A'), { exact: true }).waitFor();
@@ -172,6 +172,9 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         await review(owner).getByText(copy.reviewLease.reconnecting, { exact: true }).waitFor({ state: 'hidden', timeout: 20_000 });
         assert.equal(await owner.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '9.10', 'Temporary failure preserves review input');
         await review(member).getByText(new Intl.NumberFormat('en', { style: 'currency', currency: 'EUR' }).format(9.1), { exact: true }).waitFor();
+        await review(member).getByText(copy.reviewLease.checksPending, { exact: true }).waitFor();
+        await review(member).getByText(copy.reviewLease.totalDifference.replace('{{amount}}',
+            new Intl.NumberFormat('en', { style: 'currency', currency: 'EUR' }).format(0.1)), { exact: true }).waitFor();
         // This fixture mocks HTTP, not SignalR. The editor normally polls
         // every 15 seconds; the old 15-second locator timeout raced the next
         // poll (and a heartbeat/cache update can defer that poll).

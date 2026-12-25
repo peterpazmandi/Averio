@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import type { ReceiptScanResult } from '../../shared/api/generated';
 import { accountsQueries } from '../accounts/api/accountsQueries';
 import { receiptReviewApi } from './receiptReviewApi';
-import { receiptItemChecked, receiptItems } from './receiptReview';
+import { savedReceiptReviewSummary } from './receiptReview';
+import { billingQueries } from '../billing/billingApi';
 import { ReceiptReviewProgress } from './ReceiptReviewProgress';
 
 export function ReceiptReviewOverview({ userId, householdId, scan }: { userId: string; householdId: string; scan: ReceiptScanResult }) {
@@ -17,25 +18,24 @@ export function ReceiptReviewOverview({ userId, householdId, scan }: { userId: s
         },
         retry: false, refetchInterval: 30_000,
     });
-    const owners = useQuery({ ...accountsQueries.ownerOptions(userId, householdId), enabled: scan.sharedForReview });
+    const owners = useQuery(accountsQueries.ownerOptions(userId, householdId));
+    const accounts = useQuery(accountsQueries.list(userId, householdId));
+    const billing = useQuery({ ...billingQueries.household(userId, householdId), enabled: !scan.sharedForReview });
     const data = review.data?.state.data;
-    const items = data?.items ?? [];
-    const total = data ? items.length : scan.draft ? receiptItems(scan.draft).length : 0;
-    const checked = data ? items.filter(item => receiptItemChecked(item, data.receiptCurrency, data.checkedItems)).length : 0;
+    const currency = data?.receiptCurrency ?? scan.draft?.currency ?? '';
+    const accountReady = !!accounts.data?.some(account => account.id === data?.accountId && account.status === 'Active'
+        && account.currency === currency && (account.scope === 'Household' || (!scan.sharedForReview
+            && account.owners.some(owner => owner.householdMemberId === owners.data?.currentMemberId)))
+        && (account.visibility !== 'Private' || (!scan.sharedForReview && billing.data?.premium)));
     const presence = review.data?.presence;
     const name = owners.data?.members.find(member => member.householdMemberId === presence?.reviewerMemberId)?.displayName;
-    if (!review.isSuccess || !total) return null;
-    return <div className="grid gap-1.5 text-xs">
-        <ReceiptReviewProgress checked={checked} total={total} />
+    if (!review.isSuccess || !scan.draft) return null;
+    const summary = savedReceiptReviewSummary(scan.draft, data, accountReady);
+    return <div className="grid gap-2 text-xs">
+        <ReceiptReviewProgress summary={summary} currency={currency} />
         {review.data.state.updatedAt && <p className="text-slate-600 dark:text-slate-400">{t('receipts.reviewLease.lastSaved', {
             time: new Date(review.data.state.updatedAt).toLocaleString(i18n.resolvedLanguage ?? i18n.language, { dateStyle: 'short', timeStyle: 'short' }),
         })}</p>}
-        {data && <p>{t('receipts.reviewLease.categoriesProgress', { checked: items.filter(item => !!item.categoryId).length, total })}</p>}
-        {data && scan.draft && scan.draft.lines.some(line => line.kind === 'Discount') && items.some(item => !!item.discountAmount)
-            && <p>{t('receipts.reviewLease.discountsProgress', {
-                checked: scan.draft.lines.filter(line => line.kind === 'Discount').filter((_, index) => items.some(item => item.receiptDiscountIndices?.includes(index))).length,
-                total: scan.draft.lines.filter(line => line.kind === 'Discount').length,
-            })}</p>}
         {presence?.reviewerMemberId && <p className="font-semibold text-emerald-700 dark:text-emerald-300">
             {name ? t('receipts.reviewLease.watching', { name }) : t('receipts.reviewLease.watchingUnknown')}
         </p>}
