@@ -32,6 +32,7 @@ import { PersonalMoneyRelationBadge } from '../../personal-money/PersonalMoneyRe
 import { AverioCard } from '../../../shared/components/ui/AverioCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { ReceiptReviewProgress } from '../../receipts/ReceiptReviewProgress';
 import { accountsQueries } from '../../accounts/api/accountsQueries';
 import { formatDecimalAmount, subtractDecimalAmounts, sumDecimalAmounts } from '../../../shared/money/decimalAmount';
 import { AverioButton } from '../../../shared/components/ui/AverioButton';
@@ -965,8 +966,8 @@ export function TransactionEditor({
                     </div>}
                 </div>}
                 <div className="grid gap-1 text-xs">
-                    <progress className="h-2 w-full accent-emerald-500" max={Math.max(resolvedItems.length, 1)} value={checkedCount} aria-label={t('receipts.reviewLease.progress', { checked: checkedCount, total: resolvedItems.length })} />
-                    <p>{t('receipts.reviewLease.progress', { checked: checkedCount, total: resolvedItems.length })} · {t('receipts.reviewLease.categoriesProgress', { checked: items.filter(item => !!item.categoryId).length, total: items.length })}</p>
+                    <ReceiptReviewProgress checked={checkedCount} total={resolvedItems.length} />
+                    <p>{t('receipts.reviewLease.categoriesProgress', { checked: items.filter(item => !!item.categoryId).length, total: items.length })}</p>
                     {canAssignDiscounts && <p>{t('receipts.reviewLease.discountsProgress', { checked: extractedDiscounts.length - discountReviewCount, total: extractedDiscounts.length })}</p>}
                     {attentionItems.length > 0 && <AverioButton disabled={busy} onClick={() => {
                         const first = attentionItems[0]; setReceiptSearch(''); setMobileReceiptView('attention');

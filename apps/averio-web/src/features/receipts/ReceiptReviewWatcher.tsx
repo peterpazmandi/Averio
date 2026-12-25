@@ -15,6 +15,8 @@ import { receiptReviewApi } from './receiptReviewApi';
 import type { SavedReceiptReview } from './receiptReviewApi';
 import { normalizeReceiptAmount, receiptItems, receiptItemChecked } from './receiptReview';
 import { receiptDiscountScope } from './ReceiptDiscountTargetSelector';
+import { AverioProgressBar } from '../../shared/components/ui/AverioProgressBar';
+import { ReceiptReviewProgress } from './ReceiptReviewProgress';
 
 interface Props {
     userId: string;
@@ -135,7 +137,7 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
                             {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
                         </strong>
                     </p>
-                    <progress aria-label={t('receipts.reviewLease.leaseCountdown')} className="h-1.5 w-full accent-amber-500" max={90} value={Math.min(90, remaining)} />
+                    <AverioProgressBar label={t('receipts.reviewLease.leaseCountdown')} max={90} value={remaining} tone="warning" />
                     {remaining === 0 && <p role="status">{t('receipts.reviewLease.checkingAvailability')}</p>}
                     <label className="flex min-h-11 items-center gap-2">
                         <input type="checkbox" className="size-4 accent-emerald-500" checked={autoStart} disabled={!available || loading}
@@ -149,9 +151,7 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
                     <span>{money(saved?.reviewedTotal ?? draft?.total)}</span>
                 </div>
                 <p className="text-xs">{saved?.occurredOn ?? draft?.date} · {accountName || t('receipts.reviewLease.noAccount')}</p>
-                <progress className="h-2 w-full accent-emerald-500" max={Math.max(items.length, 1)} value={checkedCount}
-                    aria-label={t('receipts.reviewLease.progress', { checked: checkedCount, total: items.length })} />
-                <p className="text-xs">{t('receipts.reviewLease.progress', { checked: checkedCount, total: items.length })}</p>
+                <ReceiptReviewProgress checked={checkedCount} total={items.length} />
                 <p className="text-xs">{t('receipts.reviewLease.categoriesProgress', { checked: items.filter(item => !!item.categoryId).length, total: items.length })}</p>
                 {discounts.length > 0 && <p className="text-xs">{t('receipts.reviewLease.discountsProgress', { checked: discounts.filter((_, i) => items.some(item => item.receiptDiscountIndices?.includes(i))).length, total: discounts.length })}</p>}
                 {photoAction}

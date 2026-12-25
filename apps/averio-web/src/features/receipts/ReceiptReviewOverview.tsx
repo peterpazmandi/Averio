@@ -4,6 +4,7 @@ import type { ReceiptScanResult } from '../../shared/api/generated';
 import { accountsQueries } from '../accounts/api/accountsQueries';
 import { receiptReviewApi } from './receiptReviewApi';
 import { receiptItemChecked, receiptItems } from './receiptReview';
+import { ReceiptReviewProgress } from './ReceiptReviewProgress';
 
 export function ReceiptReviewOverview({ userId, householdId, scan }: { userId: string; householdId: string; scan: ReceiptScanResult }) {
     const { t, i18n } = useTranslation();
@@ -24,13 +25,11 @@ export function ReceiptReviewOverview({ userId, householdId, scan }: { userId: s
     const presence = review.data?.presence;
     const name = owners.data?.members.find(member => member.householdMemberId === presence?.reviewerMemberId)?.displayName;
     if (!review.isSuccess || !total) return null;
-    return <div className="grid gap-1 text-xs">
-        <progress className="h-1.5 w-full accent-emerald-500" max={total} value={checked}
-            aria-label={t('receipts.reviewLease.progress', { checked, total })} />
-        <p>{t('receipts.reviewLease.progress', { checked, total })}
-            {review.data.state.updatedAt && ' · ' + t('receipts.reviewLease.lastSaved', {
-                time: new Date(review.data.state.updatedAt).toLocaleString(i18n.resolvedLanguage ?? i18n.language, { dateStyle: 'short', timeStyle: 'short' }),
-            })}</p>
+    return <div className="grid gap-1.5 text-xs">
+        <ReceiptReviewProgress checked={checked} total={total} />
+        {review.data.state.updatedAt && <p className="text-slate-600 dark:text-slate-400">{t('receipts.reviewLease.lastSaved', {
+            time: new Date(review.data.state.updatedAt).toLocaleString(i18n.resolvedLanguage ?? i18n.language, { dateStyle: 'short', timeStyle: 'short' }),
+        })}</p>}
         {data && <p>{t('receipts.reviewLease.categoriesProgress', { checked: items.filter(item => !!item.categoryId).length, total })}</p>}
         {data && scan.draft && scan.draft.lines.some(line => line.kind === 'Discount') && items.some(item => !!item.discountAmount)
             && <p>{t('receipts.reviewLease.discountsProgress', {

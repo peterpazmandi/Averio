@@ -143,6 +143,13 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         await share.waitFor({ state: 'hidden' });
         await owner.getByRole('listitem').filter({ hasText: copy.reviewShared }).waitFor();
         const itemKey = state.data.items[0].key;
+        const progressLabel = copy.reviewLease.progress.replace('{{checked}}', '1').replace('{{total}}', '2');
+        const overviewProgress = owner.getByRole('progressbar', { name: progressLabel, exact: true });
+        await overviewProgress.waitFor();
+        assert.equal(await overviewProgress.getAttribute('value'), '1');
+        assert.equal(await overviewProgress.getAttribute('max'), '2');
+        assert.match(await overviewProgress.getAttribute('class'), /bg-primary-500/);
+        assert.equal(await overviewProgress.evaluate(el => getComputedStyle(el).appearance), 'none');
 
         // Both members open the same shared receipt; only the first receives
         // the edit lease. The second follows saved progress in read-only mode.
@@ -151,6 +158,11 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         await member.reload();
         await open(member);
         await review(member).getByText(copy.reviewLease.readOnly, { exact: true }).waitFor();
+        const watcherProgress = review(member).getByRole('progressbar', { name: progressLabel, exact: true });
+        await watcherProgress.waitFor();
+        assert.equal(await watcherProgress.getAttribute('value'), '1');
+        assert.match(await watcherProgress.getAttribute('class'), /bg-primary-500/);
+        assert.match(await review(member).getByRole('progressbar', { name: copy.reviewLease.leaseCountdown, exact: true }).getAttribute('class'), /bg-amber-500/);
         await review(member).getByText(copy.reviewLease.watching.replace('{{name}}', 'Member A'), { exact: true }).waitFor();
         assert.equal(await member.locator('#transaction-editor').count(), 0, 'Watcher cannot edit or post');
         await owner.getByText(copy.ux.correctTotal, { exact: true }).click();
