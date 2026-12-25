@@ -332,7 +332,10 @@ test('changing a gross price after voucher allocation requires reallocation', ()
 });
 
 test('all items checked is not a complete receipt review when discounts or totals are unresolved', () => {
-    const items = ['500', '500', '378'].map((amount, index) => ({ key: String(index), description: 'Item ' + index, categoryId: 'food', amount }));
+    const items = ['500', '500', '378'].map((amount, index) => ({
+        key: String(index), description: 'Item ' + index, categoryId: 'food', amount, originalAmount: amount,
+        discountAmount: '', productDiscountAmount: '', receiptDiscountAmount: '', receiptDiscountIndices: [], receiptLevelDiscountIndices: [],
+    }));
     const checked = Object.fromEntries(items.map(item => [item.key, receiptItemCheckSignature(item, 'HUF')]));
     const discounts = [{ description: 'Coupon', amount: '-223' }];
     const targets = { 0: '0' };
