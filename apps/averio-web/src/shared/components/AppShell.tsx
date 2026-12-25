@@ -18,6 +18,7 @@ import '../styles/concept.css';
 import { ProfileAvatar } from '../../features/profile/ProfileAvatar';
 import { notificationsApi, notificationKeys } from '../../features/notifications/notificationsApi';
 import { useNotificationLiveUpdates } from '../../features/notifications/useNotificationLiveUpdates';
+import { receiptQueries } from '../../features/receipts/receiptQueries';
 
 export function AppShell({ children }: PropsWithChildren) {
     const auth = useAuth();
@@ -39,6 +40,11 @@ export function AppShell({ children }: PropsWithChildren) {
         queryKey: notificationKeys.count(userId, currentHouseholdId), queryFn: () => notificationsApi.count(currentHouseholdId),
         enabled: auth.status === 'authenticated' && !!userId && !!currentHouseholdId,
         staleTime: 30_000, refetchOnWindowFocus: true,
+    });
+    const receiptReviewCount = useQuery({
+        ...receiptQueries.reviewCount(userId, currentHouseholdId),
+        enabled: auth.status === 'authenticated' && !!userId && !!currentHouseholdId,
+        staleTime: 60_000, refetchInterval: 60_000, refetchOnWindowFocus: 'always',
     });
 
     const logoutMutation = useMutation({
@@ -114,7 +120,7 @@ export function AppShell({ children }: PropsWithChildren) {
                         </div>
                     )}
                 </div>
-                <AppNavigation onNavigate={() => setMenuOpen(false)} />
+                <AppNavigation onNavigate={() => setMenuOpen(false)} receiptReviewCount={receiptReviewCount.data ?? 0} />
                 <button type="button" className="mx-4 mt-2 hidden min-h-11 items-center gap-2 rounded-xl border border-emerald-500/30 px-3 text-sm font-semibold text-emerald-300 max-[601px]:flex"
                     onClick={() => { setMenuOpen(false); void navigate({ to: '/app/notifications' }); }}>
                     <ConceptIcon name="bell" />{t('inbox.title')}
@@ -153,7 +159,7 @@ export function AppShell({ children }: PropsWithChildren) {
                 <header className="av-topbar max-[360px]:gap-0! max-[360px]:px-1!">
                     <button type="button" className="av-icon-btn av-mobile-menu"
                         aria-label={t('concept.openMenu')} aria-expanded={menuOpen}
-                        onClick={() => setMenuOpen(true)}>
+                        onClick={() => { setMenuOpen(true); if (currentHouseholdId) void receiptReviewCount.refetch(); }}>
                         <ConceptIcon name="menu" />
                     </button>
                     <div className="av-topbar-title">

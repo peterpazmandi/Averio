@@ -2,7 +2,7 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { ConceptIcon } from './concept/ConceptIcon';
 
-export function AppNavigation({ onNavigate }: { onNavigate?: () => void }) {
+export function AppNavigation({ onNavigate, receiptReviewCount = 0 }: { onNavigate?: () => void; receiptReviewCount?: number }) {
     const { t } = useTranslation();
     const purchasesOpen = useRouterState({ select: state => state.location.pathname === '/purchases' });
 
@@ -26,8 +26,9 @@ export function AppNavigation({ onNavigate }: { onNavigate?: () => void }) {
                 onClick={onNavigate}>
                 <ConceptIcon name="transactions" />{t('navigation.transactions')}
             </Link>
-            <Link to="/app/receipts" className="av-nav-item" activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
+            <Link to="/app/receipts" className="av-nav-item relative" activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>
                 <ConceptIcon name="receipt" />{t('receipts.title')}
+                {receiptReviewCount > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-emerald-600 px-1.5 text-xs font-bold text-white" aria-label={t('receipts.pendingCount', { count: receiptReviewCount })}>{receiptReviewCount > 99 ? '99+' : receiptReviewCount}</span>}
             </Link>
             <Link to="/app/transfers" className="av-nav-item"
                 activeProps={{ className: 'active', 'aria-current': 'page' }} onClick={onNavigate}>

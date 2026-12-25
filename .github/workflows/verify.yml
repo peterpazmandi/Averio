@@ -250,8 +250,13 @@ jobs:
         working-directory: apps/averio-web
         run: npm run build
 
+      - name: Verify receipt browser flows
+        timeout-minutes: 8
+        working-directory: apps/averio-web
+        run: node tests/receipts.browser.mjs
+
       - name: Verify information popover browser flows
-        timeout-minutes: 5
+        timeout-minutes: 8
         working-directory: apps/averio-web
         run: |
           node tests/runtime-config.browser.mjs
@@ -276,11 +281,6 @@ jobs:
           node tests/import-history.browser.mjs
           node tests/imported-transactions.browser.mjs
           node tests/import-tools.browser.mjs
-
-      - name: Verify receipt browser flows
-        timeout-minutes: 3
-        working-directory: apps/averio-web
-        run: node tests/receipts.browser.mjs
 
       - name: Verify Personal Money browser flows
         timeout-minutes: 15
@@ -440,7 +440,9 @@ jobs:
           done
 
           if [ -n "$(git status --porcelain -- src/shared/api/generated)" ]; then
-            git diff -- src/shared/api/generated
+            # Include new generated files in the diagnostic patch as well.
+            git add -N -- src/shared/api/generated
+            git diff --no-color -- src/shared/api/generated
             git status --short -- src/shared/api/generated
             echo "Generated API client is out of date."
             exit 1

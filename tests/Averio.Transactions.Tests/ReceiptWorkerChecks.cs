@@ -248,7 +248,7 @@ internal static class ReceiptWorkerChecks
             Processed.TrySetResult();
             return Task.FromResult(true);
         }
-        public Task<bool> PostAsync(Guid id, Guid version, Guid transactionId, string confirmationFingerprint, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> PostAsync(Guid id, Guid version, Guid transactionId, string confirmationFingerprint, DateTimeOffset now, CancellationToken ct, Guid? reviewer = null, Guid? editorToken = null, Guid? expectedReviewVersion = null) => throw new NotSupportedException();
         public Task<int> CountMonthlyQuotaUsageAsync(Guid h, DateTimeOffset start, DateTimeOffset end, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlySet<string>> DuplicateHashesAsync(Guid h, Guid m, string[] hashes, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<ReceiptScan?> FindDuplicateAsync(Guid h, Guid m, Guid id, string hash, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
@@ -258,6 +258,12 @@ internal static class ReceiptWorkerChecks
         public Task<int> CountUploadsAsync(Guid h, Guid m, DateTimeOffset since, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> QueueAsync(Guid id, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<ReceiptScan>> ListAsync(Guid h, Guid m, int skip, CancellationToken ct) => throw new NotSupportedException();
+        public Task<int> CountReadyAsync(Guid h, Guid m, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> SaveReviewAsync(Guid h, Guid m, Guid id, Guid scanVersion, Guid? expectedVersion,
+            string json, Guid nextVersion, DateTimeOffset now, CancellationToken ct, Guid? editorToken = null) => throw new NotSupportedException();
+        public Task<bool> ChangeReviewLeaseAsync(Guid h, Guid m, Guid id, Guid token, string action, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> SetSharingAsync(Guid h, Guid m, Guid id, Guid expectedVersion, Guid? expectedReviewVersion,
+            bool shared, string? reviewJson, Guid? reviewVersion, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<ReceiptScan?> GetAsync(Guid h, Guid m, Guid id, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> DiscardAsync(Guid id, Guid version, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
     }

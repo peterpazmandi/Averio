@@ -14,6 +14,7 @@ interface AverioDialogProps {
     closeLabel: string;
     children: ReactNode;
     actions?: ReactNode;
+    compactActions?: boolean;
     onDismiss: () => void;
     busy?: boolean;
     wide?: boolean;
@@ -25,7 +26,7 @@ interface AverioDialogProps {
 }
 
 /** Modal dialog with a content-sized bottom sheet on mobile. Dismissal never accepts an action. */
-export function AverioDialog({ open, title, closeLabel, children, actions, onDismiss, busy = false, wide = false, extraWide = false, initialFocusRef, className = '', animated = false, dismissOnBackdrop = false, onTransitionEnd }: AverioDialogProps) {
+export function AverioDialog({ open, title, closeLabel, children, actions, compactActions = false, onDismiss, busy = false, wide = false, extraWide = false, initialFocusRef, className = '', animated = false, dismissOnBackdrop = false, onTransitionEnd }: AverioDialogProps) {
     const dialogRef = useRef<HTMLDialogElement>(null);
     const backdropPressed = useRef(false);
     const titleId = useId();
@@ -106,7 +107,9 @@ export function AverioDialog({ open, title, closeLabel, children, actions, onDis
                 </AverioButton>
             </header>
             <div className={`min-h-0 overflow-y-auto overscroll-contain p-5 text-sm leading-relaxed text-[#667085] dark:text-[#AAB4C4] min-[601px]:p-6 ${actions === undefined ? 'pb-[calc(20px+env(safe-area-inset-bottom))]' : ''}`}>{children}</div>
-            {actions !== undefined && <footer className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-[#E4E7EC] px-5 pt-4 pb-[calc(20px+env(safe-area-inset-bottom))] dark:border-[#233044] max-[600px]:[&>button]:flex-auto min-[601px]:px-6">{actions}</footer>}
+            {actions !== undefined && <footer className={'flex shrink-0 flex-wrap justify-end gap-3 border-t border-[#E4E7EC] px-5 pt-4 pb-[calc(20px+env(safe-area-inset-bottom))] dark:border-[#233044] min-[601px]:px-6 ' + (compactActions
+                ? 'max-[600px]:gap-2 max-[600px]:px-3 max-[600px]:pt-2 max-[600px]:pb-[calc(8px+env(safe-area-inset-bottom))] max-[600px]:[&>button]:flex-none'
+                : 'max-[600px]:[&>button]:flex-auto')}>{actions}</footer>}
         </dialog>, document.body,
     );
 }

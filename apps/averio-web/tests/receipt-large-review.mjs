@@ -10,20 +10,30 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         localStorage.setItem('i18nextLng', 'en');
         document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('dark'));
     });
-    const categories = Array.from({ length: 180 }, (_, index) => ({
+    const categories = [{ id: 'other', name: 'Other', kind: 'Expense', systemKey: 'uncategorized', isArchived: false },
+        ...Array.from({ length: 180 }, (_, index) => ({
         id: `category-${index}`, name: `Category ${index}`, kind: 'Expense',
         parentId: index >= 20 ? `category-${index % 20}` : null,
         systemKey: null, icon: 'folder', isArchived: false, isPinned: false,
-    }));
+    }))];
     const receipt = { id: 'large', status: 'Ready', version: 'v1', attempts: 1,
         createdAt: '2026-11-01T08:00:00Z', expiresAt: '2026-11-08T08:00:00Z', imageAvailable: false,
         draft: { merchant: 'Weekly groceries', date: '2026-11-01', currency: 'EUR', total: '600', warnings: [],
             lines: Array.from({ length: 60 }, (_, index) => ({ description: `Product ${index + 1}`, amount: '10', kind: 'Item' })) } };
+    let review = { version: null, data: null, updatedAt: null };
     await page.route('**/api/v1/**', route => {
         const pathname = new URL(route.request().url()).pathname;
         const json = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
         if (pathname.endsWith('/receipt-scans/capabilities')) return json({ enabled: true, monthlyLimit: 100, monthlyUsed: 1, maxUploadBytes: 10485760 });
         if (pathname.endsWith('/receipt-scans')) return json([receipt]);
+        if (pathname.endsWith('/receipt-scans/large/review')) {
+            if (route.request().method() === 'PUT') {
+                const request = route.request().postDataJSON();
+                assert.equal(request.expectedVersion, review.version, 'Review saves use optimistic versioning.');
+                review = { version: `review-${Date.now()}`, data: request.data, updatedAt: new Date().toISOString() };
+            }
+            return json(review);
+        }
         if (pathname.endsWith('/receipt-scans/large')) return json(receipt);
         if (pathname.endsWith('/categories')) return json(categories);
         if (pathname.endsWith('/owner-options')) return json({ currentMemberId: 'member', members: [] });
@@ -33,6 +43,7 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
     try {
         await page.goto(url);
         await page.getByRole('button', { name: 'Review receipt', exact: true }).click();
+        await page.getByRole('group', { name: 'Receipt review views' }).waitFor();
         const cards = page.locator('[data-receipt-item]');
         assert.equal(await cards.count(), 60);
         assert.equal(await cards.locator('input[id$="-amount"]').count(), 0, 'Compact items do not mount hidden editors.');
@@ -62,9 +73,24 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         assert.equal(await cards.nth(0).getByText('Checked', { exact: true }).isVisible(), true);
         assert.match(await cards.nth(0).innerText(), /Category 179/);
         assert.equal(await firstEdit.evaluate(button => button === document.activeElement), true, 'Closing the sheet returns focus to the edited row.');
+        await page.getByRole('group', { name: 'Receipt review views' }).getByRole('button', { name: 'Needs attention (59)' }).click();
+        assert.equal(await cards.count(), 59, 'Checked items leave the attention queue.');
+        await page.getByRole('group', { name: 'Receipt review views' }).getByRole('button', { name: 'All items' }).click();
+        const search = page.getByRole('searchbox', { name: 'Find an item' });
+        await search.fill('Product 42');
+        assert.equal(await cards.count(), 1, 'Search filters the long receipt without changing source row numbers.');
+        assert.match(await cards.first().innerText(), /42\.\s*Product 42/);
+        await cards.first().getByRole('button', { name: 'Edit', exact: true }).click();
+        await description.fill('Temporarily renamed');
+        assert.equal(await sheet.isVisible(), true, 'Editing a search result keeps its sheet mounted when its name changes.');
+        await description.fill('Product 42');
+        await page.keyboard.press('Escape');
+        await sheet.waitFor({ state: 'hidden' });
+        await search.fill('');
         await cards.nth(1).getByRole('button', { name: 'Edit', exact: true }).click();
         assert.equal(await description.inputValue(), 'Product 2');
-        await done.click();
+        await page.keyboard.press('Escape');
+        await sheet.waitFor({ state: 'hidden' });
         await firstEdit.click();
         assert.equal(await cards.nth(0).getAttribute('data-receipt-checked'), 'false');
         assert.equal(await description.inputValue(), 'Edited groceries');
@@ -91,14 +117,23 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         });
         assert.equal(await amount.inputValue(), '12.50');
         await amount.fill('0');
+        await page.waitForFunction(() => document.querySelector('input[id$="-amount"]')?.getAttribute('aria-invalid') === 'true');
         assert.equal(await done.isDisabled(), true, 'An invalid item cannot be marked checked.');
         await amount.fill('12.50');
+        await page.getByRole('dialog', { name: 'Review receipt', exact: true }).locator('footer').getByText(/602\.50/).waitFor();
         assert.match(await page.getByRole('dialog', { name: 'Review receipt', exact: true }).locator('footer').innerText(), /602\.50/, 'Typing updates React state and the exact total, not only the input DOM value.');
         console.log('Large receipt input-to-paint (60 items / 180 categories), ms:', durations.map(Math.round));
         await page.screenshot({ path: path.join(artifacts, 'large-receipt-item-sheet.png') });
         await done.click();
         await cards.nth(0).scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(artifacts, 'large-receipt-item-cards.png') });
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog', { name: 'Review receipt', exact: true }).waitFor({ state: 'hidden' });
+        assert.equal(review.data.items[0].description, 'Edited groceries', 'Close flushes the review to the server.');
+        await page.getByRole('button', { name: 'Review receipt', exact: true }).click();
+        await cards.first().waitFor();
+        assert.match(await cards.first().innerText(), /Edited groceries/, 'Reopening shows the saved item name.');
+        assert.equal(await page.locator('[data-receipt-item]').count(), 60, 'Reopening restores the saved long review.');
         assert.deepEqual(errors, []);
     } finally { await page.close(); }
 }

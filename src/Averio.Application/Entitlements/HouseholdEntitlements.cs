@@ -11,6 +11,7 @@ public static class HouseholdCapabilities
     public const string ReportExport = "statistics.reportExport";
     public const string ReviewReminder = "statistics.reviewReminder";
     public const string UnlimitedReceipts = "receipts.unlimited";
+    public const string PrivateReceiptAccount = "receipts.privateAccount";
 }
 
 // Temporary operator grants, replaced by the subscription projection in the billing PR.
@@ -50,7 +51,8 @@ public sealed class HouseholdEntitlements(HouseholdEntitlementOptions options,
         var unlimited = householdId != Guid.Empty && (premium || receiptGrant);
         List<string> capabilities = premium
             ? [HouseholdCapabilities.Review, HouseholdCapabilities.Compare, HouseholdCapabilities.Forecast,
-                HouseholdCapabilities.Scenarios, HouseholdCapabilities.ReportExport, HouseholdCapabilities.ReviewReminder]
+                HouseholdCapabilities.Scenarios, HouseholdCapabilities.ReportExport, HouseholdCapabilities.ReviewReminder,
+                HouseholdCapabilities.PrivateReceiptAccount]
             : [];
         if (unlimited) capabilities.Add(HouseholdCapabilities.UnlimitedReceipts);
         return new(premium, premium && !legacyPremium ? until : null,

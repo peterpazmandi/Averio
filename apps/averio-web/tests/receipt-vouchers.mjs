@@ -9,6 +9,7 @@ export async function verifyReceiptVouchers(browser, url, copies) {
         page.setDefaultTimeout(15000);
         const errors = [], posts = [];
         let posted = false;
+        let review = { version: null, data: null, updatedAt: null };
         page.on('pageerror', error => errors.push(error.message));
         await page.addInitScript(({ language, dark }) => {
             localStorage.setItem('i18nextLng', language);
@@ -39,6 +40,11 @@ export async function verifyReceiptVouchers(browser, url, copies) {
             if (path.endsWith('/security/csrf')) return json({ token: 'csrf' });
             if (path.endsWith('/receipt-scans/capabilities')) return json({ enabled: true, monthlyLimit: 10, monthlyUsed: 1, maxUploadBytes: 10485760 });
             if (path.endsWith('/receipt-scans')) return json([receipt()]);
+            if (path.endsWith('/receipt-scans/voucher/review')) {
+                if (route.request().method() === 'PUT')
+                    review = { version: `review-${Date.now()}`, data: route.request().postDataJSON().data, updatedAt: new Date().toISOString() };
+                return json(review);
+            }
             if (path.endsWith('/receipt-scans/voucher')) return json(receipt());
             if (path.endsWith('/receipt-scans/voucher/transaction')) {
                 posts.push(route.request().postDataJSON()); posted = true;
@@ -60,16 +66,47 @@ export async function verifyReceiptVouchers(browser, url, copies) {
         try {
             await page.goto(url);
             await page.getByRole('button', { name: copy.review, exact: true }).click();
+            if (width <= 600) await page.getByRole('group', { name: copy.ux.mobileSections })
+                .getByRole('button', { name: copy.ux.discountsTab.replace('{{count}}', '5') }).click();
             const target = amount => page.getByLabel(copy.ux.discountTarget
                 .replace('{{description}}', 'CC UTALVANY ' + amount + ' Ft').replace('{{amount}}', '-' + amount), { exact: true });
-            await target('600').selectOption({ label: copy.ux.wholeReceipt });
+            if (width <= 600 && !await target('600').isVisible())
+                await page.locator('summary').filter({ hasText: 'CC UTALVANY 600 Ft' }).click();
+            const picker = page.getByRole('dialog', { name: copy.ux.discountPickerTitle, exact: true });
+            const chooseWholeReceipt = async trigger => {
+                await trigger.click();
+                await picker.getByRole('button', { name: copy.ux.wholeReceipt, exact: true }).click();
+                await picker.getByRole('button', { name: copy.ux.confirmDiscountTarget, exact: true }).click();
+                await picker.waitFor({ state: 'hidden' });
+            };
+            await target('600').click();
+            await picker.getByRole('searchbox', { name: copy.ux.searchItems }).fill('Chocolate');
+            assert.equal(await picker.locator('[data-discount-item-index]').count(), 1);
+            await picker.getByText(copy.ux.oneOtherDiscount, { exact: true }).waitFor();
+            await picker.getByText(copy.ux.discountDetails, { exact: true }).click();
+            await picker.getByText('CC Chocolate peanut bar', { exact: true }).waitFor();
+            await picker.locator('[data-discount-item-index="0"]').click();
+            await picker.getByText(copy.ux.discountExceedsPrice, { exact: true }).waitFor();
+            await picker.getByRole('button', { name: copy.ux.noOtherDiscounts, exact: true }).click();
+            await picker.getByText(copy.ux.noSearchResults, { exact: true }).waitFor();
             await page.keyboard.press('Escape');
-            const unsaved = page.getByRole('dialog', { name: copy.unsavedTitle, exact: true });
-            await unsaved.waitFor();
-            await unsaved.getByRole('button', { name: copy.keepEditing, exact: true }).click();
-            assert.equal(await target('600').inputValue(), '__receipt__', 'Unapplied voucher selections survive cancelled dismissal.');
+            await picker.waitFor({ state: 'hidden' });
+            assert.equal(await target('600').getAttribute('data-selected-discount-target'), '', 'Dismissal does not change the target.');
+            await chooseWholeReceipt(target('600'));
+            await page.keyboard.press('Escape');
+            await page.getByRole('dialog', { name: copy.review, exact: true }).waitFor({ state: 'hidden' });
+            await page.getByRole('button', { name: copy.review, exact: true }).click();
+            if (width <= 600) {
+                await page.getByRole('group', { name: copy.ux.mobileSections })
+                    .getByRole('button', { name: copy.ux.discountsTab.replace('{{count}}', '5') }).click();
+                const voucher = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: 'CC UTALVANY 600 Ft' }) }).first();
+                if (!await voucher.evaluate(element => element.open)) await voucher.locator('summary').first().click();
+            }
+            assert.equal(await target('600').getAttribute('data-selected-discount-target'), '__receipt__', 'Unapplied voucher selections survive closing and reopening.');
             await page.getByRole('button', { name: copy.ux.applyCategories.replace('{{count}}', '4'), exact: true }).click();
-            await target('500').selectOption({ label: copy.ux.wholeReceipt });
+            if (width <= 600 && !await target('500').isVisible())
+                await page.locator('summary').filter({ hasText: 'CC UTALVANY 500 Ft' }).click();
+            await chooseWholeReceipt(target('500'));
             const preview = page.getByRole('region', { name: copy.ux.voucherPreview, exact: true });
             await preview.waitFor();
             const money = amount => new Intl.NumberFormat(language, { style: 'currency', currency: 'HUF', minimumFractionDigits: 2 }).format(amount);
@@ -88,6 +125,8 @@ export async function verifyReceiptVouchers(browser, url, copies) {
             await page.getByRole('button', { name: copy.ux.reassignDiscounts, exact: true }).click();
             const expectedAmounts = ['260', '260', '476', '2019', ...(withDeposit ? ['50'] : [])];
             if (width <= 600) {
+                await page.getByRole('group', { name: copy.ux.mobileSections })
+                    .getByRole('button', { name: copy.ux.allItemsTab }).click();
                 const sheet = page.getByRole('dialog', { name: copy.ux.editItem, exact: true });
                 const cards = page.locator('[data-receipt-item]');
                 for (const [index, amount] of expectedAmounts.entries()) {
@@ -96,7 +135,9 @@ export async function verifyReceiptVouchers(browser, url, copies) {
                     if (withDeposit && index === expectedAmounts.length - 1) {
                         const remember = sheet.getByRole('checkbox', { name: copy.rememberCategory, exact: true });
                         assert.equal(await remember.isVisible(), true);
-                        assert.equal(await remember.isDisabled(), true, 'A deposit cannot teach a category rule.');
+                        assert.equal(await remember.isDisabled(), true, 'A deposit needs a category before remembering it.');
+                        await sheet.getByRole('button', { name: 'Category', exact: true }).click();
+                        await page.getByRole('dialog', { name: 'Category', exact: true }).getByRole('button', { name: /^Home/ }).click();
                     }
                     await sheet.getByRole('button', { name: copy.ux.done, exact: true }).click();
                 }
@@ -104,9 +145,13 @@ export async function verifyReceiptVouchers(browser, url, copies) {
                 await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
                 assert.deepEqual(await page.locator('input[id$="-amount"]').evaluateAll(inputs => inputs.map(input => input.value)),
                     expectedAmounts, 'Net item prices include vouchers exactly once.');
+                if (withDeposit) {
+                    await page.locator('[data-receipt-item]').nth(4).getByRole('button', { name: 'Category', exact: true }).click();
+                    await page.getByRole('dialog', { name: 'Category', exact: true }).getByRole('button', { name: /^Home/ }).click();
+                }
             }
-            const account = page.locator('select').filter({ has: page.locator('option[value="huf"]') });
-            await account.selectOption('huf');
+            await page.getByTestId('receipt-account-select').click();
+            await page.locator('[data-account-id="huf"]').click();
             await page.getByRole('checkbox', { name: copy.reviewConsent }).check();
             await page.getByRole('button', { name: copy.confirm, exact: true }).click();
             await page.getByRole('dialog', { name: copy.review, exact: true }).waitFor({ state: 'hidden' });
