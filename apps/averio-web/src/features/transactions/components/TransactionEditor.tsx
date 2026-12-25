@@ -14,7 +14,10 @@ import { ApiError } from '../../../shared/api/ApiError';
 import { getCategoryDisplayName } from '../categoryLocalization';
 import type { ReactNode } from 'react';
 import { InfoPopover } from '../../../shared/components/ui/InfoPopover';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
+import { getIdentityGeneration } from '../../../shared/api/csrf';
+import { readReceiptEmergencyCopy, writeReceiptEmergencyCopy, removeReceiptEmergencyCopy } from '../../../shared/receipts/receiptEmergencyStorage';
 import { AverioDateInput } from '../../../shared/components/ui/AverioDateInput';
 import { formatDateInput } from '../../../shared/date/localizedDate';
 import type { RecurringRuleResponse, SaveRecurringRuleRequest } from '../../../shared/api/generated';
@@ -463,23 +466,54 @@ export function TransactionEditor({
     const [initialSnapshot, setInitialSnapshot] = useState(editSnapshot);
     const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
     const [recoveryOpen, setRecoveryOpen] = useState(false);
+    const emergencyKey = sharedReceipt && receiptReviewScanId ? [userId, householdId, receiptReviewScanId].join(':') : '';
+    const [identityGeneration] = useState(getIdentityGeneration);
+    const [emergencyCopy, setEmergencyCopy] = useState(() => emergencyKey ? readReceiptEmergencyCopy(emergencyKey) : null);
+    const [emergencyOpen, setEmergencyOpen] = useState(false);
     const [reviewSaveState, setReviewSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed' | 'conflict'>(savedReceiptReview ? 'saved' : 'idle');
     const reviewSavingDisabled = useRef(false);
     const reviewConflict = useRef(false);
     const reviewVersion = useRef(receiptReviewRevision ?? null);
     const reviewQueue = useRef<Promise<void>>(Promise.resolve());
+    const pendingReviewWrites = useRef(0);
     const reviewPayload = receiptReviewScanId ? JSON.stringify({
         schemaVersion: 1, accountId, merchant, note, activityId: sharedReceipt ? '' : activityId, occurredOn, receiptCurrency, reviewedTotal, visibility: sharedReceipt ? 'Household' : visibility,
         items, selectedLabelIds: sharedReceipt ? resolvedLabelIds : selectedLabelIds, checkedItems, discountTargets, discountEligibleItems,
     }) : '';
     const lastSavedPayload = useRef(reviewPayload);
     const latestPayload = useRef(reviewPayload);
-    useEffect(() => { latestPayload.current = reviewPayload; }, [reviewPayload]);
+    useLayoutEffect(() => { latestPayload.current = reviewPayload; }, [reviewPayload]);
+    const persistEmergency = useCallback(() => {
+        if (!emergencyKey || !receiptScanVersion || emergencyCopy || identityGeneration !== getIdentityGeneration()
+            || reviewSavingDisabled.current) return;
+        if (latestPayload.current === lastSavedPayload.current && pendingReviewWrites.current === 0)
+            removeReceiptEmergencyCopy(emergencyKey);
+        else writeReceiptEmergencyCopy(emergencyKey, receiptScanVersion, reviewVersion.current, latestPayload.current);
+    }, [emergencyKey, receiptScanVersion, emergencyCopy, identityGeneration]);
+    useEffect(() => { persistEmergency(); }, [reviewPayload, persistEmergency]);
+    useEffect(() => {
+        if (!sharedReceipt || !receiptReviewScanId || !receiptReviewToken) return;
+        const leaving = (event: PageTransitionEvent) => {
+            if (event.persisted || identityGeneration !== getIdentityGeneration()) return;
+            // Commit the active buffered input before assessing pending changes.
+            flushSync(() => (document.activeElement as HTMLElement | null)?.blur());
+            persistEmergency();
+            // Never release ahead of an outstanding write or ledger submission.
+            // If dirty, expiry is safer than making a stale review available.
+            if (reviewSavingDisabled.current || operationBusy || receiptReviewLeaseLost
+                || pendingReviewWrites.current !== 0 || latestPayload.current !== lastSavedPayload.current) return;
+            void receiptReviewApi.changePresence(householdId, receiptReviewScanId, receiptReviewToken, 'release', true)
+                .catch(() => undefined);
+        };
+        window.addEventListener('pagehide', leaving);
+        return () => window.removeEventListener('pagehide', leaving);
+    }, [sharedReceipt, receiptReviewScanId, receiptReviewToken, householdId, identityGeneration, persistEmergency, operationBusy, receiptReviewLeaseLost]);
     const saveReview = useCallback((payload: string): Promise<void> => {
         if (!receiptReviewScanId || !receiptScanVersion || reviewSavingDisabled.current)
             return reviewQueue.current;
         // A queued save may still change lastSavedPayload. Compare only after
         // earlier writes settle, including when a user reverts an edit.
+        pendingReviewWrites.current++;
         const next = reviewQueue.current.then(async () => {
             if (reviewConflict.current || receiptReviewLeaseLost) throw new Error('Receipt review was changed elsewhere.');
             if (reviewSavingDisabled.current) return;
@@ -500,10 +534,13 @@ export function TransactionEditor({
                 setReviewSaveState('conflict');
             } else setReviewSaveState('failed');
             throw reason;
+        }).finally(() => {
+            pendingReviewWrites.current--;
+            persistEmergency();
         });
         reviewQueue.current = next.catch(() => undefined);
         return next;
-    }, [householdId, receiptReviewScanId, receiptScanVersion, receiptReviewToken, receiptReviewLeaseLost]);
+    }, [householdId, receiptReviewScanId, receiptScanVersion, receiptReviewToken, receiptReviewLeaseLost, persistEmergency]);
     useEffect(() => {
         if (!receiptReviewScanId || reviewSavingDisabled.current || receiptReviewLeaseLost || receiptReviewReconnecting) return;
         const timer = window.setTimeout(() => { void saveReview(reviewPayload).catch(() => undefined); }, 600);
@@ -650,7 +687,10 @@ export function TransactionEditor({
     function dismiss() { if (dirty) setConfirmClose(true); else void dismissReview(); }
     useEffect(() => {
         if (!dirty && !(receiptReviewScanId && reviewPayload !== lastSavedPayload.current)) return;
-        const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+        const warn = (event: BeforeUnloadEvent) => {
+            if (!dirty && latestPayload.current === lastSavedPayload.current && pendingReviewWrites.current === 0) return;
+            event.preventDefault(); event.returnValue = '';
+        };
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);
     }, [dirty, receiptReviewScanId, reviewPayload]);
@@ -735,7 +775,10 @@ export function TransactionEditor({
                     ? { activityId: activityId || null, expectedVersion: transaction?.activityAssignmentVersion ?? emptyAssignmentVersion }
                     : null,
             }, transaction?.updatedAt);
-            if (onSaveReceipt) reviewSavingDisabled.current = true;
+            if (onSaveReceipt) {
+                reviewSavingDisabled.current = true;
+                if (emergencyKey) removeReceiptEmergencyCopy(emergencyKey);
+            }
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : t('errors.genericDescription'));
         } finally { setSubmitting(false); }
@@ -834,6 +877,7 @@ export function TransactionEditor({
                 {receiptReviewLeaseLost && <span role="alert" className="w-full text-red-700 dark:text-red-300">{t('receipts.reviewLease.lost')}</span>}
                 {receiptReviewScanId && !receiptReviewLeaseLost && reviewSaveState !== 'idle' && <span className={reviewSaveState === 'failed' || reviewSaveState === 'conflict' ? 'text-red-700 dark:text-red-300' : 'text-slate-600 dark:text-slate-300'}>{t('receipts.autoSave.' + reviewSaveState)}</span>}
                 {receiptReviewScanId && receiptReviewReconnecting && <span role="status" className="w-full text-amber-800 dark:text-amber-200">{t('receipts.reviewLease.reconnecting')}</span>}
+                {emergencyCopy && <AverioButton disabled={operationBusy} onClick={() => setEmergencyOpen(true)}>{t('receipts.reviewLease.emergencyTitle')}</AverioButton>}
                 {lastSavedAt && <span className="block text-xs">{t('receipts.reviewLease.savedAt', { time: new Date(lastSavedAt).toLocaleTimeString(language) })}</span>}
                 {receiptReviewScanId && (receiptReviewLeaseLost || reviewSaveState === 'conflict') && <AverioButton disabled={operationBusy} onClick={() => setRecoveryOpen(true)}>{t('receipts.reviewLease.recover')}</AverioButton>}
             </div>}
@@ -1385,6 +1429,35 @@ export function TransactionEditor({
             if (result.isError) throw result.error;
             setCategoryEditorRevision(value => value + 1);
         }} />}
+    {emergencyOpen && emergencyCopy && <AverioDialog open wide title={t('receipts.reviewLease.emergencyTitle')} closeLabel={t('common.actions.close')}
+        onDismiss={() => setEmergencyOpen(false)}
+        actions={<>
+            <AverioButton onClick={() => setEmergencyOpen(false)}>{t('common.actions.close')}</AverioButton>
+            <AverioButton variant="danger" onClick={() => {
+                removeReceiptEmergencyCopy(emergencyKey); setEmergencyCopy(null); setEmergencyOpen(false);
+            }}>{t('receipts.reviewLease.discardEmergency')}</AverioButton>
+            <AverioButton variant="primary" disabled={busy || receiptReviewReconnecting || reviewSaveState === 'conflict'
+                || emergencyCopy.scanVersion !== receiptScanVersion || emergencyCopy.baseVersion !== receiptReviewRevision}
+                onClick={() => {
+                    // Recheck the live revision immediately before restoring; a
+                    // local backup must never silently replace newer saved work.
+                    if (emergencyCopy.scanVersion !== receiptScanVersion || emergencyCopy.baseVersion !== reviewVersion.current
+                        || pendingReviewWrites.current !== 0 || latestPayload.current !== lastSavedPayload.current) {
+                        setError(t('receipts.reviewLease.emergencyStale')); return;
+                    }
+                    const data = JSON.parse(emergencyCopy.payload) as SavedReceiptReview;
+                    setAccountId(data.accountId); setMerchant(data.merchant); setNote(data.note); setOccurredOn(data.occurredOn);
+                    setReceiptCurrency(data.receiptCurrency); setReviewedTotal(data.reviewedTotal); setItems(data.items);
+                    setSelectedLabelIds(data.selectedLabelIds); setCheckedItems(data.checkedItems);
+                    setDiscountTargets(data.discountTargets); setDiscountEligibleItems(data.discountEligibleItems);
+                    setReviewConfirmed(false); setEmergencyCopy(null); setEmergencyOpen(false);
+                }}>{t('receipts.reviewLease.restoreEmergency')}</AverioButton>
+        </>}>
+        <p>{t('receipts.reviewLease.emergencyHelp')}</p>
+        {(emergencyCopy.scanVersion !== receiptScanVersion || emergencyCopy.baseVersion !== receiptReviewRevision) &&
+            <p role="alert" className="text-amber-800 dark:text-amber-200">{t('receipts.reviewLease.emergencyStale')}</p>}
+        <AverioTextarea aria-label={t('receipts.reviewLease.emergencyTitle')} readOnly value={JSON.stringify(JSON.parse(emergencyCopy.payload), null, 2)} rows={10} />
+    </AverioDialog>}
     {recoveryOpen && <AverioDialog open wide title={t('receipts.reviewLease.recover')} closeLabel={t('common.actions.close')} onDismiss={() => setRecoveryOpen(false)}
         actions={<><AverioButton onClick={() => setRecoveryOpen(false)}>{t('common.actions.close')}</AverioButton><AverioButton variant="danger" onClick={onCancel}>{t('receipts.autoSave.reopen')}</AverioButton></>}>
         <p>{t('receipts.reviewLease.recoveryHelp')}</p>

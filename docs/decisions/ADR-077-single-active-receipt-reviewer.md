@@ -21,3 +21,9 @@ The presence endpoint is described in OpenAPI. Its optional includeReview query 
 ## Consequences
 
 Deploy migration 20261225090000_AddReceiptReviewLease before the updated API. A shared review is sequentially collaborative, not a simultaneous text-editing session. If the lease expires with local unsaved edits, the old editor cannot save or post; the UI preserves the local corrections for copying before reopening. No additional receipt scan or AI call is required.
+
+## Browser interruption and emergency recovery
+
+The editor attempts a token-authenticated keepalive release on non-cached pagehide when the latest editor state is acknowledged and no autosave or posting is outstanding. A dirty or in-flight review deliberately retains its lease to avoid racing a final save. Browser termination, network failure, or browser back/forward caching may prevent release; the existing 90-second server expiry is authoritative. Observers display an estimated countdown, indicate a potentially missed heartbeat rather than asserting disconnection, and refresh presence at expiry. An opt-in automatic continuation attempts normal acquisition only after the server reports availability; it does not steal or reserve an active lease.
+
+Shared reviews alone have a short-lived emergency copy of pending editor state in tab-scoped sessionStorage, keyed by signed-in user, household and scan. No image, authentication or lease token is stored. The copy is removed on successful save, explicit discard, identity change or expiration (15 minutes, checked on access). A restored tab can explicitly reapply a copy only when the scan and saved revision still match; a stale copy is copy-only. This is a best-effort recovery aid, not durable storage or a guarantee of recovery after closing a tab/browser. Private reviews retain their server-only autosave behavior.

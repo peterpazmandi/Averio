@@ -10,6 +10,9 @@ export async function verifySharedReceiptReview(browser, url, copy) {
     let scanVersion = 'private-scan';
     let revision = 0;
     let lease = null;
+    let leaseUntil = 0;
+    let releaseCount = 0;
+    let denyOwnerSave = false;
     let requestedBy = null;
     let reservedFor = null;
     let failOwnerPresence = false;
@@ -29,7 +32,15 @@ export async function verifySharedReceiptReview(browser, url, copy) {
     for (const [page, isOwner] of [[owner, true], [member, false]]) {
         page.setDefaultTimeout(15000);
         page.on('pageerror', e => errors.push(e.message));
-        await page.addInitScript(() => localStorage.setItem('i18nextLng', 'en'));
+        await page.addInitScript(() => {
+            localStorage.setItem('i18nextLng', 'en');
+            const originalFetch = window.fetch;
+            window.fetch = (input, init) => {
+                if (String(input).includes('/review-presence') && init?.keepalive)
+                    window.__receiptReleaseKeepalive = true;
+                return originalFetch(input, init);
+            };
+        });
         await page.route('**/api/v1/**', route => {
             const request = route.request();
             const path = new URL(request.url()).pathname;
@@ -45,18 +56,22 @@ export async function verifySharedReceiptReview(browser, url, copy) {
                 const token = request.headers()['x-receipt-editor'];
                 if (isOwner && token && request.method() === 'GET' && failOwnerPresence) { failOwnerPresence = false; return fail(503); }
                 const caller = isOwner ? 'owner' : 'member';
+                if (lease && leaseUntil <= Date.now()) { lease = null; requestedBy = null; }
                 if (request.method() === 'PUT') {
                     const { action } = request.postDataJSON();
-                    if (action === 'acquire' && !lease && (!reservedFor || reservedFor === caller)) { lease = { caller, token }; reservedFor = null; }
+                    if (action === 'acquire' && !lease && (!reservedFor || reservedFor === caller)) {
+                        lease = { caller, token }; leaseUntil = Date.now() + 90_000; reservedFor = null;
+                    }
+                    if (action === 'renew' && lease?.caller === caller && lease?.token === token) leaseUntil = Date.now() + 90_000;
                     if (action === 'release' && lease?.caller === caller && lease?.token === token) {
-                        lease = null; requestedBy = null;
+                        lease = null; requestedBy = null; releaseCount++;
                     }
                     if (action === 'request' && lease && lease.token !== token && !requestedBy) requestedBy = caller;
                     if (action === 'handover' && lease?.caller === caller && lease?.token === token && requestedBy) {
                         reservedFor = requestedBy; requestedBy = null; lease = null;
                     }
                 }
-                return json({ reviewerMemberId: lease?.caller ?? null, expiresAt: lease ? new Date(Date.now() + 90_000).toISOString() : null,
+                return json({ reviewerMemberId: lease?.caller ?? null, expiresAt: lease ? new Date(leaseUntil).toISOString() : reservedFor ? new Date(Date.now() + 30_000).toISOString() : null,
                     requestedByMemberId: requestedBy, reservedForMemberId: reservedFor,
                     review: new URL(request.url()).searchParams.get('includeReview') === 'true' ? state : null,
                     canEdit: !!lease && lease.caller === caller && lease.token === token });
@@ -64,6 +79,7 @@ export async function verifySharedReceiptReview(browser, url, copy) {
             if (path.endsWith('/receipt-scans/shared-review/review')) {
                 if (!isOwner && !shared) return fail(404);
                 if (request.method() === 'PUT') {
+                    if (isOwner && denyOwnerSave) return fail(503);
                     const body = request.postDataJSON();
                     if (body.scanVersion !== scanVersion || body.expectedVersion !== state.version) return fail(409);
                     if (shared && (!lease || lease.caller !== (isOwner ? 'owner' : 'member')
@@ -166,6 +182,36 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         await review(owner).getByText(copy.reviewLease.editing, { exact: true }).waitFor();
         assert.equal(await owner.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '8.90');
         assert.equal(state.data.discountTargets[0], itemKey);
+
+        // A dirty pagehide must not release ahead of an outstanding write.
+        // Its recovery copy stays scoped to the current tab.
+        denyOwnerSave = true;
+        await owner.getByLabel(copy.reviewedTotal, { exact: true }).fill('8.80');
+        await owner.waitForFunction(() => Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i))
+            .some(key => key?.startsWith('averio:shared-receipt-emergency:v1:')));
+        const beforeDirtyRelease = releaseCount;
+        await owner.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })));
+        assert.equal(releaseCount, beforeDirtyRelease, 'Dirty review must retain lease rather than race a save');
+        assert.equal(await owner.evaluate(() => !!window.__receiptReleaseKeepalive), false);
+        denyOwnerSave = false;
+        await review(owner).getByText(copy.autoSave.saved, { exact: true }).waitFor({ timeout: 20_000 });
+        await owner.waitForFunction(() => !Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i))
+            .some(key => key?.startsWith('averio:shared-receipt-emergency:v1:')));
+        assert.equal(state.data.reviewedTotal, '8.80');
+
+        // Explicit auto-continuation waits for an authoritative free response.
+        await open(member);
+        await review(member).locator('[data-receipt-lease-countdown]').waitFor();
+        await member.getByLabel(copy.reviewLease.autoContinue, { exact: true }).check();
+        const beforeRelease = releaseCount;
+        await owner.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+        assert.equal(releaseCount, beforeRelease, 'BFCache pagehide must not release');
+        await owner.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })));
+        await owner.waitForFunction(() => window.__receiptReleaseKeepalive === true);
+        await review(member).getByText(copy.reviewLease.editing, { exact: true }).waitFor({ timeout: 20_000 });
+        assert.equal(releaseCount, beforeRelease + 1, 'Clean pagehide sends one release');
+        assert.equal(lease.caller, 'member');
+        assert.equal(state.data.reviewedTotal, '8.80');
         assert.deepEqual(errors, []);
         console.log('PASS saved review handoff between isolated household member browsers');
     } finally { await Promise.all([owner.close(), member.close()]); }

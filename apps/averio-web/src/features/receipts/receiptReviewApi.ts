@@ -43,10 +43,10 @@ export const receiptReviewApi = {
         receiptsApi.apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGet({
             householdId, id: scanId, xReceiptEditor: token || undefined, includeReview,
         }, { cache: 'no-store', signal }),
-    changePresence: (householdId: string, scanId: string, token: string, action: ReceiptReviewLeaseAction): Promise<ReceiptReviewPresence> =>
+    changePresence: (householdId: string, scanId: string, token: string, action: ReceiptReviewLeaseAction, keepalive = false): Promise<ReceiptReviewPresence> =>
         receiptsApi.apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePut({
             householdId, id: scanId, xReceiptEditor: token, reviewPresenceRequest: { action },
-        }),
+        }, { keepalive }),
     setSharing: (householdId: string, scanId: string, expectedVersion: string, shared: boolean): Promise<ReceiptScanResult> =>
         receiptsApi.apiV1HouseholdsHouseholdIdReceiptScansIdSharingPut({ householdId, id: scanId, setReceiptSharingRequest: { expectedVersion, shared } }),
 };

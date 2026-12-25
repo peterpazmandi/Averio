@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../shared/api/ApiError';
@@ -53,6 +53,24 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
         onSuccess: () => cache.invalidateQueries({ queryKey: key }),
     });
     const presence = review.data?.presence;
+    const [now, setNow] = useState(() => Date.now());
+    const [autoStart, setAutoStart] = useState(false);
+    const expiry = presence?.expiresAt ? Date.parse(presence.expiresAt) : NaN;
+    const remaining = Number.isFinite(expiry) ? Math.max(0, Math.ceil((expiry - now) / 1000)) : null;
+    const possiblyDisconnected = !!presence?.reviewerMemberId && remaining !== null && remaining <= 45;
+    const checkedExpiry = useRef<string | null>(null);
+    useEffect(() => {
+        if (!presence?.expiresAt) return;
+        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, [presence?.expiresAt]);
+    useEffect(() => {
+        if (remaining !== 0 || !presence?.expiresAt || checkedExpiry.current === presence.expiresAt) return;
+        checkedExpiry.current = presence.expiresAt;
+        // A countdown is only an estimate. Ask the server instead of granting
+        // access based on the browser clock, which may be skewed.
+        void cache.invalidateQueries({ queryKey: key, exact: true });
+    }, [remaining, presence?.expiresAt, cache, key]);
     const saved = review.data?.state.data;
     const memberId = owners.data?.currentMemberId;
     const reviewerName = presence?.reviewerMemberId === memberId && memberId
@@ -77,10 +95,18 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
     const available = review.isSuccess && !review.isError && !!presence;
     const terminalError = review.error instanceof ApiError && [401, 403, 404, 409].includes(review.error.status);
     const showSaved = !!presence && !terminalError;
+    const canStart = available && !presence.reviewerMemberId && !reservedForOther;
+    const autoAttempted = useRef(false);
+    useEffect(() => {
+        if (!autoStart || !canStart || loading || autoAttempted.current) return;
+        autoAttempted.current = true;
+        setAutoStart(false);
+        onStart();
+    }, [autoStart, canStart, loading, onStart]);
     return <AverioDialog open wide compactActions title={t('receipts.review')} closeLabel={t('common.actions.close')}
         onDismiss={onClose} busy={loading} actions={<>
             <AverioButton disabled={loading} onClick={onClose}>{t('common.actions.close')}</AverioButton>
-            {available && !presence.reviewerMemberId && !reservedForOther && <AverioButton variant="primary" disabled={loading} onClick={onStart}>
+            {canStart && <AverioButton variant="primary" disabled={loading} onClick={onStart}>
                 {t('receipts.reviewLease.start')}
             </AverioButton>}
             {available && presence.reviewerMemberId && <AverioButton disabled={loading || request.isPending || isRequested || !!presence.requestedByMemberId}
@@ -101,6 +127,23 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
                     </div>
                     <p className="text-xs">{t('receipts.reviewLease.readOnly')}</p>
                 </div>
+                {presence.reviewerMemberId && remaining !== null && <div className="grid gap-1 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700">
+                    {possiblyDisconnected && <p role="status" className="font-medium text-amber-800 dark:text-amber-200">{t('receipts.reviewLease.mayBeDisconnected')}</p>}
+                    <p className="flex flex-wrap items-baseline justify-between gap-1">
+                        <span>{t('receipts.reviewLease.leaseCountdown')}</span>
+                        <strong data-receipt-lease-countdown role="timer" aria-live="off" className="tabular-nums">
+                            {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
+                        </strong>
+                    </p>
+                    <progress aria-label={t('receipts.reviewLease.leaseCountdown')} className="h-1.5 w-full accent-amber-500" max={90} value={Math.min(90, remaining)} />
+                    {remaining === 0 && <p role="status">{t('receipts.reviewLease.checkingAvailability')}</p>}
+                    <label className="flex min-h-11 items-center gap-2">
+                        <input type="checkbox" className="size-4 accent-emerald-500" checked={autoStart} disabled={!available || loading}
+                            onChange={event => { autoAttempted.current = false; setAutoStart(event.target.checked); }} />
+                        {t('receipts.reviewLease.autoContinue')}
+                    </label>
+                </div>}
+                {presence.reservedForMemberId && remaining !== null && <p className="text-xs">{t('receipts.reviewLease.reservationCountdown', { seconds: remaining })}</p>}
                 <div className="flex flex-wrap justify-between gap-2 font-semibold text-slate-900 dark:text-slate-100">
                     <span className="min-w-0 wrap-anywhere">{saved?.merchant || draft?.merchant || t('receipts.receipt')}</span>
                     <span>{money(saved?.reviewedTotal ?? draft?.total)}</span>
