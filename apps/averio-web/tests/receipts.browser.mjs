@@ -128,6 +128,10 @@ try {
         });
         await page.goto(url);
         await page.getByRole('button', { name: copy.retry, exact: true }).click();
+        if (language === 'en' && width === 375 && !dark) {
+            await page.getByRole('list', { name: copy.title }).getByRole('progressbar').waitFor();
+            assert.equal(failAccounts, true, 'An unstarted receipt overview must not fetch accounts before selection.');
+        }
         await page.getByRole('button', { name: copy.review, exact: true }).click();
         const reviewDialog = page.getByRole('dialog', { name: copy.review, exact: true });
         const shortcuts = reviewDialog.getByRole('navigation', { name: mobile ? copy.ux.mobileSections : copy.review });
@@ -141,7 +145,8 @@ try {
         if (!mobile) await page.getByRole('button', { name: copy.ux.editAll, exact: true }).click();
         await page.getByText(copy.ux.correctTotal, { exact: true }).click();
         if (language === 'en' && width === 375 && !dark) {
-            await page.getByRole('button', { name: copy.retry, exact: true }).click();
+            assert.equal(failAccounts, false, 'The account lookup fails in the editor.');
+            await reviewDialog.getByRole('button', { name: copy.retry, exact: true }).click();
         }
         // Accidental dismissal must not silently erase reviewed values.
         await page.getByLabel(copy.reviewedTotal, { exact: true }).fill('8');

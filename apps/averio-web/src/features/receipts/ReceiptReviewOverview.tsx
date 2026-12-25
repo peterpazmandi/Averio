@@ -18,10 +18,16 @@ export function ReceiptReviewOverview({ userId, householdId, scan }: { userId: s
         },
         retry: false, refetchInterval: 30_000,
     });
-    const owners = useQuery(accountsQueries.ownerOptions(userId, householdId));
-    const accounts = useQuery(accountsQueries.list(userId, householdId));
-    const billing = useQuery({ ...billingQueries.household(userId, householdId), enabled: !scan.sharedForReview });
     const data = review.data?.state.data;
+    const hasSelectedAccount = !!data?.accountId;
+    // A new draft without an account cannot pass the details check. Avoid
+    // unnecessary background account/billing requests (and retries) until
+    // there is a saved account to validate.
+    const owners = useQuery({ ...accountsQueries.ownerOptions(userId, householdId), enabled: !!scan.sharedForReview || hasSelectedAccount });
+    const accounts = useQuery({ ...accountsQueries.list(userId, householdId), enabled: hasSelectedAccount });
+    const selectedAccount = accounts.data?.find(account => account.id === data?.accountId);
+    const billing = useQuery({ ...billingQueries.household(userId, householdId),
+        enabled: !scan.sharedForReview && selectedAccount?.visibility === 'Private' });
     const currency = data?.receiptCurrency ?? scan.draft?.currency ?? '';
     const accountReady = !!accounts.data?.some(account => account.id === data?.accountId && account.status === 'Active'
         && account.currency === currency && (account.scope === 'Household' || (!scan.sharedForReview
