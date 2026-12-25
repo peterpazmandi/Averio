@@ -287,7 +287,7 @@ export function receiptReviewSummary(items: readonly ReviewCheckItem[], checked:
 }
 
 export function savedReceiptReviewSummary(draft: ReceiptDraft, saved: SavedReceiptReview | null | undefined, accountReady: boolean) {
-    const items = saved?.items ?? receiptItems(draft).map((item, index) => ({ ...item, key: 'initial-' + index }));
+    const items: SavedReceiptReview['items'] = saved?.items ?? receiptItems(draft).map((item, index) => ({ ...item, key: 'initial-' + index, personalAmount: null }));
     const total = saved?.reviewedTotal ?? draft.total ?? '';
     const currency = saved?.receiptCurrency ?? draft.currency ?? '';
     const discounts = receiptDiscountReview(items, draft.lines.filter(line => line.kind === 'Discount'),
