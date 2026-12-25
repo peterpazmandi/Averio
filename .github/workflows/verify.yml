@@ -440,7 +440,9 @@ jobs:
           done
 
           if [ -n "$(git status --porcelain -- src/shared/api/generated)" ]; then
-            git diff -- src/shared/api/generated
+            # Include new generated files in the diagnostic patch as well.
+            git add -N -- src/shared/api/generated
+            git diff --no-color -- src/shared/api/generated
             git status --short -- src/shared/api/generated
             echo "Generated API client is out of date."
             exit 1

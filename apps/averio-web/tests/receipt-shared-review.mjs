@@ -12,6 +12,7 @@ export async function verifySharedReceiptReview(browser, url, copy) {
     let lease = null;
     let requestedBy = null;
     let reservedFor = null;
+    let failOwnerPresence = false;
     let state = { version: null, data: null, updatedAt: null };
     const scan = isOwner => ({
         id: 'shared-review', status: 'Ready', version: scanVersion, attempts: 1,
@@ -42,6 +43,7 @@ export async function verifySharedReceiptReview(browser, url, copy) {
             if (path.endsWith('/receipt-scans/shared-review/review-presence')) {
                 if (!shared) return fail(404);
                 const token = request.headers()['x-receipt-editor'];
+                if (isOwner && token && request.method() === 'GET' && failOwnerPresence) { failOwnerPresence = false; return fail(503); }
                 const caller = isOwner ? 'owner' : 'member';
                 if (request.method() === 'PUT') {
                     const { action } = request.postDataJSON();
@@ -55,7 +57,9 @@ export async function verifySharedReceiptReview(browser, url, copy) {
                     }
                 }
                 return json({ reviewerMemberId: lease?.caller ?? null, expiresAt: lease ? new Date(Date.now() + 90_000).toISOString() : null,
-                    requestedByMemberId: requestedBy, reservedForMemberId: reservedFor, canEdit: !!lease && lease.caller === caller && lease.token === token });
+                    requestedByMemberId: requestedBy, reservedForMemberId: reservedFor,
+                    review: new URL(request.url()).searchParams.get('includeReview') === 'true' ? state : null,
+                    canEdit: !!lease && lease.caller === caller && lease.token === token });
             }
             if (path.endsWith('/receipt-scans/shared-review/review')) {
                 if (!isOwner && !shared) return fail(404);
@@ -135,6 +139,10 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         assert.equal(await member.locator('#transaction-editor').count(), 0, 'Watcher cannot edit or post');
         await owner.getByText(copy.ux.correctTotal, { exact: true }).click();
         await owner.getByLabel(copy.reviewedTotal, { exact: true }).fill('9.10');
+        failOwnerPresence = true;
+        await review(owner).getByText(copy.reviewLease.reconnecting, { exact: true }).waitFor({ timeout: 25_000 });
+        await review(owner).getByText(copy.reviewLease.reconnecting, { exact: true }).waitFor({ state: 'hidden', timeout: 20_000 });
+        assert.equal(await owner.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '9.10', 'Temporary failure preserves review input');
         await review(member).getByText(new Intl.NumberFormat('en', { style: 'currency', currency: 'EUR' }).format(9.1), { exact: true }).waitFor();
         await member.getByRole('button', { name: copy.reviewLease.request, exact: true }).click();
         await owner.getByText(copy.reviewLease.requestReceived.replace('{{name}}', 'Member B'), { exact: true }).waitFor();

@@ -38,6 +38,7 @@ export interface ReceiptReviewPresence {
     requestedByMemberId: string | null;
     canEdit: boolean;
     reservedForMemberId?: string | null;
+    review?: ReceiptReviewState | null;
 }
 
 export type ReceiptReviewLeaseAction = 'acquire' | 'renew' | 'release' | 'request' | 'handover';
@@ -53,9 +54,9 @@ export const receiptReviewApi = {
             method: 'PUT', body: JSON.stringify({ scanVersion, expectedVersion, data }),
             headers: token ? { 'X-Receipt-Editor': token } : undefined,
         }),
-    presence: (householdId: string, scanId: string, token: string, signal?: AbortSignal) =>
-        apiFetch<ReceiptReviewPresence>(path(householdId, scanId) + '-presence', {
-            cache: 'no-store', signal, headers: { 'X-Receipt-Editor': token },
+    presence: (householdId: string, scanId: string, token: string, signal?: AbortSignal, includeReview = false) =>
+        apiFetch<ReceiptReviewPresence>(path(householdId, scanId) + '-presence' + (includeReview ? '?includeReview=true' : ''), {
+            cache: 'no-store', signal, headers: token ? { 'X-Receipt-Editor': token } : undefined,
         }),
     changePresence: (householdId: string, scanId: string, token: string, action: ReceiptReviewLeaseAction) =>
         apiFetch<ReceiptReviewPresence>(path(householdId, scanId) + '-presence', {

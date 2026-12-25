@@ -10,8 +10,8 @@ export function ReceiptReviewOverview({ userId, householdId, scan }: { userId: s
     const review = useQuery({
         queryKey: ['receipts', userId, householdId, 'overview', scan.id, scan.version],
         queryFn: async ({ signal }) => {
-            const state = await receiptReviewApi.get(householdId, scan.id, signal);
-            const presence = scan.sharedForReview ? await receiptReviewApi.presence(householdId, scan.id, '', signal) : null;
+            const presence = scan.sharedForReview ? await receiptReviewApi.presence(householdId, scan.id, '', signal, true) : null;
+            const state = presence?.review ?? await receiptReviewApi.get(householdId, scan.id, signal);
             return { state, presence };
         },
         retry: false, refetchInterval: 30_000,

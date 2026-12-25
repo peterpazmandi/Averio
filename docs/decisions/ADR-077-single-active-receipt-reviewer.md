@@ -16,7 +16,7 @@ Shared review writes and transaction posting check the member, lease token, scan
 
 The existing authenticated notification SignalR connection carries content-free ReceiptReviewChanged and ReceiptInboxChanged invalidation hints to active members of the shared receipt's household. The client reloads authorized HTTP state; it does not transmit receipt content or session tokens via SignalR. A five-second observer poll (15 seconds when SignalR is connected) and 15-second editor presence poll recover missed events. Temporary failures trigger three-second retries without declaring confirmed lease loss. The lease is enforced by PostgreSQL even if SignalR is unavailable.
 
-The UI-session presence endpoint is accessed by the existing receipt review view-model client. X-Receipt-Editor carries the session token, and X-Receipt-Review-Version carries the final persisted review revision. The existing generated ledger request body is unchanged.
+The presence endpoint is described in OpenAPI. Its optional includeReview query returns the authorized saved state and presence in one response from the same receipt row. X-Receipt-Editor carries the session token, and X-Receipt-Review-Version carries the final persisted review revision. The generated ledger request body is unchanged.
 
 ## Consequences
 

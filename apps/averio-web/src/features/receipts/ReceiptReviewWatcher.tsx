@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '../../shared/api/ApiError';
 import type { ReceiptScanResult } from '../../shared/api/generated';
 import { AverioButton } from '../../shared/components/ui/AverioButton';
 import { AverioCard } from '../../shared/components/ui/AverioCard';
@@ -37,8 +38,8 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
     const review = useQuery({
         queryKey: key,
         queryFn: async ({ signal }) => {
-            const presence = await receiptReviewApi.presence(householdId, scan.id, token, signal);
-            const state = await receiptReviewApi.get(householdId, scan.id, signal);
+            const presence = await receiptReviewApi.presence(householdId, scan.id, token, signal, true);
+            const state = presence.review ?? await receiptReviewApi.get(householdId, scan.id, signal);
             return { presence, state };
         },
         retry: false,
@@ -74,6 +75,8 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
     const accountName = accounts.data?.find(account => account.id === saved?.accountId)?.name;
     const discounts = draft?.lines.filter(line => line.kind === 'Discount') ?? [];
     const available = review.isSuccess && !review.isError && !!presence;
+    const terminalError = review.error instanceof ApiError && [401, 403, 404, 409].includes(review.error.status);
+    const showSaved = !!presence && !terminalError;
     return <AverioDialog open wide compactActions title={t('receipts.review')} closeLabel={t('common.actions.close')}
         onDismiss={onClose} busy={loading} actions={<>
             <AverioButton disabled={loading} onClick={onClose}>{t('common.actions.close')}</AverioButton>
@@ -84,10 +87,10 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
                 onClick={() => request.mutate()}>{t(isRequested ? 'receipts.reviewLease.requested' : 'receipts.reviewLease.request')}</AverioButton>}
         </>}>
         {review.isPending && <p role="status">{t('receipts.reviewLease.waiting')}</p>}
-        {review.isError && <p role="alert" className="text-red-700 dark:text-red-300">{t('receipts.reviewLease.unavailable')}</p>}
+        {review.isError && <p role="alert" className={terminalError ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-200"}>{t(terminalError ? 'receipts.reviewLease.unavailable' : 'receipts.reviewLease.reconnecting')}</p>}
         {loadError && <p role="alert" className="mb-2 text-red-700 dark:text-red-300">{loadError}</p>}
         {request.isError && <p role="alert" className="mb-2 text-red-700 dark:text-red-300">{t('receipts.reviewLease.requestFailed')}</p>}
-        {available && <div className="grid gap-3">
+        {showSaved && presence && <div className="grid gap-3">
             <AverioCard className="grid gap-2">
                 <div role="status" className="grid gap-1">
                     <div className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-300">

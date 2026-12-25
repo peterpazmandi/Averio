@@ -25,7 +25,9 @@ public sealed class ReceiptsController(ReceiptHandler handler, PostReceiptHandle
         => handler.CountReadyAsync(householdId, ct);
 
     [HttpPost("{id:guid}/transaction")]
-    public async Task<CreateTransactionResponse> Post(Guid householdId, Guid id, PostReceiptRequest request, CancellationToken ct)
+    public async Task<CreateTransactionResponse> Post(Guid householdId, Guid id, PostReceiptRequest request, CancellationToken ct,
+        [FromHeader(Name = "X-Receipt-Editor")] Guid? editorToken = null,
+        [FromHeader(Name = "X-Receipt-Review-Version")] Guid? reviewVersion = null)
     {
         if (request.RememberCategoryRules?.Any(r => r is null) == true)
             throw new Averio.Application.Common.Exceptions.BusinessRuleException("receipt_category_rule_invalid", "Error_ReceiptCategoryRuleInvalid");
@@ -33,7 +35,7 @@ public sealed class ReceiptsController(ReceiptHandler handler, PostReceiptHandle
         var transactionId = await posting.HandleAsync(householdId, id, request.ExpectedVersion,
             request.Currency, DecimalAmountMapper.ParseTransactionAmount(request.ReviewedTotal), command, ct,
             request.RememberCategoryRules?.Select(r => new RememberReceiptCategory(r.LineIndex, r.ItemIndex)).ToArray(),
-            HeaderGuid("X-Receipt-Editor"), HeaderGuid("X-Receipt-Review-Version"));
+            editorToken, reviewVersion);
         await PublishReviewChanged(householdId, id, inboxChanged: true);
         return new(transactionId);
     }
@@ -57,24 +59,25 @@ public sealed class ReceiptsController(ReceiptHandler handler, PostReceiptHandle
     [HttpGet("{id:guid}/review")]
     public Task<ReceiptReviewState> GetReview(Guid householdId, Guid id, CancellationToken ct) => handler.GetReviewAsync(householdId, id, ct);
     [HttpPut("{id:guid}/review")]
-    public async Task<ReceiptReviewState> SaveReview(Guid householdId, Guid id, SaveReceiptReviewRequest request, CancellationToken ct)
+    public async Task<ReceiptReviewState> SaveReview(Guid householdId, Guid id, SaveReceiptReviewRequest request, CancellationToken ct,
+        [FromHeader(Name = "X-Receipt-Editor")] Guid? editorToken = null)
     {
-        var result = await handler.SaveReviewAsync(householdId, id, request, ct, HeaderGuid("X-Receipt-Editor"));
-        if (HeaderGuid("X-Receipt-Editor") is not null) await PublishReviewChanged(householdId, id);
+        var result = await handler.SaveReviewAsync(householdId, id, request, ct, editorToken);
+        if (editorToken is not null) await PublishReviewChanged(householdId, id);
         return result;
     }
 
-    // UI-session resource; consumed by the existing handwritten receipt review
-    // view-model client. Does not alter the generated ledger DTO contract.
-    [HttpGet("{id:guid}/review-presence"), ApiExplorerSettings(IgnoreApi = true)]
-    public Task<ReceiptReviewPresence> ReviewPresence(Guid householdId, Guid id, CancellationToken ct)
-        => handler.ReviewPresenceAsync(householdId, id, HeaderGuid("X-Receipt-Editor") ?? Guid.Empty, ct);
+    [HttpGet("{id:guid}/review-presence")]
+    public Task<ReceiptReviewPresence> ReviewPresence(Guid householdId, Guid id, CancellationToken ct,
+        [FromHeader(Name = "X-Receipt-Editor")] Guid? editorToken = null, [FromQuery] bool includeReview = false)
+        => handler.ReviewPresenceAsync(householdId, id, editorToken ?? Guid.Empty, ct, includeReview);
 
-    [HttpPut("{id:guid}/review-presence"), ApiExplorerSettings(IgnoreApi = true)]
-    public async Task<ReceiptReviewPresence> ChangeReviewPresence(Guid householdId, Guid id, [FromBody] ReviewPresenceRequest request, CancellationToken ct)
+    [HttpPut("{id:guid}/review-presence")]
+    public async Task<ReceiptReviewPresence> ChangeReviewPresence(Guid householdId, Guid id, [FromBody] ReviewPresenceRequest request, CancellationToken ct,
+        [FromHeader(Name = "X-Receipt-Editor")] Guid? editorToken = null)
     {
         var result = await handler.ChangeReviewPresenceAsync(householdId, id,
-            HeaderGuid("X-Receipt-Editor") ?? Guid.Empty, request.Action, ct);
+            editorToken ?? Guid.Empty, request.Action, ct);
         if (request.Action != "renew") await PublishReviewChanged(householdId, id);
         return result;
     }
@@ -110,9 +113,6 @@ public sealed class ReceiptsController(ReceiptHandler handler, PostReceiptHandle
         await PublishReviewChanged(householdId, id, previous, inboxChanged: true);
         return NoContent();
     }
-
-    private Guid? HeaderGuid(string name) =>
-        Guid.TryParse(Request.Headers[name].ToString(), out var value) && value != Guid.Empty ? value : null;
 
     private async Task PublishReviewChanged(Guid householdId, Guid id, Guid[]? previous = null, bool inboxChanged = false)
     {
