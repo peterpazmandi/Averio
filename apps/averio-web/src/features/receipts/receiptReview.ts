@@ -97,8 +97,7 @@ export function assignReceiptDiscounts<T extends DiscountedReceiptItem>(
         const amount = normalizeReceiptAmount(item.amount);
         const previousDiscount = normalizeReceiptAmount(item.discountAmount || '0');
         if (amount === null || previousDiscount === null || (previousDiscount !== '0' && !previousDiscount.startsWith('-'))) return null;
-        const gross = subtractDecimalAmounts(amount, previousDiscount);
-        proposal.push({ ...item, amount: gross, originalAmount: gross,
+        proposal.push({ ...item, amount: previousDiscount === '0' ? item.amount : subtractDecimalAmounts(amount, previousDiscount),
             discountAmount: '', productDiscountAmount: '', receiptDiscountAmount: '',
             receiptDiscountIndices: [] as number[], receiptLevelDiscountIndices: [] as number[] });
     }
