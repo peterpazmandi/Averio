@@ -117,10 +117,15 @@ internal static class ReceiptVerification
             Check((await handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, null, reviewData), default)).Version == firstReview.Version, "retry of acknowledged state is idempotent");
             result = await handler.SetSharingAsync(f.HouseholdId, ready.Id, new(result.Version, true), default);
             Check(result.SharedForReview && result.CanManage, "uploader explicitly shares receipt");
-            Check((await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, ownerToken, "acquire", default)).CanEdit,
-                "first reviewer acquires lease");
-            Check(!(await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, Guid.NewGuid(), "acquire", default)).CanEdit,
-                "same user in another browser cannot acquire active lease");
+            async Task<ReceiptReviewPresence> Acquire(Guid token)
+            {
+                using var session = provider.CreateScope();
+                return await Handler(session.ServiceProvider).ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, token, "acquire", default);
+            }
+            var otherTab = Guid.NewGuid();
+            var acquired = await Task.WhenAll(Acquire(ownerToken), Acquire(otherTab));
+            Check(acquired.Count(x => x.CanEdit) == 1, "concurrent sessions acquire exactly one lease");
+            if (acquired[1].CanEdit) ownerToken = otherTab;
             sharedReview = await handler.GetReviewAsync(f.HouseholdId, ready.Id, default);
             var saved = (JsonElement)sharedReview.Data!;
             Check(saved.GetProperty("accountId").GetString() == f.HouseholdAccountId.ToString(), "sharing retains the selected household account");
@@ -159,7 +164,7 @@ internal static class ReceiptVerification
             Check((await handler.ChangeReviewPresenceAsync(f.HouseholdId, ready.Id, memberToken, "acquire", default)).CanEdit,
                 "second member acquires after release");
             await Reject<ConflictException>(() => handler.SaveReviewAsync(f.HouseholdId, ready.Id,
-                new(result.Version, firstReview.Version, reviewData), default, memberToken));
+                new(result.Version, firstReview.Version, ReviewData(f.HouseholdAccountId, "Stale correction", includePrivateFields: false)), default, memberToken));
             memberReview = await handler.SaveReviewAsync(f.HouseholdId, ready.Id, new(result.Version, sharedRevision,
                 ReviewData(f.HouseholdAccountId, "Continued by member", includePrivateFields: false)), default, memberToken);
         }
