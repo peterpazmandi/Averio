@@ -180,3 +180,19 @@ See [receipt diagnostics](receipt-diagnostics.md) for API, Worker and browser lo
 - Duplicate details resolve a matching receipt through uploader-scoped queries (including recorded receipts whose photo has expired), and show its status/date and transaction link. Hashes are never exposed to the browser.
 - Failed scans offer a replacement-photo action and direct manual entry. Failure releases the original allowance slot; replacement scanning reserves a slot and consumes it only on success. Manual entry uses no scans, creates an ordinary transaction and leaves the failed scan unchanged. Provider failures do not imply a poor-quality photo.
 
+
+## Local development without AWS credentials
+
+S3 remains the default and is the only supported hosted storage provider. A Development API (and optionally Worker) can explicitly select a local private folder. Use a disposable local database and a dedicated directory outside the repository and web root. Do not reuse a database containing S3-backed drafts with local storage; object keys do not migrate between providers.
+
+From the repository root in PowerShell:
+
+```powershell
+$receiptDirectory = Join-Path $env:LOCALAPPDATA "Averio\receipt-dev"
+dotnet user-secrets set "Receipts:Storage:Provider" "Local" --project apps/Averio.Api
+dotnet user-secrets set "Receipts:Storage:LocalDirectory" "$receiptDirectory" --project apps/Averio.Api
+dotnet user-secrets set "Receipts:Enabled" "true" --project apps/Averio.Api
+```
+
+Keep your Gemini API key and model configured. Only image storage changes; extraction still calls Gemini and can incur charges. If you also start the Worker, set the same provider and directory in its Development configuration for cleanup. Restart the API. To return to S3, remove the Provider and LocalDirectory overrides, and use the database associated with that storage. Never store real household receipt images in a shared or synced folder; local files are not encrypted by the provider. Cleanup uses the existing receipt lifecycle. Production and Integration reject Local at startup.
+

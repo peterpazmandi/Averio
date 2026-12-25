@@ -74,7 +74,7 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
 
 builder.Services.AddApplication();
 
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration, allowLocalReceiptStorage: builder.Environment.IsDevelopment());
 builder.Services.AddScoped<Averio.Application.Notifications.INotificationChangePublisher, SignalRNotificationChangePublisher>();
 builder.Services.AddSingleton<ReceiptProcessingSignal>();
 builder.Services.AddSingleton<IReceiptProcessingSignal>(sp => sp.GetRequiredService<ReceiptProcessingSignal>());
