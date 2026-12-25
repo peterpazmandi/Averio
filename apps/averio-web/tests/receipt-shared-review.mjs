@@ -172,7 +172,25 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         await review(owner).getByText(copy.reviewLease.reconnecting, { exact: true }).waitFor({ state: 'hidden', timeout: 20_000 });
         assert.equal(await owner.getByLabel(copy.reviewedTotal, { exact: true }).inputValue(), '9.10', 'Temporary failure preserves review input');
         await review(member).getByText(new Intl.NumberFormat('en', { style: 'currency', currency: 'EUR' }).format(9.1), { exact: true }).waitFor();
-        await member.getByRole('button', { name: copy.reviewLease.request, exact: true }).click();
+        // This fixture mocks HTTP, not SignalR. The editor normally polls
+        // every 15 seconds; the old 15-second locator timeout raced the next
+        // poll (and a heartbeat/cache update can defer that poll).
+        // Verify the mutation and the editor's authoritative refresh separately
+        // instead of assuming the request has reached both browser contexts.
+        const isPresence = response => new URL(response.url()).pathname.endsWith('/receipt-scans/shared-review/review-presence');
+        const [requestResponse, observedResponse] = await Promise.all([
+            member.waitForResponse(response => isPresence(response)
+                && response.request().method() === 'PUT' && response.request().postDataJSON()?.action === 'request'),
+            owner.waitForResponse(async response => {
+                if (!isPresence(response) || !response.ok() || !response.request().headers()['x-receipt-editor']) return false;
+                const presence = await response.json();
+                return presence.requestedByMemberId === 'member' && presence.canEdit === true;
+            }, { timeout: 35_000 }),
+            member.getByRole('button', { name: copy.reviewLease.request, exact: true }).click(),
+        ]);
+        assert.equal(requestResponse.status(), 200, 'Takeover request must succeed');
+        assert.equal((await requestResponse.json()).requestedByMemberId, 'member');
+        assert.equal((await observedResponse.json()).requestedByMemberId, 'member', 'Active editor receives the persisted request');
         await owner.getByText(copy.reviewLease.requestReceived.replace('{{name}}', 'Member B'), { exact: true }).waitFor();
         await owner.getByRole('button', { name: copy.reviewLease.handover, exact: true }).click();
         await review(owner).waitFor({ state: 'hidden' });
