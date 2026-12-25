@@ -29,6 +29,11 @@ import {
     ReceiptCapabilitiesToJSON,
 } from '../models/ReceiptCapabilities';
 import {
+    type ReceiptReviewPresence,
+    ReceiptReviewPresenceFromJSON,
+    ReceiptReviewPresenceToJSON,
+} from '../models/ReceiptReviewPresence';
+import {
     type ReceiptReviewState,
     ReceiptReviewStateFromJSON,
     ReceiptReviewStateToJSON,
@@ -38,6 +43,11 @@ import {
     ReceiptScanResultFromJSON,
     ReceiptScanResultToJSON,
 } from '../models/ReceiptScanResult';
+import {
+    type ReviewPresenceRequest,
+    ReviewPresenceRequestFromJSON,
+    ReviewPresenceRequestToJSON,
+} from '../models/ReviewPresenceRequest';
 import {
     type SaveReceiptReviewRequest,
     SaveReceiptReviewRequestFromJSON,
@@ -130,6 +140,44 @@ export interface ApiV1HouseholdsHouseholdIdReceiptScansIdReviewGetRequest {
     id: string;
 }
 
+export interface ApiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGetRequest {
+    /**
+     * 
+     */
+    householdId: string;
+    /**
+     * 
+     */
+    id: string;
+    /**
+     * 
+     */
+    xReceiptEditor?: string;
+    /**
+     * 
+     */
+    includeReview?: boolean;
+}
+
+export interface ApiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePutRequest {
+    /**
+     * 
+     */
+    householdId: string;
+    /**
+     * 
+     */
+    id: string;
+    /**
+     * 
+     */
+    reviewPresenceRequest: ReviewPresenceRequest;
+    /**
+     * 
+     */
+    xReceiptEditor?: string;
+}
+
 export interface ApiV1HouseholdsHouseholdIdReceiptScansIdReviewPutRequest {
     /**
      * 
@@ -143,6 +191,10 @@ export interface ApiV1HouseholdsHouseholdIdReceiptScansIdReviewPutRequest {
      * 
      */
     saveReceiptReviewRequest: SaveReceiptReviewRequest;
+    /**
+     * 
+     */
+    xReceiptEditor?: string;
 }
 
 export interface ApiV1HouseholdsHouseholdIdReceiptScansIdSharingPutRequest {
@@ -173,6 +225,14 @@ export interface ApiV1HouseholdsHouseholdIdReceiptScansIdTransactionPostRequest 
      * 
      */
     postReceiptRequest: PostReceiptRequest;
+    /**
+     * 
+     */
+    xReceiptEditor?: string;
+    /**
+     * 
+     */
+    xReceiptReviewVersion?: string;
 }
 
 export interface ApiV1HouseholdsHouseholdIdReceiptScansPostRequest {
@@ -568,6 +628,130 @@ export class ReceiptsApi extends runtime.BaseAPI {
     }
 
     /**
+     * Creates request options for apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGet without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGetRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGet().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['includeReview'] != null) {
+            queryParameters['includeReview'] = requestParameters['includeReview'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (requestParameters['xReceiptEditor'] != null) {
+            headerParameters['X-Receipt-Editor'] = String(requestParameters['xReceiptEditor']);
+        }
+
+
+        let urlPath = `/api/v1/households/{householdId}/receipt-scans/{id}/review-presence`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGetRaw(requestParameters: ApiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ReceiptReviewPresence>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ReceiptReviewPresenceFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGet(requestParameters: ApiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ReceiptReviewPresence> {
+        const response = await this.apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresenceGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePut without sending the request
+     */
+    async apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePutRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePutRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['householdId'] == null) {
+            throw new runtime.RequiredError(
+                'householdId',
+                'Required parameter "householdId" was null or undefined when calling apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePut().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePut().'
+            );
+        }
+
+        if (requestParameters['reviewPresenceRequest'] == null) {
+            throw new runtime.RequiredError(
+                'reviewPresenceRequest',
+                'Required parameter "reviewPresenceRequest" was null or undefined when calling apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePut().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+        if (requestParameters['xReceiptEditor'] != null) {
+            headerParameters['X-Receipt-Editor'] = String(requestParameters['xReceiptEditor']);
+        }
+
+
+        let urlPath = `/api/v1/households/{householdId}/receipt-scans/{id}/review-presence`;
+        urlPath = urlPath.replace('{householdId}', encodeURIComponent(String(requestParameters['householdId'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'PUT',
+            headers: headerParameters,
+            query: queryParameters,
+            body: ReviewPresenceRequestToJSON(requestParameters['reviewPresenceRequest']),
+        };
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePutRaw(requestParameters: ApiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ReceiptReviewPresence>> {
+        const requestOptions = await this.apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePutRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ReceiptReviewPresenceFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePut(requestParameters: ApiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ReceiptReviewPresence> {
+        const response = await this.apiV1HouseholdsHouseholdIdReceiptScansIdReviewPresencePutRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
      * Creates request options for apiV1HouseholdsHouseholdIdReceiptScansIdReviewPut without sending the request
      */
     async apiV1HouseholdsHouseholdIdReceiptScansIdReviewPutRequestOpts(requestParameters: ApiV1HouseholdsHouseholdIdReceiptScansIdReviewPutRequest): Promise<runtime.RequestOpts> {
@@ -597,6 +781,10 @@ export class ReceiptsApi extends runtime.BaseAPI {
         const headerParameters: runtime.HTTPHeaders = {};
 
         headerParameters['Content-Type'] = 'application/json';
+
+        if (requestParameters['xReceiptEditor'] != null) {
+            headerParameters['X-Receipt-Editor'] = String(requestParameters['xReceiptEditor']);
+        }
 
 
         let urlPath = `/api/v1/households/{householdId}/receipt-scans/{id}/review`;
@@ -719,6 +907,14 @@ export class ReceiptsApi extends runtime.BaseAPI {
         const headerParameters: runtime.HTTPHeaders = {};
 
         headerParameters['Content-Type'] = 'application/json';
+
+        if (requestParameters['xReceiptEditor'] != null) {
+            headerParameters['X-Receipt-Editor'] = String(requestParameters['xReceiptEditor']);
+        }
+
+        if (requestParameters['xReceiptReviewVersion'] != null) {
+            headerParameters['X-Receipt-Review-Version'] = String(requestParameters['xReceiptReviewVersion']);
+        }
 
 
         let urlPath = `/api/v1/households/{householdId}/receipt-scans/{id}/transaction`;

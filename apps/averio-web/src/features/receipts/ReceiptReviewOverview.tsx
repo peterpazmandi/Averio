@@ -31,6 +31,12 @@ export function ReceiptReviewOverview({ userId, householdId, scan }: { userId: s
             {review.data.state.updatedAt && ' · ' + t('receipts.reviewLease.lastSaved', {
                 time: new Date(review.data.state.updatedAt).toLocaleString(i18n.resolvedLanguage ?? i18n.language, { dateStyle: 'short', timeStyle: 'short' }),
             })}</p>
+        {data && <p>{t('receipts.reviewLease.categoriesProgress', { checked: items.filter(item => !!item.categoryId).length, total })}</p>}
+        {data && scan.draft && scan.draft.lines.some(line => line.kind === 'Discount') && items.some(item => !!item.discountAmount)
+            && <p>{t('receipts.reviewLease.discountsProgress', {
+                checked: scan.draft.lines.filter(line => line.kind === 'Discount').filter((_, index) => items.some(item => item.receiptDiscountIndices?.includes(index))).length,
+                total: scan.draft.lines.filter(line => line.kind === 'Discount').length,
+            })}</p>}
         {presence?.reviewerMemberId && <p className="font-semibold text-emerald-700 dark:text-emerald-300">
             {name ? t('receipts.reviewLease.watching', { name }) : t('receipts.reviewLease.watchingUnknown')}
         </p>}

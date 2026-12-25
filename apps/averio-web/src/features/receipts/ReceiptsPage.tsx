@@ -133,13 +133,8 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
             rememberCategoryRules: RememberReceiptCategoryRequest[]; editorToken: string | null; expectedReviewVersion: string | null;
         }) =>
             receiptRequest('scan.confirm', { scanId: scan.id }, () => receiptsApi.apiV1HouseholdsHouseholdIdReceiptScansIdTransactionPost({ householdId, id: scan.id,
-                postReceiptRequest: { expectedVersion: scan.version, currency, reviewedTotal, transaction: request, rememberCategoryRules } },
-                async ({ init }) => {
-                    const headers = new Headers(init.headers);
-                    if (editorToken) headers.set('X-Receipt-Editor', editorToken);
-                    if (expectedReviewVersion) headers.set('X-Receipt-Review-Version', expectedReviewVersion);
-                    return { ...init, headers };
-                })),
+                xReceiptEditor: editorToken || undefined, xReceiptReviewVersion: expectedReviewVersion || undefined,
+                postReceiptRequest: { expectedVersion: scan.version, currency, reviewedTotal, transaction: request, rememberCategoryRules } })),
         onSuccess: async () => {
             setReview(null); setReviewToken(null); setRecentId(null); setSelection(null); setNotice(t('receipts.overview.saved'));
             // Match ordinary posting invalidation, including account balances,
