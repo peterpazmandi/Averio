@@ -43,6 +43,7 @@ for (const knownIdentity of [false, true]) {
             mutationFn: async () => ({ note: 'SECRET' }),
         }).execute();
         const authCache = load('../src/features/authentication/api/authCache.ts', {
+            '../../../shared/receipts/receiptEmergencyStorage': { clearReceiptEmergencyCopies() {} },
             './authQueryKeys': { authQueryKeys }, '../../../shared/api/csrf': { clearCsrfToken() {} },
         });
         const { getAuthenticatedUser } = load('../src/features/authentication/api/authGuard.ts', {
@@ -108,13 +109,16 @@ test('logout clears all financial queries and mutation payloads while retaining 
         return late.promise;
     } }).catch(error => error);
     let csrfCleared = 0;
+    let emergencyCleared = 0;
     const { clearCachedAuthState } = load('../src/features/authentication/api/authCache.ts', {
+        '../../../shared/receipts/receiptEmergencyStorage': { clearReceiptEmergencyCopies: () => { emergencyCleared++; } },
         './authQueryKeys': { authQueryKeys: { all: ['authentication'], currentUser: () => authKey } },
         '../../../shared/api/csrf': { clearCsrfToken: () => { csrfCleared++; } },
     });
     await clearCachedAuthState(client);
     assert.equal(requestSignal.aborted, true);
     assert.equal(csrfCleared, 1);
+    assert.equal(emergencyCleared, 1, 'Logout clears receipt recovery data');
     assert.equal(client.getQueryCache().getAll().length, 1);
     assert.equal(client.getQueryCache().find({ queryKey: authKey }), attached);
     assert.equal(observer.getCurrentResult().data, undefined);
@@ -140,6 +144,7 @@ for (const knownIdentity of [false, true]) {
             './apiConfiguration': { API_BASE_URL: 'http://api.test' },
         }, { DOMException, fetch: () => request.promise });
         const authCache = load('../src/features/authentication/api/authCache.ts', {
+            '../../../shared/receipts/receiptEmergencyStorage': { clearReceiptEmergencyCopies() {} },
             './authQueryKeys': { authQueryKeys: { currentUser: () => authKey } },
             '../../../shared/api/csrf': csrf,
         });
@@ -213,6 +218,7 @@ for (const authenticated of [true, false]) {
             './authApi': { getCurrentUser: () => { requests++; return response.promise; } },
         });
         const authCache = load('../src/features/authentication/api/authCache.ts', {
+            '../../../shared/receipts/receiptEmergencyStorage': { clearReceiptEmergencyCopies() {} },
             './authQueryKeys': { authQueryKeys }, '../../../shared/api/csrf': { clearCsrfToken() {} },
         });
         const { getAuthenticatedUser } = load('../src/features/authentication/api/authGuard.ts', {
@@ -246,6 +252,7 @@ test('explicit logout cancels an in-flight shared session and discards its late 
         './authApi': { getCurrentUser: () => response.promise },
     });
     const { clearCachedAuthState } = load('../src/features/authentication/api/authCache.ts', {
+        '../../../shared/receipts/receiptEmergencyStorage': { clearReceiptEmergencyCopies() {} },
         './authQueryKeys': { authQueryKeys }, '../../../shared/api/csrf': { clearCsrfToken() {} },
     });
     const pending = client.fetchQuery(authQueries.currentUser()).catch(error => error);
