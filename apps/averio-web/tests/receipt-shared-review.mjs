@@ -185,10 +185,19 @@ export async function verifySharedReceiptReview(browser, url, copy) {
 
         // A dirty pagehide must not release ahead of an outstanding write.
         // Its recovery copy stays scoped to the current tab.
+        // Reopening the editor collapses the total-correction disclosure.
+        // Open it before interacting with its input, just like a real user.
+        await review(owner).locator('summary').filter({ hasText: copy.ux.correctTotal }).click();
         denyOwnerSave = true;
         await owner.getByLabel(copy.reviewedTotal, { exact: true }).fill('8.80');
+        await review(owner).getByText(copy.autoSave.failed, { exact: true }).waitFor();
         await owner.waitForFunction(() => Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i))
-            .some(key => key?.startsWith('averio:shared-receipt-emergency:v1:')));
+            .some(key => {
+                if (!key?.startsWith('averio:shared-receipt-emergency:v1:')) return false;
+                const copy = JSON.parse(sessionStorage.getItem(key));
+                return JSON.parse(copy.payload).reviewedTotal === '8.80';
+            }));
+        assert.equal(state.data.reviewedTotal, '8.90', 'Failed save leaves the server revision unchanged');
         const beforeDirtyRelease = releaseCount;
         await owner.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })));
         assert.equal(releaseCount, beforeDirtyRelease, 'Dirty review must retain lease rather than race a save');
@@ -206,6 +215,7 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         const beforeRelease = releaseCount;
         await owner.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
         assert.equal(releaseCount, beforeRelease, 'BFCache pagehide must not release');
+        assert.equal(await owner.evaluate(() => !!window.__receiptReleaseKeepalive), false, 'BFCache must not schedule a keepalive release');
         await owner.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })));
         await owner.waitForFunction(() => window.__receiptReleaseKeepalive === true);
         await review(member).getByText(copy.reviewLease.editing, { exact: true }).waitFor({ timeout: 20_000 });
