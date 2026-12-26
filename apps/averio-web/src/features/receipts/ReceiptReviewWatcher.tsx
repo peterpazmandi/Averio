@@ -131,8 +131,9 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
                     </div>
                     <p className="text-xs">{t('receipts.reviewLease.readOnly')}</p>
                 </div>
-                {presence.reviewerMemberId && remaining !== null && <div className="grid gap-1 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700">
-                    {possiblyDisconnected && <p role="status" className="font-medium text-amber-800 dark:text-amber-200">{t('receipts.reviewLease.mayBeDisconnected')}</p>}
+                {presence.reviewerMemberId && remaining !== null && <>
+                    {possiblyDisconnected && <div className="grid gap-1 rounded-lg border border-amber-300 p-2 text-xs dark:border-amber-700">
+                    <p role="status" className="font-medium text-amber-800 dark:text-amber-200">{t('receipts.reviewLease.mayBeDisconnected')}</p>
                     <p className="flex flex-wrap items-baseline justify-between gap-1">
                         <span>{t('receipts.reviewLease.leaseCountdown')}</span>
                         <strong data-receipt-lease-countdown role="timer" aria-live="off" className="tabular-nums">
@@ -141,12 +142,13 @@ export function ReceiptReviewWatcher({ userId, householdId, scan, token, loading
                     </p>
                     <AverioProgressBar label={t('receipts.reviewLease.leaseCountdown')} max={90} value={remaining} tone="warning" />
                     {remaining === 0 && <p role="status">{t('receipts.reviewLease.checkingAvailability')}</p>}
+                    </div>}
                     <label className="flex min-h-11 items-center gap-2">
                         <input type="checkbox" className="size-4 accent-emerald-500" checked={autoStart} disabled={!available || loading}
                             onChange={event => { autoAttempted.current = false; setAutoStart(event.target.checked); }} />
                         {t('receipts.reviewLease.autoContinue')}
                     </label>
-                </div>}
+                </>}
                 {presence.reservedForMemberId && remaining !== null && <p className="text-xs">{t('receipts.reviewLease.reservationCountdown', { seconds: remaining })}</p>}
                 <div className="flex flex-wrap justify-between gap-2 font-semibold text-slate-900 dark:text-slate-100">
                     <span className="min-w-0 wrap-anywhere">{saved?.merchant || draft?.merchant || t('receipts.receipt')}</span>

@@ -262,7 +262,7 @@ public sealed class ReceiptHandler(ICurrentUser user, IHouseholdRepository house
         foreach (var item in items)
         {
             if (item is not JsonObject row) throw Invalid();
-            var itemAllowed = new HashSet<string> { "key", "description", "categoryId", "amount", "personalAmount", "receiptLineIndex", "canRememberCategory", "rememberCategory", "suggestedCategoryId", "categorySuggestionSource", "originalDescription", "originalAmount", "discountAmount", "receiptDiscountIndices", "receiptLevelDiscountIndices", "receiptDiscountAmount", "productDiscountAmount", "isReceiptDeposit" };
+            var itemAllowed = new HashSet<string> { "key", "description", "categoryId", "amount", "personalAmount", "receiptLineIndex", "canRememberCategory", "rememberCategory", "suggestedCategoryId", "categorySuggestionSource", "originalDescription", "originalAmount", "reviewedGrossAmount", "discountAmount", "receiptDiscountIndices", "receiptLevelDiscountIndices", "receiptDiscountAmount", "productDiscountAmount", "isReceiptDeposit" };
             foreach (var key in row.Select(x => x.Key).Where(key => !itemAllowed.Contains(key)).ToArray()) row.Remove(key);
             row["personalAmount"] = null;
         }

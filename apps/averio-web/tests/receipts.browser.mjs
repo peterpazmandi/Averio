@@ -11,6 +11,7 @@ import { verifyReceiptPhoto } from './receipt-photo.mjs';
 import { verifyFailedReceiptQuota, verifyUnlimitedReceiptQuota } from './receipt-quota.mjs';
 import { verifyReceiptVouchers } from './receipt-vouchers.mjs';
 import { verifySharedReceiptReview } from './receipt-shared-review.mjs';
+import { verifyReviewRefinements } from './receipt-review-refinements.mjs';
 
 const root = process.cwd();
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', 'localhost', '--port', '5281', '--strictPort'], { cwd: root, stdio: 'ignore' });
@@ -222,10 +223,17 @@ try {
         await page.getByText(copy.labelsChooseAccount, { exact: true }).waitFor();
         await account.click();
         assert.equal(await page.locator('[data-account-id="huf"]').count(), 0, 'No implicit currency conversion.');
-        assert.equal(await page.locator('[data-account-id="private-eur"]').isDisabled(), !premium,
+        assert.equal(await page.locator('[data-account-id="private-eur"]').getAttribute('aria-disabled'), String(!premium),
             'Free households cannot select a private account for a scanned receipt.');
         assert.equal(await page.locator('[data-account-id="private-eur"] svg').count(), 1, 'The private account has a Premium crown.');
-        if (!premium) await page.getByText(copy.privateAccountPremiumHelp).waitFor();
+        if (!premium) {
+            await page.getByText(copy.privateAccountPremiumHelp).waitFor();
+            await page.locator('[data-account-id="private-eur"]').focus();
+            await page.keyboard.press('Enter');
+            assert.equal(await account.getAttribute('aria-expanded'), 'true', 'A locked account stays discoverable without being selected.');
+            assert.equal(await account.innerText(), copy.ux.chooseAccount);
+            assert.ok(await account.getAttribute('aria-describedby'), 'The trigger announces the restriction before opening.');
+        }
         await account.click();
         assert.equal(await page.getByRole('checkbox', { name: copy.reviewConsent }).count(), 0);
         assert.equal(await confirm.isDisabled(), true, 'A mismatched item total cannot be confirmed.');
@@ -481,6 +489,7 @@ try {
     await verifyUnlimitedReceiptQuota(browser, url, copyModule.exports);
     await verifyReceiptVouchers(browser, url, copyModule.exports);
     await verifySharedReceiptReview(browser, url, copyModule.exports.receiptsEN);
+    await verifyReviewRefinements(browser, url, copyModule.exports.receiptsEN);
     console.log('PASS receipt inbox, reconciliation, categories, posting/upload retry, discard, disabled state, large item lists and EN/DE/HU mobile/desktop themes');
 } finally { await browser?.close(); server.kill(); }
 

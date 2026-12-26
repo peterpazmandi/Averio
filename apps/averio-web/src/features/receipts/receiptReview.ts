@@ -80,10 +80,25 @@ interface DiscountedReceiptItem {
     amount: string;
     discountAmount?: string;
     originalAmount?: string;
+    reviewedGrossAmount?: string;
     productDiscountAmount?: string;
     receiptDiscountAmount?: string;
     receiptDiscountIndices?: number[];
     receiptLevelDiscountIndices?: number[];
+}
+
+// Printed evidence stays immutable. Reconstruct the reviewed gross from the
+// current net and tracked discounts, including old saved reviews.
+export function receiptReviewedGross(item: DiscountedReceiptItem) {
+    const net = normalizeReceiptAmount(item.amount);
+    const discount = normalizeReceiptAmount(item.discountAmount || '0');
+    return net !== null && discount !== null ? subtractDecimalAmounts(net, discount) : null;
+}
+
+export function receiptCategoryMemoryUnavailable(item: DiscountedReceiptItem) {
+    // Category rules currently reference posted ledger items. Zero-net evidence
+    // is deliberately excluded from that ledger and cannot teach a rule.
+    return normalizeReceiptAmount(item.amount) === '0';
 }
 
 // Undo only tracked discounts before applying the complete new assignment.
@@ -98,7 +113,8 @@ export function assignReceiptDiscounts<T extends DiscountedReceiptItem>(
         const amount = normalizeReceiptAmount(item.amount);
         const previousDiscount = normalizeReceiptAmount(item.discountAmount || '0');
         if (amount === null || previousDiscount === null || (previousDiscount !== '0' && !previousDiscount.startsWith('-'))) return null;
-        proposal.push({ ...item, amount: previousDiscount === '0' ? item.amount : subtractDecimalAmounts(amount, previousDiscount),
+        proposal.push({ ...item, reviewedGrossAmount: subtractDecimalAmounts(amount, previousDiscount),
+            amount: previousDiscount === '0' ? item.amount : subtractDecimalAmounts(amount, previousDiscount),
             discountAmount: '', productDiscountAmount: '', receiptDiscountAmount: '',
             receiptDiscountIndices: [] as number[], receiptLevelDiscountIndices: [] as number[] });
     }
@@ -177,7 +193,7 @@ export function receiptReconciles(total: string, items: readonly { amount: strin
             if (amount === null || amount.startsWith('-')) return false;
             if (amount !== '0') return true;
             const item = items[index] as DiscountedReceiptItem;
-            const gross = normalizeReceiptAmount(item.originalAmount || '');
+            const gross = normalizeReceiptAmount(item.reviewedGrossAmount || item.originalAmount || '');
             const discount = normalizeReceiptAmount(item.discountAmount || '');
             return gross !== null && gross !== '0' && discount === '-' + gross;
         })
@@ -207,7 +223,7 @@ export function receiptItemCheckSignature(item: ReviewCheckItem, currency: strin
 
 export function receiptItemChecked(item: ReviewCheckItem, currency: string, checked: Record<string, string>) {
     const amount = normalizeReceiptAmount(item.amount);
-    const gross = normalizeReceiptAmount(item.originalAmount || '');
+    const gross = normalizeReceiptAmount(item.reviewedGrossAmount || item.originalAmount || '');
     const valid = amount !== null && !amount.startsWith('-') && (amount !== '0'
         || (gross !== null && gross !== '0' && normalizeReceiptAmount(item.discountAmount || '') === '-' + gross));
     return valid && !!item.description.trim() && !!item.categoryId && checked[item.key] === receiptItemCheckSignature(item, currency);
@@ -260,6 +276,8 @@ export interface ReceiptReviewSummary {
     itemCount: number;
     checkedCount: number;
     categoryCount: number;
+    itemsValid: boolean;
+    readyToRecord: boolean;
     detailsComplete: boolean;
     discounts: { count: number; appliedCount: number; included: boolean; complete: boolean };
     reconciled: boolean;
@@ -275,14 +293,16 @@ export function receiptReviewSummary(items: readonly ReviewCheckItem[], checked:
     const itemCount = items.length;
     const checkedCount = items.filter(item => receiptItemChecked(item, currency, checked)).length;
     const categoryCount = items.filter(item => !!item.categoryId).length;
+    const itemsValid = itemCount > 0 && items.every(item => !!item.description.trim() && !!item.categoryId);
     const reconciled = receiptReconciles(total, items);
     const amounts = items.map(item => normalizeReceiptAmount(item.amount));
     const normalizedTotal = normalizeReceiptAmount(total);
     const difference = normalizedTotal !== null && amounts.every(amount => amount !== null)
         ? subtractDecimalAmounts(sumDecimalAmounts(amounts as string[]), normalizedTotal) : null;
-    const checks = [detailsComplete, itemCount > 0 && checkedCount === itemCount && categoryCount === itemCount,
+    // Item checkmarks are optional inspection progress, not posting blockers.
+    const checks = [detailsComplete, itemsValid,
         ...(discounts.count > 0 ? [discounts.complete] : []), reconciled];
-    return { itemCount, checkedCount, categoryCount, detailsComplete, discounts, reconciled, difference,
+    return { itemCount, checkedCount, categoryCount, itemsValid, readyToRecord: checks.every(Boolean), detailsComplete, discounts, reconciled, difference,
         completedChecks: checks.filter(Boolean).length, totalChecks: checks.length };
 }
 

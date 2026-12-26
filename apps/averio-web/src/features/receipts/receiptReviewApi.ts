@@ -16,7 +16,7 @@ export interface SavedReceiptReview {
         key: string; description: string; categoryId: string; amount: string; personalAmount: string | null;
         receiptLineIndex?: number; canRememberCategory?: boolean; rememberCategory?: boolean;
         suggestedCategoryId?: string; categorySuggestionSource?: string; originalDescription?: string;
-        originalAmount?: string; discountAmount?: string; receiptDiscountIndices?: number[];
+        originalAmount?: string; reviewedGrossAmount?: string; discountAmount?: string; receiptDiscountIndices?: number[];
         receiptLevelDiscountIndices?: number[]; receiptDiscountAmount?: string;
         productDiscountAmount?: string; isReceiptDeposit?: boolean;
     }>;

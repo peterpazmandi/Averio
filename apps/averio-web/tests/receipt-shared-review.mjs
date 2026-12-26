@@ -143,10 +143,10 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         await share.waitFor({ state: 'hidden' });
         await owner.getByRole('listitem').filter({ hasText: copy.reviewShared }).waitFor();
         const itemKey = state.data.items[0].key;
-        const progressLabel = copy.reviewLease.overallProgress.replace('{{checked}}', '3').replace('{{total}}', '4');
+        const progressLabel = copy.reviewLease.overallProgress.replace('{{checked}}', '4').replace('{{total}}', '4');
         const overviewProgress = owner.getByRole('progressbar', { name: progressLabel, exact: true });
         await overviewProgress.waitFor();
-        assert.equal(await overviewProgress.getAttribute('value'), '3');
+        assert.equal(await overviewProgress.getAttribute('value'), '4');
         assert.equal(await overviewProgress.getAttribute('max'), '4');
         assert.match(await overviewProgress.getAttribute('class'), /bg-primary-500/);
         assert.equal(await overviewProgress.evaluate(el => getComputedStyle(el).appearance), 'none');
@@ -160,9 +160,10 @@ export async function verifySharedReceiptReview(browser, url, copy) {
         await review(member).getByText(copy.reviewLease.readOnly, { exact: true }).waitFor();
         const watcherProgress = review(member).getByRole('progressbar', { name: progressLabel, exact: true });
         await watcherProgress.waitFor();
-        assert.equal(await watcherProgress.getAttribute('value'), '3');
+        assert.equal(await watcherProgress.getAttribute('value'), '4');
         assert.match(await watcherProgress.getAttribute('class'), /bg-primary-500/);
-        assert.match(await review(member).getByRole('progressbar', { name: copy.reviewLease.leaseCountdown, exact: true }).getAttribute('class'), /bg-amber-500/);
+        assert.equal(await review(member).getByRole('progressbar', { name: copy.reviewLease.leaseCountdown, exact: true }).count(), 0,
+            'A healthy reviewer does not show a technical countdown.');
         await review(member).getByText(copy.reviewLease.watching.replace('{{name}}', 'Member A'), { exact: true }).waitFor();
         assert.equal(await member.locator('#transaction-editor').count(), 0, 'Watcher cannot edit or post');
         await owner.getByText(copy.ux.correctTotal, { exact: true }).click();
@@ -243,7 +244,7 @@ export async function verifySharedReceiptReview(browser, url, copy) {
 
         // Explicit auto-continuation waits for an authoritative free response.
         await open(member);
-        await review(member).locator('[data-receipt-lease-countdown]').waitFor();
+        assert.equal(await review(member).locator('[data-receipt-lease-countdown]').count(), 0);
         await member.getByLabel(copy.reviewLease.autoContinue, { exact: true }).check();
         const beforeRelease = releaseCount;
         await owner.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));

@@ -1,5 +1,24 @@
 # Receipt review usability
 
+## Review refinements (PR #69)
+
+- Printed amounts remain original evidence. Discount reallocation carries a separate `reviewedGrossAmount`, derived from the corrected net amount and tracked discounts. The calculation shown to the reviewer uses that corrected gross. Old saved reviews are still readable; the new field is optional and is preserved by server validation and sharing.
+- Fully discounted rows remain visible but are excluded from ledger posting. Category memory currently references posted transaction items: its checkbox is disabled for zero-net rows with an explicit localized reason, and applying a full discount clears a previously selected memory checkbox. No category preference is silently promised and discarded.
+- Recording readiness covers valid item names/categories, account/date/currency, applied discounts and exact reconciliation. Individual item checkmarks are optional inspection progress and appear separately. Final confirmation is always required.
+- Inbox cards show compact readiness and the main remaining blocker. They load on mount/focus and refresh hints rather than polling every row. Shared autosave hints coalesce overview refreshes over ten seconds; opened observers and editors retain their existing polling and lease enforcement.
+- Observers see who is reviewing and can request a handover. The technical expiry countdown appears only when a heartbeat may have been missed; automatic continuation remains opt-in and waits for authoritative availability.
+- Recovery shows a readable saved/local corrections table and a copy action. Latest server state is fetched for comparison, with a warning and the last loaded state as fallback. Recovery never automatically overwrites another revision. Raw JSON is available under an advanced disclosure.
+- Locked private accounts remain keyboard-focusable with an accessible restriction description. Activating a locked option cannot change the account. The Premium link opens separately so the review and pending corrections remain open.
+
+### Deployment
+
+Apply both existing PR migrations before starting the updated API **and Worker**:
+
+1. `20261222090000_AddReceiptReviewProgress`
+2. `20261225090000_AddReceiptReviewLease`
+
+Use the normal release migrator before replacing the running application containers. The refinements above add no migration and do not change the generated ledger posting contract. Deploy the updated frontend after the API. Test private review/resume, explicit sharing, handover, corrected and fully discounted prices, Premium account restrictions, recording, and the navigation badge on integration before production activation.
+
 Receipt review uses compact item summaries with explicit Edit controls. Invalid amounts and missing descriptions stay expanded. Edit all remains available. The summary retains merchant, date, account, privacy and receipt total; the fixed footer shows the item total and reconciliation state alongside Save. Desktop comparison uses an optional wider dialog with a sticky photo pane; mobile retains the photo viewer in the footer.
 
 The comparison photo and enlarged photo share 100–400% zoom and left/right 90° rotation controls. Rotation is kept while opening and closing the enlarged view within that photo component. Rotation affects the preview only and is not saved to the original receipt image. The scrollable canvas follows the rotated bounds, keeping all edges reachable. Mouse dragging pans overflowing photos with grab/grabbing cursors and pointer capture; native scrollbars, keyboard scrolling and touch scrolling remain available. Viewer help is available through the InfoPopover beside the zoom control, with EN/DE/HU labels.

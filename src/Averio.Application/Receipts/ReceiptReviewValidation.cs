@@ -33,7 +33,7 @@ internal static class ReceiptReviewValidation
             foreach (var name in new[] { "description", "categoryId", "amount" }) Text(row, name, 2048);
             if (!row.ContainsKey("personalAmount")) throw Invalid();
             if (row["personalAmount"] is not null) Text(row, "personalAmount", 128);
-            foreach (var name in new[] { "suggestedCategoryId", "categorySuggestionSource", "originalDescription", "originalAmount", "discountAmount", "receiptDiscountAmount", "productDiscountAmount" })
+            foreach (var name in new[] { "suggestedCategoryId", "categorySuggestionSource", "originalDescription", "originalAmount", "reviewedGrossAmount", "discountAmount", "receiptDiscountAmount", "productDiscountAmount" })
                 if (row[name] is not null) Text(row, name, 2048);
             foreach (var name in new[] { "canRememberCategory", "rememberCategory", "isReceiptDeposit" })
                 if (row[name] is JsonNode flag && flag.ToJsonString() is not ("true" or "false")) throw Invalid();

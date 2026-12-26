@@ -3,7 +3,8 @@ import { ReimbursementFields } from '../../recurring/ReimbursementFields';
 import { ReimbursementsPanel } from '../../reimbursements/ReimbursementsPanel';
 import type { RecurringReimbursementConfiguration } from '../../../shared/api/generated';
 import type { ReceiptDraft, RememberReceiptCategoryRequest } from '../../../shared/api/generated';
-import { normalizeReceiptAmount, receiptItems, receiptReconciles, receiptItemCheckSignature, receiptItemChecked, receiptDiscountReview, receiptReviewSummary, suggestReceiptCategory } from '../../receipts/receiptReview';
+import { normalizeReceiptAmount, receiptItems, receiptReconciles, receiptItemCheckSignature, receiptItemChecked, receiptDiscountReview, receiptReviewSummary, receiptReviewedGross, receiptCategoryMemoryUnavailable, suggestReceiptCategory } from '../../receipts/receiptReview';
+import { ReceiptRecoveryChanges } from '../../receipts/ReceiptRecoveryChanges';
 import { ReceiptDiscountEditor } from '../../receipts/ReceiptDiscountEditor';
 import { receiptDiscountScope } from '../../receipts/ReceiptDiscountTargetSelector';
 import { receiptReviewApi } from '../../receipts/receiptReviewApi';
@@ -94,6 +95,7 @@ interface EditorItem {
     categorySuggestionSource?: string;
     originalDescription?: string;
     originalAmount?: string;
+    reviewedGrossAmount?: string;
     discountAmount?: string;
     receiptDiscountIndices?: number[];
     receiptLevelDiscountIndices?: number[];
@@ -347,6 +349,7 @@ export function TransactionEditor({
     const rememberableCategoryIds = useMemo(() => new Set(availableSuggestions.map(category => category.id)), [availableSuggestions]);
 
     function categoryMemoryIssue(item: EditorItem) {
+        if (receiptCategoryMemoryUnavailable(item)) return 'receipts.rememberCategoryZeroNet';
         if (!item.canRememberCategory || !item.originalDescription?.trim()) return 'receipts.rememberCategoryMissingItem';
         if (!receiptDraft?.merchant?.trim() && !merchant.trim()) return 'receipts.rememberCategoryMissingMerchant';
         if (!rememberableCategoryIds.has(item.categoryId)) return 'receipts.rememberCategoryChooseCategory';
@@ -429,6 +432,8 @@ export function TransactionEditor({
                 ...item,
                 ...(patch.categoryId !== undefined && patch.categoryId !== item.categoryId ? { rememberCategory: false } : {}),
                 ...patch,
+                ...(patch.amount !== undefined && normalizeReceiptAmount(patch.amount) !== '0'
+                    ? { reviewedGrossAmount: receiptReviewedGross({ ...item, ...patch }) ?? undefined } : {}),
             } : item));
     }
 
@@ -466,6 +471,7 @@ export function TransactionEditor({
     const editSnapshot = editorSnapshot({ accountId, kind, merchant, note, activityId, occurredOn, items, selectedLabelIds, visibility, receiptCurrency, reviewedTotal });
     const [initialSnapshot, setInitialSnapshot] = useState(editSnapshot);
     const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+    const [acknowledgedReview, setAcknowledgedReview] = useState(savedReceiptReview);
     const [recoveryOpen, setRecoveryOpen] = useState(false);
     const emergencyKey = sharedReceipt && receiptReviewScanId ? [userId, householdId, receiptReviewScanId].join(':') : '';
     const [identityGeneration] = useState(getIdentityGeneration);
@@ -527,6 +533,7 @@ export function TransactionEditor({
                 reviewVersion.current, JSON.parse(payload) as SavedReceiptReview, receiptReviewToken);
             reviewVersion.current = result.version;
             lastSavedPayload.current = payload;
+            setAcknowledgedReview(JSON.parse(payload) as SavedReceiptReview);
             setLastSavedAt(result.updatedAt);
             if (latestPayload.current === payload) setReviewSaveState('saved');
         }).catch(reason => {
@@ -610,9 +617,9 @@ export function TransactionEditor({
         return normalized !== null && normalized !== '0' && !normalized.startsWith('-');
     };
     const validReviewedItem = (item: EditorItem) => validReceiptAmount(item.amount)
-        || (normalizeReceiptAmount(item.amount) === '0' && !!item.originalAmount
-            && normalizeReceiptAmount(item.originalAmount) !== '0'
-            && normalizeReceiptAmount(item.discountAmount || '') === '-' + normalizeReceiptAmount(item.originalAmount));
+        || (normalizeReceiptAmount(item.amount) === '0' && !!(item.reviewedGrossAmount || item.originalAmount)
+            && normalizeReceiptAmount(item.reviewedGrossAmount || item.originalAmount || '') !== '0'
+            && normalizeReceiptAmount(item.discountAmount || '') === '-' + normalizeReceiptAmount(item.reviewedGrossAmount || item.originalAmount || ''));
     const difference = receiptDraft && validReceiptAmount(reviewedTotal) && resolvedItems.every(validReviewedItem)
         ? subtractDecimalAmounts(total, normalizeReceiptAmount(reviewedTotal)!) : null;
     const manualReceipt = !receiptDraft && !transaction && !rule && !recurring && kind === 'Expense';
@@ -844,7 +851,7 @@ export function TransactionEditor({
             setDiscountTargets(Object.fromEntries(extractedDiscounts.map((_, index) => [index, discountTarget(index)])));
             setDiscountEligibleItems(Object.fromEntries(extractedDiscounts.flatMap((_, index) =>
                 discountTarget(index) === receiptDiscountScope ? [[index, discountEligibility(index)]] : [])));
-            setItems(discountProposal); setReviewConfirmed(false);
+            setItems(discountProposal.map(item => receiptCategoryMemoryUnavailable(item) ? { ...item, rememberCategory: false } : item)); setReviewConfirmed(false);
         }} />;
 
     return <><AverioDialog open wide extraWide={!!receiptComparison} compactActions={reviewLayout} title={t(receiptDraft ? 'receipts.review' : rule ? 'recurring.edit' : transaction ? 'transactionManagement.edit' : initialRecurring ? 'recurring.add' : 'transactionManagement.add')}
@@ -1089,7 +1096,8 @@ export function TransactionEditor({
                                 onCommit={description => updateItem(item.key, { description })} placeholder={t('transactionManagement.itemDescriptionPlaceholder')} /> : <AverioInput id={item.key + '-description'} required value={item.description} maxLength={160} disabled={busy}
                                 onChange={e => updateItem(item.key, { description: e.target.value })} placeholder={t('transactionManagement.itemDescriptionPlaceholder')} />}
                                 {item.originalDescription && <p className="mt-1 break-words text-xs text-slate-600 dark:text-slate-300">{t('receipts.originalLine', { description: item.originalDescription })}</p>}
-                                {item.discountAmount && <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">{t('receipts.discountApplied', { gross: item.originalAmount, discount: item.discountAmount })}</p>}
+                                {item.originalAmount && normalizeReceiptAmount(item.originalAmount) !== receiptReviewedGross(item) && <p className="text-xs text-slate-600 dark:text-slate-300">{t('receipts.printedPrice', { amount: item.originalAmount })}</p>}
+                                {item.discountAmount && <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">{t('receipts.discountApplied', { gross: receiptReviewedGross(item) ?? '—', discount: item.discountAmount })}</p>}
                             </div>
                             <div className="col-span-2 min-w-0 sm:col-span-1"><span className={receiptDraft ? "mb-[7px] block h-5 text-[13px] font-semibold" : "mb-[7px] block text-[13px] font-semibold sm:hidden"}>{t('transactionManagement.category')}</span>
                                 <CategoryPicker categories={categories.data ?? []} value={receiptDraft ? items[index].categoryId : item.categoryId}
@@ -1116,6 +1124,7 @@ export function TransactionEditor({
                                             {t(memoryIssue ?? 'receipts.rememberCategoryHelp')}
                                         </InfoPopover>
                                     </div>
+                                    {memoryIssue === 'receipts.rememberCategoryZeroNet' && <p role="status" className="text-xs text-slate-600 dark:text-slate-300">{t(memoryIssue)}</p>}
                                     </>;
                                 })()}
                             </div>
@@ -1182,7 +1191,7 @@ export function TransactionEditor({
                             </span>}
                             {!expanded && canManagePersonalMoney(item) && (amountToScaled(personalAmount(item)) ?? 0n) > 0n &&
                                 <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">{t('personalMoney.itemChargeAmount')}: {formatDecimalAmount(scaledToAmount(amountToScaled(personalAmount(item)) ?? 0n), currency, language)}</p>}
-                            {item.discountAmount && <p className="text-xs text-emerald-700 dark:text-emerald-300">{t('receipts.ux.netCalculation', { gross: item.originalAmount, discount: item.discountAmount.replace(/^-/, ''), net: sumDecimalAmounts([item.originalAmount || '0', item.discountAmount]) })}</p>}
+                            {item.discountAmount && <p className="text-xs text-emerald-700 dark:text-emerald-300">{t('receipts.ux.netCalculation', { gross: receiptReviewedGross(item) ?? '—', discount: item.discountAmount.replace(/^-/, ''), net: normalizeReceiptAmount(item.amount) ?? '—' })}</p>}
                             {item.receiptDiscountAmount && item.receiptDiscountAmount !== '0' && <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
                                 {t('receipts.ux.voucherShare')}: {formatDecimalAmount(item.receiptDiscountAmount, receiptCurrency || 'EUR', language)}
                             </p>}
@@ -1436,12 +1445,14 @@ export function TransactionEditor({
         <p>{t('receipts.reviewLease.emergencyHelp')}</p>
         {(emergencyCopy.scanVersion !== receiptScanVersion || emergencyCopy.baseVersion !== receiptReviewRevision) &&
             <p role="alert" className="text-amber-800 dark:text-amber-200">{t('receipts.reviewLease.emergencyStale')}</p>}
-        <AverioTextarea aria-label={t('receipts.reviewLease.emergencyTitle')} readOnly value={JSON.stringify(JSON.parse(emergencyCopy.payload), null, 2)} rows={10} />
+        <ReceiptRecoveryChanges userId={userId} householdId={householdId} scanId={receiptReviewScanId}
+            local={JSON.parse(emergencyCopy.payload) as SavedReceiptReview} saved={acknowledgedReview} draft={receiptDraft} />
     </AverioDialog>}
     {recoveryOpen && <AverioDialog open wide title={t('receipts.reviewLease.recover')} closeLabel={t('common.actions.close')} onDismiss={() => setRecoveryOpen(false)}
         actions={<><AverioButton onClick={() => setRecoveryOpen(false)}>{t('common.actions.close')}</AverioButton><AverioButton variant="danger" onClick={onCancel}>{t('receipts.autoSave.reopen')}</AverioButton></>}>
         <p>{t('receipts.reviewLease.recoveryHelp')}</p>
-        <AverioTextarea aria-label={t('receipts.reviewLease.recover')} readOnly value={JSON.stringify(JSON.parse(reviewPayload || '{}'), null, 2)} rows={10} />
+        <ReceiptRecoveryChanges userId={userId} householdId={householdId} scanId={receiptReviewScanId}
+            local={JSON.parse(reviewPayload || '{}') as SavedReceiptReview} saved={acknowledgedReview} draft={receiptDraft} />
     </AverioDialog>}
     {confirmClose && <AverioDialog open title={t('receipts.unsavedTitle')} closeLabel={t('common.actions.close')} onDismiss={() => setConfirmClose(false)}
         actions={<><AverioButton onClick={() => setConfirmClose(false)}>{t('receipts.keepEditing')}</AverioButton><AverioButton variant="danger" onClick={onCancel}>{t('receipts.discardEdits')}</AverioButton></>}>

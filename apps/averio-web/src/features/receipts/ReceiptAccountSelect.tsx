@@ -50,6 +50,7 @@ export function ReceiptAccountSelect({ accounts, value, premium, disabled, onCha
         <span id={id + '-label'}>{t('transactionManagement.account')}</span>
         <button ref={trigger} type="button" data-testid="receipt-account-select" className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-xl border border-slate-400 bg-white px-3 text-left text-sm dark:border-slate-600 dark:bg-slate-900"
             disabled={disabled} aria-labelledby={id + '-label ' + id + '-selection'} aria-haspopup="listbox"
+            aria-describedby={hasLockedAccounts ? id + '-premium-help' : undefined}
             aria-expanded={open} aria-controls={id + '-options'}
             onClick={() => setOpen(current => !current)}
             onKeyDown={event => {
@@ -72,27 +73,28 @@ export function ReceiptAccountSelect({ accounts, value, premium, disabled, onCha
                 {accounts.map((account, index) => {
                     const locked = account.visibility === 'Private' && !premium;
                     return <button key={account.id} data-account-id={account.id} ref={element => { options.current[index] = element; }}
-                        type="button" role="option" aria-selected={account.id === value} disabled={locked}
+                        type="button" role="option" aria-selected={account.id === value} aria-disabled={locked}
+                        aria-describedby={locked ? id + '-premium-help' : undefined}
                         aria-label={locked ? t('receipts.privateAccountPremiumOption', { name: account.name }) : undefined}
-                        className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-60 dark:hover:bg-slate-800"
+                        className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-500 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 dark:hover:bg-slate-800"
                         onKeyDown={event => {
                             if (event.key === 'Escape') { event.preventDefault(); setOpen(false); trigger.current?.focus(); }
                             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                                 event.preventDefault(); focusOption(event.key === 'ArrowDown' ? 1 : -1, index);
                             }
                         }}
-                        onClick={() => { onChange(account.id); setOpen(false); trigger.current?.focus(); }}>
+                        onClick={() => { if (locked) return; onChange(account.id); setOpen(false); trigger.current?.focus(); }}>
                         <span className="min-w-0 flex-1 truncate">{account.name} · {account.currency}</span>
                         {account.visibility === 'Private' && <span className="text-amber-600 dark:text-amber-300"><ConceptIcon name="crown" /></span>}
                     </button>;
                 })}
             </div>
-            {hasLockedAccounts && <div id={id + '-premium-help'} className="border-t border-slate-200 px-3 py-2 text-xs font-normal dark:border-slate-700">
-                <p>{t('receipts.privateAccountPremiumHelp')}</p>
-                <Link to="/app/premium" className="mt-1 flex min-h-10 items-center gap-2 font-semibold text-emerald-700 underline dark:text-emerald-300">
+            {hasLockedAccounts && <div className="border-t border-slate-200 px-3 py-2 text-xs font-normal dark:border-slate-700">
+                <Link to="/app/premium" target="_blank" rel="noopener noreferrer" className="mt-1 flex min-h-10 items-center gap-2 font-semibold text-emerald-700 underline dark:text-emerald-300">
                     <ConceptIcon name="crown" />{t('receipts.privateAccountPremiumAction')}
                 </Link>
             </div>}
         </div>}
+        {hasLockedAccounts && <p id={id + '-premium-help'} className="text-xs font-normal text-amber-800 dark:text-amber-200">{t('receipts.privateAccountPremiumHelp')}</p>}
     </div>;
 }

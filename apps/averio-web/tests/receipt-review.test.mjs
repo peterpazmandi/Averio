@@ -29,7 +29,7 @@ test('receipt inbox separates history, keeps failures actionable and deduplicate
     assert.equal(receiptInboxRows(scans, true, 'Ready').length, 0);
     assert.equal(receiptPageSize, 10);
 });
-const { assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, receiptAllocationChanged, receiptItemCheckSignature, receiptDiscountReview, receiptReviewSummary, suggestReceiptCategory, suggestReceiptDiscountItem } = load('../src/features/receipts/receiptReview.ts', {
+const { assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, receiptAllocationChanged, receiptItemCheckSignature, receiptDiscountReview, receiptReviewSummary, receiptReviewedGross, receiptCategoryMemoryUnavailable, suggestReceiptCategory, suggestReceiptDiscountItem } = load('../src/features/receipts/receiptReview.ts', {
     '../../shared/money/decimalAmount': money,
 });
 
@@ -355,10 +355,38 @@ test('all items checked is not a complete receipt review when discounts or total
     assert.equal(after.discounts.complete, true);
     assert.equal(after.reconciled, true);
     assert.equal(after.checkedCount, 2, 'Changed amount requires rechecking');
-    assert.equal(after.completedChecks, 3);
+    assert.equal(after.completedChecks, 4, 'Optional inspection does not block recording');
+    assert.equal(after.readyToRecord, true);
     const complete = receiptReviewSummary(applied, Object.fromEntries(applied.map(item => [item.key, receiptItemCheckSignature(item, 'HUF')])),
         'HUF', '1155', true, receiptDiscountReview(applied, discounts, targets, {}, '1155', 'HUF'));
     assert.equal(complete.completedChecks, 4);
+});
+
+test('reviewed gross follows corrected net prices while printed evidence stays immutable', () => {
+    const discounts = [{ amount: '-10' }];
+    const original = assignReceiptDiscounts([{ amount: '100' }, { amount: '50' }], discounts, [0], '140', 'HUF');
+    const edited = original.map((item, index) => index === 0 ? { ...item, amount: '190' } : item);
+    const applied = assignReceiptDiscounts(edited, discounts, [0], '240', 'HUF');
+    assert.equal(applied[0].originalAmount, '100');
+    assert.equal(applied[0].reviewedGrossAmount, '200');
+    assert.equal(receiptReviewedGross(applied[0]), '200');
+    assert.equal(money.sumDecimalAmounts([receiptReviewedGross(applied[0]), applied[0].discountAmount]), applied[0].amount);
+    const free = assignReceiptDiscounts(applied, [{ amount: '-200' }], [0], '50', 'HUF');
+    assert.equal(receiptReconciles('50', free), true, 'Corrected gross can be fully discounted');
+    assert.equal(free[0].originalAmount, '100');
+    assert.equal(receiptCategoryMemoryUnavailable(free[0]), true);
+    assert.equal(receiptCategoryMemoryUnavailable(applied[0]), false);
+});
+
+test('recording readiness is independent of optional inspection and still requires valid item details', () => {
+    const item = { key: 'one', description: 'Bread', categoryId: 'food', amount: '10' };
+    const discounts = receiptDiscountReview([item], [], {}, {}, '10', 'EUR');
+    const ready = receiptReviewSummary([item], {}, 'EUR', '10', true, discounts);
+    assert.equal(ready.checkedCount, 0);
+    assert.equal(ready.readyToRecord, true);
+    assert.equal(ready.completedChecks, ready.totalChecks);
+    assert.equal(receiptReviewSummary([{ ...item, categoryId: '' }], {}, 'EUR', '10', true, discounts).readyToRecord, false);
+    assert.equal(receiptReviewSummary([{ ...item, description: '' }], {}, 'EUR', '10', true, discounts).readyToRecord, false);
 });
 
 test('already net receipt does not require duplicate discount allocation; missing account or total still blocks completion', () => {
