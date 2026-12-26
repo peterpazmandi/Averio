@@ -15,7 +15,8 @@ export async function verifyReceiptOverview(browser, url, artifacts) {
             version: 'v1', createdAt: new Date(Date.UTC(2026, 10, 2, 12, -index)).toISOString(),
             expiresAt: '2026-11-09T12:00:00Z', attempts: 1, imageAvailable: index < 35,
             postedTransactionId: index >= 15 && index < 35 ? `transaction-${index}` : null,
-            draft: index < 15 ? { merchant: `Shop ${index}`, total: '10', currency: 'EUR', lines: [], warnings: [] } : null,
+            draft: index < 15 ? { merchant: `Shop ${index}`, total: '10', currency: 'EUR',
+                lines: [{ kind: 'Item', description: 'Example item', amount: '10' }], warnings: [] } : null,
         }));
         let uploaded = null;
         let releaseUpload;
@@ -25,6 +26,7 @@ export async function verifyReceiptOverview(browser, url, artifacts) {
             const json = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
             if (request.pathname.endsWith('/security/csrf')) return json({ token: 'csrf' });
             if (request.pathname.endsWith('/receipt-scans/capabilities')) return json({ enabled: true, monthlyLimit: 100, monthlyUsed: 65, maxUploadBytes: 10485760 });
+            if (request.pathname.endsWith('/review')) return json({ version: null, data: null, updatedAt: null });
             if (request.pathname.endsWith('/receipt-scans')) {
                 if (route.request().method() === 'POST') {
                     uploaded = { ...scans[64], id: 'latest', createdAt: new Date().toISOString() };
@@ -64,7 +66,7 @@ export async function verifyReceiptOverview(browser, url, artifacts) {
             await page.screenshot({ path: path.join(artifacts, `overview-${width}.png`), fullPage: true });
             await page.locator('input[type="file"]').first().setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from('fixture') });
             const capture = page.locator('#receipt-upload-panel');
-            assert.equal(await page.getByRole('progressbar').count(), 0, 'Selecting a photo does not start scanning.');
+            assert.equal(await capture.getByRole('progressbar').count(), 0, 'Selecting a photo does not start scanning.');
             await page.getByRole('button', { name: 'Scan this photo', exact: true }).click();
             await capture.locator('[aria-current="step"]').filter({ hasText: 'Uploading' }).waitFor();
             const progress = capture.getByRole('progressbar');
@@ -92,7 +94,9 @@ export async function verifyReceiptOverview(browser, url, artifacts) {
             assert.equal(await capture.getByRole('button', { name: 'Review this receipt', exact: true }).count(), 0);
             assert.equal(await capture.getByRole('button', { name: 'Take photo', exact: true }).isEnabled(), true);
             assert.equal(await list.getByText('Shop 0', { exact: true }).count() > 0, true, 'Completed receipt remains in the review inbox.');
-            assert.equal(await page.getByRole('progressbar').count(), 0, 'Ready for review removes the progress bar.');
+            assert.equal(await capture.getByRole('progressbar').count(), 0, 'Ready for review removes the scan progress bar.');
+            await list.getByRole('progressbar').first().waitFor();
+            assert.ok(await list.locator('[data-receipt-review-progress]').count() > 0, 'Ready receipts show review progress separately from scan progress.');
             await page.screenshot({ path: path.join(artifacts, `latest-scan-${width}.png`), fullPage: true });
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
             for (const [status, label] of [['Failed', 'Could not scan'], ['Discarded', 'Discarded'], ['Expired', 'Expired'], ['Posted', 'Recorded']]) {
@@ -102,7 +106,8 @@ export async function verifyReceiptOverview(browser, url, artifacts) {
                 await page.getByRole('button', { name: inHistory ? 'History' : 'To review', exact: true }).click();
                 await page.getByLabel('Status', { exact: true }).selectOption(status);
                 await list.getByText(label, { exact: true }).first().waitFor();
-                assert.equal(await page.getByRole('progressbar').count(), 0, 'Terminal states do not show scan progress.');
+                assert.equal(await capture.getByRole('progressbar').count(), 0, 'Terminal states do not show scan progress.');
+                assert.equal(await list.getByRole('progressbar').count(), 0, 'Non-ready receipt rows do not show review progress.');
             }
             await page.getByRole('button', { name: 'History', exact: true }).click();
             assert.equal(await page.getByRole('progressbar').count(), 0, 'History has no progress display.');

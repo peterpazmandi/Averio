@@ -381,6 +381,7 @@
   <data name="Error_GoalPurchaseUnfunded" xml:space="preserve"><value>Finanziere das Ziel vollständig und wähle einen Kauf von einem Konto mit genügend reserviertem Geld.</value></data>
   <data name="Error_BillingChanged" xml:space="preserve"><value>Die Abrechnungseinstellungen wurden geändert. Lade die Seite neu und versuche es erneut.</value></data>
   <data name="Error_BillingUnavailable" xml:space="preserve"><value>Die Abrechnung ist nicht verfügbar. Versuche es später erneut.</value></data>
+  <data name="Error_ReceiptPrivateAccountPremiumRequired" xml:space="preserve"><value>Um einen gescannten Beleg auf einem privaten Konto zu buchen, benötigt der Haushalt Premium. Wähle ein für den Haushalt sichtbares Konto oder wechsle zu Premium.</value></data>
 </root>
 
 

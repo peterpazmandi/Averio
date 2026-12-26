@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Averio.Application.Receipts;
+using Averio.Api.Notifications;
+using Microsoft.AspNetCore.SignalR;
 using Averio.Api.Mapping;
 using Averio.Contracts.Transactions;
 using Microsoft.AspNetCore.Authorization;
@@ -11,21 +13,31 @@ namespace Averio.Api.Controllers;
 [ApiController, Authorize]
 [Route("api/v1/households/{householdId:guid}/receipt-scans")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class ReceiptsController(ReceiptHandler handler, PostReceiptHandler posting) : ControllerBase
+public sealed class ReceiptsController(ReceiptHandler handler, PostReceiptHandler posting,
+    IHubContext<NotificationHub> hub, ILogger<ReceiptsController> logger) : ControllerBase
 {
     [HttpGet("capabilities")]
     public Task<ReceiptCapabilities> Capabilities(Guid householdId, CancellationToken ct)
         => handler.CapabilitiesAsync(householdId, ct);
 
+    [HttpGet("review-count")]
+    public Task<int> ReviewCount(Guid householdId, CancellationToken ct)
+        => handler.CountReadyAsync(householdId, ct);
+
     [HttpPost("{id:guid}/transaction")]
-    public async Task<CreateTransactionResponse> Post(Guid householdId, Guid id, PostReceiptRequest request, CancellationToken ct)
+    public async Task<CreateTransactionResponse> Post(Guid householdId, Guid id, PostReceiptRequest request, CancellationToken ct,
+        [FromHeader(Name = "X-Receipt-Editor")] Guid? editorToken = null,
+        [FromHeader(Name = "X-Receipt-Review-Version")] Guid? reviewVersion = null)
     {
         if (request.RememberCategoryRules?.Any(r => r is null) == true)
             throw new Averio.Application.Common.Exceptions.BusinessRuleException("receipt_category_rule_invalid", "Error_ReceiptCategoryRuleInvalid");
         var command = TransactionMapper.ToCommand(householdId, request.Transaction);
-        return new(await posting.HandleAsync(householdId, id, request.ExpectedVersion,
+        var transactionId = await posting.HandleAsync(householdId, id, request.ExpectedVersion,
             request.Currency, DecimalAmountMapper.ParseTransactionAmount(request.ReviewedTotal), command, ct,
-            request.RememberCategoryRules?.Select(r => new RememberReceiptCategory(r.LineIndex, r.ItemIndex)).ToArray()));
+            request.RememberCategoryRules?.Select(r => new RememberReceiptCategory(r.LineIndex, r.ItemIndex)).ToArray(),
+            editorToken, reviewVersion);
+        await PublishReviewChanged(householdId, id, inboxChanged: true);
+        return new(transactionId);
     }
     [HttpPost, EnableRateLimiting("receipt-uploads")]
     [RequestSizeLimit(ReceiptOptions.MaxUploadBytes + 65536)]
@@ -44,6 +56,41 @@ public sealed class ReceiptsController(ReceiptHandler handler, PostReceiptHandle
         => handler.ListAsync(householdId, skip, ct);
     [HttpGet("{id:guid}")]
     public Task<ReceiptScanResult> Get(Guid householdId, Guid id, CancellationToken ct) => handler.GetAsync(householdId, id, ct);
+    [HttpGet("{id:guid}/review")]
+    public Task<ReceiptReviewState> GetReview(Guid householdId, Guid id, CancellationToken ct) => handler.GetReviewAsync(householdId, id, ct);
+    [HttpPut("{id:guid}/review")]
+    public async Task<ReceiptReviewState> SaveReview(Guid householdId, Guid id, SaveReceiptReviewRequest request, CancellationToken ct,
+        [FromHeader(Name = "X-Receipt-Editor")] Guid? editorToken = null)
+    {
+        var result = await handler.SaveReviewAsync(householdId, id, request, ct, editorToken);
+        if (editorToken is not null) await PublishReviewChanged(householdId, id);
+        return result;
+    }
+
+    [HttpGet("{id:guid}/review-presence")]
+    public Task<ReceiptReviewPresence> ReviewPresence(Guid householdId, Guid id, CancellationToken ct,
+        [FromHeader(Name = "X-Receipt-Editor")] Guid? editorToken = null, [FromQuery] bool includeReview = false)
+        => handler.ReviewPresenceAsync(householdId, id, editorToken ?? Guid.Empty, ct, includeReview);
+
+    [HttpPut("{id:guid}/review-presence")]
+    public async Task<ReceiptReviewPresence> ChangeReviewPresence(Guid householdId, Guid id, [FromBody] ReviewPresenceRequest request, CancellationToken ct,
+        [FromHeader(Name = "X-Receipt-Editor")] Guid? editorToken = null)
+    {
+        var result = await handler.ChangeReviewPresenceAsync(householdId, id,
+            editorToken ?? Guid.Empty, request.Action, ct);
+        if (request.Action != "renew") await PublishReviewChanged(householdId, id);
+        return result;
+    }
+
+    public sealed record ReviewPresenceRequest(string Action);
+    [HttpPut("{id:guid}/sharing")]
+    public async Task<ReceiptScanResult> SetSharing(Guid householdId, Guid id, SetReceiptSharingRequest request, CancellationToken ct)
+    {
+        var previous = request.Shared ? Array.Empty<Guid>() : await handler.ReviewRecipientsAsync(householdId, id, ct);
+        var result = await handler.SetSharingAsync(householdId, id, request, ct);
+        await PublishReviewChanged(householdId, id, previous, inboxChanged: true);
+        return result;
+    }
     [HttpGet("{id:guid}/image")]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "image/jpeg")]
     public async Task<IActionResult> Image(Guid householdId, Guid id, CancellationToken ct)
@@ -61,8 +108,26 @@ public sealed class ReceiptsController(ReceiptHandler handler, PostReceiptHandle
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Discard(Guid householdId, Guid id, [FromQuery, BindRequired] Guid expectedVersion, CancellationToken ct)
     {
+        var previous = await handler.ReviewRecipientsAsync(householdId, id, ct);
         await handler.DiscardAsync(householdId, id, expectedVersion, ct);
+        await PublishReviewChanged(householdId, id, previous, inboxChanged: true);
         return NoContent();
+    }
+
+    private async Task PublishReviewChanged(Guid householdId, Guid id, Guid[]? previous = null, bool inboxChanged = false)
+    {
+        try
+        {
+            var current = await handler.ReviewRecipientsAsync(householdId, id, CancellationToken.None);
+            var recipients = current.Concat(previous ?? []).Distinct().Select(x => x.ToString("D")).ToArray();
+            if (recipients.Length > 0) await hub.Clients.Users(recipients).SendAsync(inboxChanged ? "ReceiptInboxChanged" : "ReceiptReviewChanged");
+        }
+        catch (Exception ex)
+        {
+            // The database mutation already committed. Realtime hints must not
+            // turn a successful write into an HTTP failure.
+            logger.LogWarning(ex, "Could not publish shared receipt review refresh");
+        }
     }
 }
 

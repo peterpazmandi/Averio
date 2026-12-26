@@ -381,6 +381,7 @@
   <data name="Error_GoalPurchaseUnfunded" xml:space="preserve"><value>Fully fund the goal and use a purchase from an account with enough reserved money.</value></data>
   <data name="Error_BillingChanged" xml:space="preserve"><value>Billing settings changed. Refresh and try again.</value></data>
   <data name="Error_BillingUnavailable" xml:space="preserve"><value>Billing is unavailable. Try again later.</value></data>
+  <data name="Error_ReceiptPrivateAccountPremiumRequired" xml:space="preserve"><value>Recording a scanned receipt to a private account requires household Premium. Choose a household-visible account or upgrade your household.</value></data>
 </root>
 
 

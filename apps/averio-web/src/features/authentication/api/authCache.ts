@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { authQueryKeys } from './authQueryKeys';
 import { clearCsrfToken } from '../../../shared/api/csrf';
+import { clearReceiptEmergencyCopies } from '../../../shared/receipts/receiptEmergencyStorage';
 import type { ApiError } from '../../../shared/api/ApiError';
 
 export async function clearCachedAuthState(
@@ -10,7 +11,7 @@ export async function clearCachedAuthState(
         unauthorizedError?: ApiError;
     } = {},
 ): Promise<void> {
-    if (identityChanged) clearCsrfToken();
+    if (identityChanged) { clearCsrfToken(); clearReceiptEmergencyCopies(); }
     await client.cancelQueries();
     // Reset in place so AuthProvider stays attached, without a logout refetch.
     const authQuery = client.getQueryCache().find({ queryKey: authQueryKeys.currentUser(), exact: true });

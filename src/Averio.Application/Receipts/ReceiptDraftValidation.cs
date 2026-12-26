@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 namespace Averio.Application.Receipts;
 
 public static class ReceiptDraftValidation
@@ -32,9 +33,10 @@ public static class ReceiptDraftValidation
         if (total is null && draft.Lines.Length == 0) throw new ReceiptExtractionException("receipt_not_found", false);
         if (total is null || total <= 0) warnings.Add("total_needs_review");
         var lines = draft.Lines.Select(x => x with {
+            Kind = IsPositiveCheckoutCharge(x) ? "Item" : x.Kind,
             Amount = Format(Amount(x.Amount, "line_amount", currency, warnings)),
             // Optional AI wording is a suggestion, never a replacement for source evidence.
-            SuggestedDescription = x.Kind == "Item" && !string.IsNullOrWhiteSpace(x.SuggestedDescription)
+            SuggestedDescription = (x.Kind == "Item" || IsPositiveCheckoutCharge(x)) && !string.IsNullOrWhiteSpace(x.SuggestedDescription)
                 && x.SuggestedDescription.Trim().Length <= 160
                 ? x.SuggestedDescription.Trim() : null
         }).ToArray();
@@ -48,6 +50,19 @@ public static class ReceiptDraftValidation
         // Keep discounts, taxes and payments as evidence, not additional ledger items.
         warnings.Add("review_required");
         return new(draft.Merchant?.Trim(), date, currency, Format(total), lines, warnings.Distinct().ToArray());
+    }
+    private static bool IsPositiveCheckoutCharge(ReceiptLine line)
+    {
+        if (line.Kind != "Other" || line.Amount is null || !ReceiptAmountParser.TryParse(line.Amount, null, out var amount, out _) || amount <= 0)
+            return false;
+        var words = string.Concat(line.Description.Normalize(NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark))
+            .ToUpperInvariant();
+        return words.Contains("MINIMUM KOSAR") || words.Contains("MINIM KOSAR")
+            || words.Contains("KISZALLITASI DIJ") || words.Contains("SZALLITASI DIJ")
+            || words.Contains("SZOLGALTATASI DIJ") || words.Contains("MIN BASKET")
+            || words.Contains("DELIVERY FEE") || words.Contains("SERVICE FEE")
+            || words.Contains("SHIPPING FEE");
     }
     private static decimal? Amount(string? text, string field, string? currency = null, List<string>? warnings = null)
     {

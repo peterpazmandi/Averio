@@ -50,6 +50,12 @@ internal static class ReceiptCategoryChecks
         var laterSuggestion = (await service.ApplyAsync(household, [laterScan], default))[0].Draft!.Lines[0];
         Check(laterSuggestion.SuggestedCategoryId == food.Id && laterSuggestion.CategorySuggestionSource == "HouseholdRule",
             "reviewed merchant is used when the scan has no merchant");
+        var depositDraft = draft with { Lines = [new("12.000 db * PET visszav. díj", "600", "Deposit")] };
+        await service.RememberAsync(household, member, depositDraft, command, [new(0, 0)], now, default);
+        var depositScan = scan with { Draft = depositDraft };
+        var depositSuggestion = (await service.ApplyAsync(household, [depositScan], default))[0].Draft!.Lines[0];
+        Check(depositSuggestion.SuggestedCategoryId == food.Id && depositSuggestion.CategorySuggestionSource == "HouseholdRule",
+            "deposit rows use exact merchant and printed description for household memory");
         await Reject(() => service.RememberAsync(household, member, draft, command with { Items = [new TransactionItemInput("X", foreign.Id, 3m)] }, [new(0, 0)], now, default));
         food.SetArchived(true, now.AddSeconds(1));
         Check((await Apply(household)).Lines[0].SuggestedCategoryId == dairy.Id, "archived rule target ignored");

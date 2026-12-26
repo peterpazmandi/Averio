@@ -45,10 +45,10 @@ public sealed class ReceiptCategorization(ICategoryRepository categories, IRecei
         {
             Draft = draft with { Lines = draft.Lines.Select(line =>
             {
-                Guid? category = line.Kind == "Item" && line.SuggestedCategoryId is Guid id && allowed.Contains(id) ? id : null;
+                Guid? category = (line.Kind is "Item" or "Deposit") && line.SuggestedCategoryId is Guid id && allowed.Contains(id) ? id : null;
                 var source = category is null ? null : "Model";
                 var key = MatchKey(draft.Merchant, line.Description);
-                if (line.Kind == "Item" && key is not null && remembered.TryGetValue(key, out var saved) && allowed.Contains(saved))
+                if ((line.Kind is "Item" or "Deposit") && key is not null && remembered.TryGetValue(key, out var saved) && allowed.Contains(saved))
                 { category = saved; source = "HouseholdRule"; }
                 return line with { SuggestedCategoryId = category, CategorySuggestionSource = source };
             }).ToArray() }
@@ -69,7 +69,7 @@ public sealed class ReceiptCategorization(ICategoryRepository categories, IRecei
                 || selection.ItemIndex < 0 || selection.ItemIndex >= command.Items.Count) throw Invalid();
             var line = draft.Lines[selection.LineIndex];
             var key = MatchKey(merchant, line.Description);
-            if (line.Kind != "Item" || key is null) throw Invalid();
+            if (line.Kind is not ("Item" or "Deposit") || key is null) throw Invalid();
             var category = command.Items[selection.ItemIndex].CategoryId;
             if (chosen.TryGetValue(key, out var previous) && previous != category) throw Invalid();
             chosen[key] = category;

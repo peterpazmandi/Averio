@@ -33,3 +33,12 @@ assert.equal(resolve(postSchema.properties.expectedVersion).format, 'uuid');
 assert.ok(posting.responses['200']);
 assert.ok(document.paths['/api/v1/households/{householdId}/receipt-scans/capabilities'].get.responses['200']);
 console.log('PASS required receipt confirmation and capabilities contract');
+
+const presence = document.paths['/api/v1/households/{householdId}/receipt-scans/{id}/review-presence'];
+assert.ok(presence.get.responses['200']);
+assert.ok(presence.put.responses['200']);
+assert.ok(presence.get.parameters.some(p => p.in === 'query' && p.name === 'includeReview'));
+for (const operation of [presence.get, presence.put, posting, document.paths['/api/v1/households/{householdId}/receipt-scans/{id}/review'].put])
+  assert.ok(operation.parameters.some(p => p.in === 'header' && p.name.toLowerCase() === 'x-receipt-editor'));
+assert.ok(posting.parameters.some(p => p.in === 'header' && p.name.toLowerCase() === 'x-receipt-review-version'));
+console.log('PASS receipt presence and confirmation concurrency headers contract');
