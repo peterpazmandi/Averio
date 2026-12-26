@@ -15,7 +15,7 @@ public sealed class BillingOptions
 public sealed record HouseholdBillingView(string Status, DateTimeOffset? AccessUntil,
     bool CancellationRequested, bool CancellationConfirmed, bool CanManageBilling,
     bool CanRequestCancellation, Guid? ManagerUserId, Guid? NomineeUserId, Guid Version, Guid? PayerUserId, Guid? SubscriptionId,
-    bool Premium, DateTimeOffset? PremiumUntil, int? ReceiptMonthlyLimit, bool CheckoutEnabled, string BillingEnvironment,
+    bool Premium, DateTimeOffset? PremiumUntil, int? ReceiptMonthlyLimit, bool CheckoutEnabled, bool NewCheckoutsEnabled, string BillingEnvironment,
     bool CanNominate, bool CanAccept, bool IsBillingManager, bool CanStartCheckout, bool CanOpenPortal,
     string? ManagerDisplayName, string? NomineeDisplayName, DateTimeOffset? PaidThrough,
     Guid? CurrentCheckoutId, string? CurrentCheckoutStatus, int SuccessfulReceiptScans,
@@ -77,9 +77,9 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
             administrator || manager?.NomineeUserId == actor.UserId ? manager?.NomineeUserId : null,
             manager?.Version ?? Guid.Empty, payer ? subscription?.PayerUserId : null,
             administrator ? subscription?.Id : null,
-            access.Premium, access.PremiumUntil, access.ReceiptMonthlyLimit, stripe.Enabled, options.Environment,
+            access.Premium, access.PremiumUntil, access.ReceiptMonthlyLimit, stripe.Enabled, stripe.AllowsNewCheckouts(options.Environment), options.Environment,
             member.Role == HouseholdRole.Owner, manager?.NomineeUserId == actor.UserId, activeManager,
-            stripe.Enabled && activeManager && canReplace && (checkout is null
+            stripe.AllowsNewCheckouts(options.Environment) && activeManager && canReplace && (checkout is null
                 || checkout.PayerUserId == actor.UserId && !checkout.CancellationRequested && !checkout.RequiresReview),
             stripe.Enabled && payer && subscription?.Provider == "stripe",
             await NameAsync(manager?.ManagerUserId),

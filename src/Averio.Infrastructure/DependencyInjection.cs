@@ -135,7 +135,7 @@ public static class DependencyInjection
             .Bind(configuration.GetSection("Billing:Stripe"))
             .PostConfigure(x => x.FrontendBaseUrl = configuration["Email:FrontendBaseUrl"] ?? "")
             .Validate(x => Billing.StripeClient.ValidConfiguration(x, configuration["Billing:Environment"] ?? "sandbox"),
-                "Stripe billing requires sandbox environment, test-mode credentials, webhook secret, price and portal configuration.")
+                "Stripe billing requires matching sandbox or production credentials, a webhook secret, price, portal configuration and an approved frontend origin.")
             .ValidateOnStart();
         services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Averio.Application.Billing.StripeOptions>>().Value);
         services.AddHttpClient<Billing.StripeClient>(http => http.Timeout = TimeSpan.FromSeconds(15));

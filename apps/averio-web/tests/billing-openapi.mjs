@@ -20,7 +20,7 @@ const summary = resolve(document.paths[root].get.responses['200'].content['appli
 assert.ok(summary.properties.canManageBilling);
 assert.ok(summary.properties.canRequestCancellation);
 assert.ok(summary.properties.cancellationConfirmed);
-for (const name of ['premium', 'premiumUntil', 'paidThrough', 'receiptMonthlyLimit', 'checkoutEnabled',
+for (const name of ['premium', 'premiumUntil', 'paidThrough', 'receiptMonthlyLimit', 'checkoutEnabled', 'newCheckoutsEnabled',
     'billingEnvironment', 'canNominate', 'canAccept', 'isBillingManager', 'canStartCheckout', 'canOpenPortal',
     'managerDisplayName', 'nomineeDisplayName', 'currentCheckoutId', 'currentCheckoutStatus',
     'successfulReceiptScans', 'receiptUsageMonth', 'receiptDailyUploadLimit', 'receiptScanningEnabled'])

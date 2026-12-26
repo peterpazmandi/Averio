@@ -45,7 +45,7 @@ try {
             if (path.endsWith('/billing')) return json({ status: payer ? 'Active' : 'Free', premium: payer, premiumUntil: payer ? '2027-01-19T12:00:00Z' : null,
                 paidThrough: payer ? '2027-01-19T12:00:00Z' : null, accessUntil: null, cancellationRequested: false, cancellationConfirmed: false,
                 receiptMonthlyLimit: payer ? null : 10, receiptScanningEnabled: true, successfulReceiptScans: 3, receiptUsageMonth: '2026-12-01T00:00:00Z', receiptDailyUploadLimit: 20,
-                billingEnvironment: 'sandbox', checkoutEnabled: true, canNominate: false, canAccept: false, canStartCheckout: false,
+                billingEnvironment: 'sandbox', checkoutEnabled: true, newCheckoutsEnabled: true, canNominate: false, canAccept: false, canStartCheckout: false,
                 canOpenPortal: payer, payerUserId: payer ? 'user' : null, subscriptionId: payer ? 'purchase' : null });
             if (path.endsWith('/households/home')) return json({ id: 'home', name: 'Test household', role: 'owner', members: [] });
             if (path.endsWith('/unread-count')) return json({ count: 0 });

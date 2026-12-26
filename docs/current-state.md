@@ -412,3 +412,7 @@ reservations, signed webhook IDs, payment verification, renewal recovery/grace, 
 retries, full refund/dispute revocation and original-payer portal sessions. Generic in-app activation
 notices are localized in EN/DE/HU. Checkout/settings UI remains separate. Live charging is disabled;
 see `docs/stripe-billing.md` for migration, configuration, sandbox acceptance and ambiguity recovery.
+
+## Stripe production support (implementation candidate, 2026-12-23)
+
+Explicit sandbox/production key and resource validation, independent new-checkout admission, durable contract-3 Checkout return origin, migration/schema epoch 5 and synthetic both-mode regression fixtures are included in the production-support change. Existing billing rules and price remain. Production is not activated; CI, sandbox acceptance, legal/account setup and no-charge checks are required. See [ADR-073](decisions/ADR-073-stripe-production-mode.md) and [production deployment](stripe-production-deployment.md).

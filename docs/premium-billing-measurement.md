@@ -71,3 +71,5 @@ period. Revenue is tax-inclusive, so USD 9.90 is not automatically net revenue. 
 Do not infer a dollar cost directly from scan count: models, token use, retries and pricing differ.
 Use the measured workload to explain provider spend, retain the daily safety limit, and review heavy
 usage before changing allowances or adding further paid plans. No real provider price is hardcoded.
+
+> For live rollout gates and operational monitoring see [Stripe production deployment](stripe-production-deployment.md). Keep sandbox activity separate from real revenue; only verified production payments count as paid sales.

@@ -166,11 +166,24 @@ for (const missing of ['overlay', 'image']) {
   });
 }
 
-test('all shipped backend images declare the reimbursement privacy compatibility epoch', () => {
+test('all shipped backend images declare the Stripe production checkout compatibility epoch', () => {
   for (const component of ['api', 'worker', 'migrator']) {
     const dockerfile = readFileSync(new URL(`../../Dockerfile.${component}`, import.meta.url), 'utf8');
-    assert.match(dockerfile.slice(dockerfile.lastIndexOf('\nFROM ')), /LABEL io\.averio\.schema-epoch="4"/);
+    assert.match(dockerfile.slice(dockerfile.lastIndexOf('\nFROM ')), /LABEL io\.averio\.schema-epoch="5"/);
   }
+});
+
+test('billing epoch 5 upgrades epoch 4 and prevents older binary rollback', { skip: !linux }, () => {
+  const f = fixture('4');
+  try {
+    const upgraded = f.run('c', 'c', '', { b: '4', c: '5', d: '5' });
+    assert.equal(upgraded.status, 0, upgraded.stderr);
+    assert.equal(readFileSync(join(f.state, 'minimum-schema-epoch'), 'utf8'), '5\n');
+    assert.match(readFileSync(join(f.root, 'calls'), 'utf8'), / rm -f webapi worker\n[\s\S]*run --rm/);
+    writeFileSync(join(f.root, 'calls'), '');
+    assert.notEqual(f.run('b', 'b', '', { b: '4', d: '4' }).status, 0);
+    assert.doesNotMatch(readFileSync(join(f.root, 'calls'), 'utf8'), /run --rm| up /);
+  } finally { f.cleanup(); }
 });
 
 test('privacy epoch 4 upgrades epoch 3 and prevents older binary rollback', { skip: !linux }, () => {

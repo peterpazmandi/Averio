@@ -47,7 +47,7 @@ export async function startSelfCheckout(householdId: string, memberId: string, u
     if (!isCurrentSession()) return;
     const nominated = await household.apiV1HouseholdsHouseholdIdBillingGet({ householdId });
     if (!isCurrentSession()) return;
-    if (!nominated.canAccept || nominated.nomineeUserId !== userId || !nominated.checkoutEnabled)
+    if (!nominated.canAccept || nominated.nomineeUserId !== userId || !nominated.checkoutEnabled || !nominated.newCheckoutsEnabled)
         throw new ApiError('Billing changed', 409, 'billing_changed');
     await billingActions.accept(householdId, nominated.version);
     if (!isCurrentSession()) return;

@@ -6,6 +6,9 @@ namespace Averio.Application.Billing;
 public sealed class StripeOptions
 {
     public bool Enabled { get; set; }
+    // Existing sandbox installations retain their behavior. Production must explicitly opt in.
+    public bool? NewCheckoutsEnabled { get; set; }
+    public bool AllowsNewCheckouts(string environment) => Enabled && (NewCheckoutsEnabled ?? environment == "sandbox");
     public string ApiKey { get; set; } = "";
     public string WebhookSecret { get; set; } = "";
     public string MonthlyPriceId { get; set; } = "";

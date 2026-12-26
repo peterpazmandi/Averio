@@ -16,7 +16,7 @@ const version = '22222222-2222-4222-8222-222222222222';
 const initial = () => ({ status: 'Free', accessUntil: null, cancellationRequested: false, cancellationConfirmed: false,
     canManageBilling: false, canRequestCancellation: false, managerUserId: null, nomineeUserId: null, version,
     payerUserId: null, subscriptionId: null, premium: false, premiumUntil: null, receiptMonthlyLimit: 10,
-    checkoutEnabled: true, billingEnvironment: 'sandbox', canNominate: true, canAccept: false,
+    checkoutEnabled: true, newCheckoutsEnabled: true, billingEnvironment: 'sandbox', canNominate: true, canAccept: false,
     isBillingManager: false, canStartCheckout: false, canOpenPortal: false, managerDisplayName: null,
     nomineeDisplayName: null, paidThrough: null, currentCheckoutId: null, currentCheckoutStatus: null });
 let browser;

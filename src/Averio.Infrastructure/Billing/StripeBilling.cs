@@ -26,6 +26,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
     public async Task<BillingCheckoutView> CreateAsync(Guid household, Guid payer, CancellationToken ct)
     {
         Enabled();
+        if (!options.AllowsNewCheckouts(billing.Environment)) throw new ConflictException("billing_unavailable", "Error_BillingUnavailable");
         Guid id;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
@@ -47,7 +48,12 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
             if (attempt is not null && attempt.PayerUserId != payer) throw Changed();
             if (attempt is null)
             {
-                attempt = BillingCheckout.Create(household, payer, h.Name ?? "Averio", billing.Environment, options.MonthlyPriceId, Now);
+                // Authenticate both configured resources before reserving a new purchase.
+                StripeClient.ValidatePrice(await client.GetAsync("prices", options.MonthlyPriceId, ct),
+                    options.MonthlyPriceId, expectedLive: StripeClient.IsProduction(billing.Environment));
+                await VerifyPortalConfigurationAsync(ct);
+                attempt = BillingCheckout.Create(household, payer, h.Name ?? "Averio", billing.Environment, options.MonthlyPriceId, Now,
+                    options.FrontendBaseUrl.TrimEnd('/'));
                 db.Add(attempt);
                 await db.SaveChangesAsync(ct); // durable reservation exists BEFORE contacting Stripe
                 BillingMetrics.Record("checkout_reserved", billing.Environment);
@@ -66,7 +72,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         if (attempt.SessionId is null) return new(id, "Pending", null, attempt.HouseholdId);
         var session = await client.GetAsync("checkout/sessions", attempt.SessionId, ct);
         VerifySession(session, attempt);
-        var url = S(session, "status") == "open" && !attempt.CancellationRequested && await ConsentAsync(attempt, ct)
+        var url = options.AllowsNewCheckouts(billing.Environment) && S(session, "status") == "open" && !attempt.CancellationRequested && await ConsentAsync(attempt, ct)
             ? HostedUrl(S(session, "url"), "checkout.stripe.com") : null;
         return new(id, url is null ? "Pending" : "Open", url, attempt.HouseholdId);
     }
@@ -96,6 +102,20 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         var row = await db.Set<HouseholdSubscription>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == purchase
             && x.PayerUserId == payer && x.Environment == billing.Environment && x.Provider == "stripe", ct)
             ?? throw new NotFoundException("purchase", purchase);
+        await VerifyPortalConfigurationAsync(ct);
+        var session = await client.SendAsync(HttpMethod.Post, "billing_portal/sessions", new Dictionary<string, string>
+        {
+            ["customer"] = row.ProviderCustomerId, ["configuration"] = options.PortalConfigurationId,
+            ["return_url"] = options.FrontendBaseUrl.TrimEnd('/') + "/?billing=return"
+        }, ct, "portal-" + Guid.NewGuid().ToString("N"));
+        if (!StripeClient.ValidId(S(session, "id"), "bps") || S(session, "customer") != row.ProviderCustomerId
+            || S(session, "configuration") != options.PortalConfigurationId)
+            throw new InvalidOperationException("Unrelated Stripe portal session.");
+        return new(HostedUrl(S(session, "url"), "billing.stripe.com"));
+    }
+
+    private async Task VerifyPortalConfigurationAsync(CancellationToken ct)
+    {
         var config = await client.GetAsync("billing_portal/configurations", options.PortalConfigurationId, ct);
         var features = config.GetProperty("features");
         if (!config.GetProperty("active").GetBoolean()
@@ -103,12 +123,6 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
             || !features.GetProperty("subscription_cancel").GetProperty("enabled").GetBoolean()
             || S(features.GetProperty("subscription_cancel"), "mode") != "at_period_end")
             throw new ConflictException("billing_unavailable", "Error_BillingUnavailable");
-        var session = await client.SendAsync(HttpMethod.Post, "billing_portal/sessions", new Dictionary<string, string>
-        {
-            ["customer"] = row.ProviderCustomerId, ["configuration"] = options.PortalConfigurationId,
-            ["return_url"] = options.FrontendBaseUrl.TrimEnd('/') + "/?billing=return"
-        }, ct, "portal-" + Guid.NewGuid().ToString("N"));
-        return new(HostedUrl(S(session, "url"), "billing.stripe.com"));
     }
     public async Task<bool> ReceiveAsync(byte[] body, string signature, CancellationToken ct)
     {
@@ -117,7 +131,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         {
             using var doc = JsonDocument.Parse(body);
             var e = doc.RootElement;
-            if (e.GetProperty("livemode").GetBoolean() || !StripeClient.ValidId(S(e, "id"), "evt")) return false;
+            if (!StripeClient.ModeMatches(e, billing.Environment) || !StripeClient.ValidId(S(e, "id"), "evt")) return false;
             if (!EventTypes.Contains(S(e, "type"))) return true;
             if (!StripeClient.SupportedEventVersion(S(e, "api_version"))) return false;
             var id = S(e, "id");
@@ -212,14 +226,23 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         if (a.SessionId is null)
         {
             // Stripe may prune idempotency records after 24h. Never recreate an ambiguous attempt later.
-            if (a.ContractVersion != 2 || Now - a.CreatedAt >= TimeSpan.FromHours(23))
+            if (a.ContractVersion != 3 || a.RequestFrontendBaseUrl is null || Now - a.CreatedAt >= TimeSpan.FromHours(23))
             {
                 a.Review();
                 logger.LogWarning("Stripe checkout {CheckoutId} requires manual recovery: incompatible contract or expired idempotency window", a.Id);
                 await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
                 return new(id, a.Status, null, h);
             }
-            StripeClient.ValidatePrice(await client.GetAsync("prices", a.PriceId, ct), a.PriceId);
+            // A disabled purchase gate must not create even a previously reserved unknown Session.
+            // Keep the reservation; a verified event can still bind it without any new purchase.
+            if (!options.AllowsNewCheckouts(billing.Environment))
+            {
+                a.Defer(Now);
+                await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+                return new(id, a.Status, null, h);
+            }
+            StripeClient.ValidatePrice(await client.GetAsync("prices", a.PriceId, ct), a.PriceId,
+                expectedLive: StripeClient.IsProduction(billing.Environment));
             session = await client.SendAsync(HttpMethod.Post, "checkout/sessions", new Dictionary<string, string>
             {
                 ["mode"] = "subscription", ["currency"] = "usd", ["adaptive_pricing[enabled]"] = "false",
@@ -229,8 +252,8 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
                 ["subscription_data[metadata][averio_checkout_id]"] = a.Id.ToString("N"),
                 ["expires_at"] = a.CreatedAt.AddHours(2).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["automatic_tax[enabled]"] = "true", ["billing_address_collection"] = "required",
-                ["success_url"] = options.FrontendBaseUrl.TrimEnd('/') + "/?billing=success",
-                ["cancel_url"] = options.FrontendBaseUrl.TrimEnd('/') + "/?billing=cancel"
+                ["success_url"] = a.RequestFrontendBaseUrl + "/?billing=success",
+                ["cancel_url"] = a.RequestFrontendBaseUrl + "/?billing=cancel"
             }, ct, "checkout-" + a.Id.ToString("N"));
             a.Bind(S(session, "id"));
         }
@@ -264,7 +287,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         a.Defer(Now);
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         await PublishAsync(ct);
-        var url = state == "open" && consent && !a.CancellationRequested ? HostedUrl(S(session, "url"), "checkout.stripe.com") : null;
+        var url = options.AllowsNewCheckouts(billing.Environment) && state == "open" && consent && !a.CancellationRequested ? HostedUrl(S(session, "url"), "checkout.stripe.com") : null;
         return new(id, a.Open ? "Open" : a.Status, url, h);
     }
     private async Task EventAsync(string id, CancellationToken ct)
@@ -273,7 +296,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         var e = await client.GetAsync("events", id, ct);
         // Retrieved event snapshots keep their original API version. Only stable envelope IDs/types
         // are used here; every financial object is fetched again with the pinned Endive request version.
-        if (S(e, "id") != id || e.GetProperty("livemode").GetBoolean())
+        if (S(e, "id") != id || !StripeClient.ModeMatches(e, billing.Environment))
             throw new InvalidOperationException("Stripe event identity or mode mismatch.");
         var type = S(e, "type");
         if (!EventTypes.Contains(type)) return;
@@ -384,7 +407,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
             string? next = null;
             foreach (var payment in list.GetProperty("data").EnumerateArray())
             {
-                if (payment.GetProperty("livemode").GetBoolean() || !StripeClient.ValidId(S(payment, "id"), "inpay")
+                if (!StripeClient.ModeMatches(payment, billing.Environment) || !StripeClient.ValidId(S(payment, "id"), "inpay")
                     || !seen.Add(S(payment, "id")) || S(payment, "status") != "paid" || !StripeClient.ValidId(S(payment, "invoice"), "in")
                     || invoice is not null && S(payment, "invoice") != invoice
                     || intent is not null && (S(payment.GetProperty("payment"), "type") != "payment_intent"
@@ -525,7 +548,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
     }
     private static void VerifySubscription(JsonElement remote, HouseholdSubscription row, BillingCheckout a)
     {
-        if (S(remote, "id") != row.ProviderSubscriptionId || remote.GetProperty("livemode").GetBoolean()
+        if (S(remote, "id") != row.ProviderSubscriptionId || !StripeClient.ModeMatches(remote, a.Environment)
             || S(remote, "customer") != row.ProviderCustomerId || Metadata(remote) != a.Id.ToString("N")
             || row.HouseholdId != a.HouseholdId || row.PayerUserId != a.PayerUserId || S(remote, "currency") != "usd"
             || remote.GetProperty("trial_start").ValueKind != JsonValueKind.Null)
@@ -533,12 +556,13 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         var items = remote.GetProperty("items");
         if (items.GetProperty("has_more").GetBoolean() || items.GetProperty("data").GetArrayLength() != 1
             || items.GetProperty("data")[0].GetProperty("quantity").GetInt32() != 1) throw new InvalidOperationException("Unexpected subscription items.");
-        StripeClient.ValidatePrice(items.GetProperty("data")[0].GetProperty("price"), a.PriceId, requireActive: false);
+        StripeClient.ValidatePrice(items.GetProperty("data")[0].GetProperty("price"), a.PriceId, requireActive: false,
+            expectedLive: StripeClient.IsProduction(a.Environment));
     }
     private static void VerifySession(JsonElement session, BillingCheckout a)
     {
-        if (!StripeClient.ValidId(S(session, "id"), "cs_test") || a.SessionId is not null && S(session, "id") != a.SessionId
-            || session.GetProperty("livemode").GetBoolean() || S(session, "mode") != "subscription"
+        if (!StripeClient.ValidId(S(session, "id"), StripeClient.CheckoutPrefix(a.Environment)) || a.SessionId is not null && S(session, "id") != a.SessionId
+            || !StripeClient.ModeMatches(session, a.Environment) || S(session, "mode") != "subscription"
             || S(session, "client_reference_id") != a.Id.ToString("N") || Metadata(session) != a.Id.ToString("N"))
             throw new InvalidOperationException("Unrelated Stripe checkout.");
     }
@@ -556,7 +580,7 @@ public sealed class StripeBilling(AverioDbContext db, IHouseholdRepository house
         && parent.ValueKind == JsonValueKind.Object && S(parent, "type") == "subscription_details"
             ? S(parent.GetProperty("subscription_details"), "subscription") : "";
     private static string HostedUrl(string value, string host) => Uri.TryCreate(value, UriKind.Absolute, out var uri)
-        && uri.Scheme == "https" && uri.Host == host && uri.UserInfo.Length == 0 ? value : throw new InvalidOperationException("Invalid hosted billing URL.");
+        && uri.Scheme == "https" && uri.Host == host && uri.IsDefaultPort && uri.UserInfo.Length == 0 ? value : throw new InvalidOperationException("Invalid hosted billing URL.");
     private static bool Recoverable(Exception ex, CancellationToken ct) => !ct.IsCancellationRequested && ex is not OutOfMemoryException;
     private async Task PublishAsync(CancellationToken ct)
     {

@@ -40,9 +40,23 @@ internal static class StripeBillingChecks
         var options = new StripeOptions { Enabled = true, ApiKey = "sk_test_fixture", WebhookSecret = secret,
             MonthlyPriceId = "price_Fixture", PortalConfigurationId = "bpc_Fixture", FrontendBaseUrl = "http://localhost:5173" };
         Check(StripeClient.ValidConfiguration(options, "sandbox"), "Test configuration");
-        Check(!StripeClient.ValidConfiguration(options, "production"), "Production billing cannot be enabled");
+        Check(!StripeClient.ValidConfiguration(options, "production"), "Test configuration cannot enable production");
         options.ApiKey = "sk_live_fixture";
         Check(!StripeClient.ValidConfiguration(options, "sandbox"), "Live key cannot charge in sandbox");
+        options.FrontendBaseUrl = "https://averioapp.com";
+        Check(StripeClient.ValidConfiguration(options, "production"), "Live configuration accepts the production origin");
+        Check(!options.AllowsNewCheckouts("production") && options.AllowsNewCheckouts("sandbox"), "Production requires explicit purchase opt-in");
+        options.NewCheckoutsEnabled = true;
+        Check(options.AllowsNewCheckouts("production"), "Explicit production purchase opt-in");
+        options.NewCheckoutsEnabled = false;
+        Check(!options.AllowsNewCheckouts("production") && options.Enabled, "Purchase pause keeps lifecycle enabled");
+        options.ApiKey = "rk_live_fixture";
+        Check(StripeClient.ValidConfiguration(options, "production"), "Restricted live key");
+        options.FrontendBaseUrl = "http://localhost:5173";
+        Check(!StripeClient.ValidConfiguration(options, "production"), "Live mode cannot use a local origin");
+        options.ApiKey = "rk_test_fixture"; options.FrontendBaseUrl = "https://averioapp.com";
+        Check(!StripeClient.ValidConfiguration(options, "sandbox"), "Sandbox cannot use the production origin");
+        Check(!StripeClient.ValidConfiguration(options, "production"), "Test key rejected in production");
         options.ApiKey = "sk_test_fixture"; options.FrontendBaseUrl = "http://averioapp.com";
         Check(!StripeClient.ValidConfiguration(options, "sandbox"), "Non-local return URL requires HTTPS");
         const string price = """
@@ -51,6 +65,15 @@ internal static class StripeBillingChecks
              "recurring":{"interval":"month","interval_count":1,"usage_type":"licensed","trial_period_days":null}}
             """;
         using (var doc = JsonDocument.Parse(price)) StripeClient.ValidatePrice(doc.RootElement, "price_Fixture");
+        using (var doc = JsonDocument.Parse(price.Replace("\"livemode\":false", "\"livemode\":true")))
+            StripeClient.ValidatePrice(doc.RootElement, "price_Fixture", expectedLive: true);
+        using (var doc = JsonDocument.Parse(price))
+        {
+            var rejected = false;
+            try { StripeClient.ValidatePrice(doc.RootElement, "price_Fixture", expectedLive: true); }
+            catch (InvalidOperationException) { rejected = true; }
+            Check(rejected, "Test price rejected in production");
+        }
         foreach (var invalid in new[] { price.Replace("990", "999"), price.Replace("usd", "eur"), price.Replace("month", "year"),
             price.Replace("inclusive", "exclusive"), price.Replace("\"livemode\":false", "\"livemode\":true"),
             price.Replace("\"interval_count\":1", "\"interval_count\":2"), price.Replace("licensed", "metered"),
@@ -62,8 +85,8 @@ internal static class StripeBillingChecks
             try { StripeClient.ValidatePrice(doc.RootElement, "price_Fixture"); } catch (InvalidOperationException) { rejected = true; }
             Check(rejected, "Unexpected offer cannot activate billing");
         }
-        var attempt = BillingCheckout.Create(Guid.NewGuid(), Guid.NewGuid(), "Home", "sandbox", "price_Fixture", now);
-        Check(attempt.ContractVersion == 2, "New checkout uses the Endive request contract");
+        var attempt = BillingCheckout.Create(Guid.NewGuid(), Guid.NewGuid(), "Home", "sandbox", "price_Fixture", now, "http://localhost:5173");
+        Check(attempt.ContractVersion == 3 && attempt.RequestFrontendBaseUrl == "http://localhost:5173", "New checkout retains its original request origin");
         attempt.Review(); attempt.Bind("cs_test_Recovery");
         Check(!attempt.RequiresReview, "A verified recovery event can release manual-review state");
         attempt.Cancel(now); attempt.Defer(now);

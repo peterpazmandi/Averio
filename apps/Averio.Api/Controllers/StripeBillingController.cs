@@ -7,7 +7,7 @@ namespace Averio.Api.Controllers;
 [Authorize, ApiController, Route("api/v1/households/{householdId:guid}/billing/checkouts")]
 public sealed class HouseholdCheckoutsController(StripeCheckoutHandler handler) : ControllerBase
 {
-    /// <summary>Reserve or recover one test-mode subscription checkout for the accepted billing manager.</summary>
+    /// <summary>Reserve or recover one environment-scoped subscription checkout for the accepted billing manager.</summary>
     [HttpPost, ProducesResponseType(StatusCodes.Status200OK)]
     public Task<BillingCheckoutView> Create(Guid householdId, CancellationToken ct) => handler.CreateAsync(householdId, ct);
 }

@@ -343,3 +343,5 @@ cancel them in Stripe before resetting integration.
 Stripe's tax-inclusive Price and Tax calculation do not make Averio a merchant-of-record service.
 Seller tax registrations, invoicing, refunds and launch readiness must be addressed before a future
 live-billing change. Live charging is deliberately unavailable in PR3.
+
+> Production-mode support and the independent purchase-admission switch are described in [Stripe production deployment](stripe-production-deployment.md). This guide remains sandbox-specific. Do not use its keys or resources in production. Apply StripeProductionCheckoutContract before deploying the new billing binaries.
