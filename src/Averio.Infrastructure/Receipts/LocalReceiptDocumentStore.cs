@@ -20,8 +20,9 @@ public sealed class LocalReceiptDocumentStore(IOptions<ReceiptStorageOptions> op
     {
         if (!Path.IsPathFullyQualified(root)) throw new ArgumentException("Receipt storage needs an absolute directory.");
         root = Path.GetFullPath(root);
-        if (Directory.Exists(root) && (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("Receipt storage cannot follow directory links.");
+        for (DirectoryInfo? directory = new(root); directory is not null; directory = directory.Parent)
+            if (directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Receipt storage cannot follow directory links.");
         Directory.CreateDirectory(root);
         ProtectDirectory(root);
     }
@@ -127,21 +128,26 @@ public sealed class LocalReceiptStorageInitializer(IOptions<ReceiptStorageOption
         var root = options.Value.LocalDirectory;
         LocalReceiptDocumentStore.PrepareRoot(root);
         var cutoff = DateTime.UtcNow.AddMinutes(-5);
-        foreach (var directory in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories))
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.TryPop(out var current))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("Receipt storage cannot follow directory links.");
-            LocalReceiptDocumentStore.ProtectDirectory(directory);
-        }
-        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("Receipt storage cannot follow file links.");
-            LocalReceiptDocumentStore.ProtectFile(file);
-            if (file.EndsWith(".tmp", StringComparison.Ordinal) && File.GetLastWriteTimeUtc(file) < cutoff)
-                File.Delete(file);
+            foreach (var directory in Directory.EnumerateDirectories(current))
+            {
+                if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Receipt storage cannot follow directory links.");
+                LocalReceiptDocumentStore.ProtectDirectory(directory);
+                pending.Push(directory);
+            }
+            foreach (var file in Directory.EnumerateFiles(current))
+            {
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Receipt storage cannot follow file links.");
+                LocalReceiptDocumentStore.ProtectFile(file);
+                if (file.EndsWith(".tmp", StringComparison.Ordinal) && File.GetLastWriteTimeUtc(file) < cutoff)
+                    File.Delete(file);
+            }
         }
         return Task.CompletedTask;
     }
