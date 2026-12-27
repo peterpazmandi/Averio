@@ -139,6 +139,9 @@ export interface HouseholdBillingView {
      * 
      */
     receiptScanningEnabled: boolean;
+    /**
+     * 
+     */
     premiumInterestRegistered: boolean;
 }
 

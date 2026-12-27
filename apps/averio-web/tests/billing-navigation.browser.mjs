@@ -25,7 +25,7 @@ try {
         const page = await browser.newPage({ viewport: { width, height: 900 } });
         page.setDefaultNavigationTimeout(60_000);
         const errors = [], reads = [];
-        let household = true, purchases = [], payer = false;
+        let household = true, purchases = [], payer = false, interested = false;
         page.on('pageerror', e => errors.push(e.message));
         await page.addInitScript(language => {
             localStorage.setItem('i18nextLng', language);
@@ -45,14 +45,23 @@ try {
             if (path.endsWith('/billing')) return json({ status: payer ? 'Active' : 'Free', premium: payer, premiumUntil: payer ? '2027-01-19T12:00:00Z' : null,
                 paidThrough: payer ? '2027-01-19T12:00:00Z' : null, accessUntil: null, cancellationRequested: false, cancellationConfirmed: false,
                 receiptMonthlyLimit: payer ? null : 10, receiptScanningEnabled: true, successfulReceiptScans: 3, receiptUsageMonth: '2026-12-01T00:00:00Z', receiptDailyUploadLimit: 20,
-                billingEnvironment: 'sandbox', checkoutEnabled: true, canNominate: false, canAccept: false, canStartCheckout: false,
+                billingEnvironment: 'sandbox', checkoutEnabled: payer, premiumInterestRegistered: interested, canNominate: false, canAccept: false, canStartCheckout: false,
                 canOpenPortal: payer, payerUserId: payer ? 'user' : null, subscriptionId: payer ? 'purchase' : null });
             if (path.endsWith('/households/home')) return json({ id: 'home', name: 'Test household', role: 'owner', members: [] });
             if (path.endsWith('/unread-count')) return json({ count: 0 });
-            if (path.endsWith('/engagement')) return route.fulfill({ status: 204 });
+            if (path.endsWith('/csrf')) return json({ token: 'fixture' });
+            if (path.endsWith('/engagement')) {
+                const { stage } = route.request().postDataJSON();
+                if (stage === 'premium_interest') interested = true;
+                if (stage === 'premium_interest_withdrawn') interested = false;
+                return route.fulfill({ status: 204 });
+            }
             return json([]);
         });
         await page.goto(base + '/app/premium');
+        await page.getByRole('button', { name: copy.registerInterest, exact: true }).click();
+        await page.getByRole('button', { name: copy.withdrawInterest, exact: true }).click();
+        await page.getByRole('button', { name: copy.registerInterest, exact: true }).waitFor();
         const plan = page.getByRole('region', { name: copy.plan, exact: true });
         await plan.getByText(copy.inactive, { exact: true }).waitFor();
         assert.equal(await plan.getByRole('heading', { name: copy.compare, exact: true }).count(), 1);
