@@ -34,7 +34,7 @@ internal static class LocalReceiptStorageChecks
             var storedPath = Path.Combine(root, scan.ObjectKey.Replace('/', Path.DirectorySeparatorChar));
             if (!OperatingSystem.IsWindows())
             {
-                Check(Directory.GetUnixFileMode(root) == (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute), "Private root permissions");
+                Check(File.GetUnixFileMode(root) == (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute), "Private root permissions");
                 Check(File.GetUnixFileMode(storedPath) == (UnixFileMode.UserRead | UnixFileMode.UserWrite), "Private image permissions");
             }
             var abandoned = storedPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
