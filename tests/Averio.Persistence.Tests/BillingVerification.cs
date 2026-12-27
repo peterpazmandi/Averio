@@ -30,6 +30,13 @@ internal static class BillingVerification
             await scope.ServiceProvider.GetRequiredService<BillingHandler>().RecordEngagementAsync(f.HouseholdId, stage, ct, requestId);
         }
 
+        async Task ClearTrials()
+        {
+            using var scope = provider.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM premium_beta_requests WHERE household_id = {f.HouseholdId}", ct);
+        }
+
         var clock = (MutableTimeProvider)provider.GetRequiredService<TimeProvider>();
         async Task<DateTimeOffset?> Approve(Guid id, string environment = "sandbox")
         {
@@ -121,7 +128,10 @@ internal static class BillingVerification
                     $"UPDATE premium_beta_requests SET revoked_at = {clock.GetUtcNow()} WHERE id = {next}", ct);
             }
             Check(!(await Read()).Premium, "Revocation ends access without requiring a Premium visit");
+            // Rewinding into a previously expired grant would contaminate the independent payment checks.
+            await ClearTrials();
             clock.Advance(now - clock.GetUtcNow());
+            Check(!(await Read()).Premium, "Payment fixture starts without a trial entitlement");
             Check(initial.SuccessfulReceiptScans >= 0 && initial.ReceiptUsageMonth == Averio.Application.Receipts.ReceiptOptions.MonthStart(now),
                 "Billing usage is a UTC-month successful-scan observation");
             Check(!initial.CanManageBilling && initial.CanNominate && !initial.CanAccept && !initial.CanStartCheckout
@@ -237,12 +247,11 @@ internal static class BillingVerification
         }
         finally
         {
-
+            await ClearTrials();
             clock.Advance(now - clock.GetUtcNow());
             user.UserId = f.OwnerUserId;
             using var scope = provider.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
-            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM premium_beta_requests WHERE household_id = {f.HouseholdId}", ct);
             await db.Set<HouseholdSubscription>().Where(x => x.HouseholdId == f.HouseholdId).ExecuteDeleteAsync(ct);
             await db.Set<HouseholdBillingManager>().Where(x => x.HouseholdId == f.HouseholdId).ExecuteDeleteAsync(ct);
         }
