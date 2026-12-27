@@ -42,6 +42,7 @@ try {
             const json = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
             if (pathname.endsWith('/engagement')) {
                 const { stage } = request.postDataJSON();
+                if (stage === 'premium_beta_requested') view.premiumBetaRequested = true;
                 if (stage === 'premium_interest') view.premiumInterestRegistered = true;
                 if (stage === 'premium_interest_withdrawn') view.premiumInterestRegistered = false;
                 return route.fulfill({ status: 204 });
@@ -75,10 +76,23 @@ try {
         view.checkoutEnabled = false;
         view.canAccept = true;
         await page.goto(base);
-        await button(copy.registerInterest).waitFor();
+        await button(copy.requestBeta).waitFor();
+        assert.equal(await button(copy.registerInterest).count(), 0);
         for (const name of [copy.payMyself, copy.nominate, copy.accept])
             assert.equal(await button(name).count(), 0);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await button(copy.requestBeta).click();
+        await page.getByText(copy.betaRequested, { exact: true }).waitFor();
+        await page.reload();
+        await page.getByText(copy.betaRequested, { exact: true }).waitFor();
+        assert.equal(await button(copy.requestBeta).count(), 0);
+        view = { ...view, premium: true, premiumBetaRequested: false };
+        await page.reload();
+        await page.getByText(copy.active, { exact: true }).waitFor();
+        assert.equal(await button(copy.requestBeta).count(), 0);
+        assert.equal(await button(copy.registerInterest).count(), 0);
+        view.canRegisterPremiumInterest = true;
+        await page.reload();
         await button(copy.registerInterest).click();
         await button(copy.withdrawInterest).waitFor();
         await page.reload();

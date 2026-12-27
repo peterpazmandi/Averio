@@ -24,15 +24,45 @@ internal static class BillingVerification
                 householdId, interested ? "premium_interest" : "premium_interest_withdrawn", ct);
         }
 
+        async Task Beta(string stage)
+        {
+            using var scope = provider.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<BillingHandler>().RecordEngagementAsync(f.HouseholdId, stage, ct);
+        }
+
+        var clock = (MutableTimeProvider)provider.GetRequiredService<TimeProvider>();
+        var grants = provider.GetRequiredService<HouseholdEntitlementOptions>().PremiumHouseholds;
         try
         {
             user.UserId = f.OwnerUserId;
             var initial = await Read();
             Check(!initial.PremiumInterestRegistered, "Interest requires explicit consent");
+            Check(!initial.PremiumBetaRequested && !initial.CanRegisterPremiumInterest, "No automatic beta request or price question");
+            await Reject<ConflictException>(() => Beta("premium_beta_viewed"));
+            await Reject<ConflictException>(() => Interest(f.HouseholdId, true));
+            user.UserId = Guid.NewGuid();
+            await Reject<NotFoundException>(() => Beta("premium_beta_requested"));
+            user.UserId = f.MemberUserId;
+            await Beta("premium_beta_requested");
+            user.UserId = f.OwnerUserId;
+            await Beta("premium_beta_requested");
+            var pending = await Read();
+            Check(pending.PremiumBetaRequested && !pending.Premium && !pending.PremiumInterestRegistered,
+                "A shared request cannot grant access or indicate willingness to pay");
+            grants[f.HouseholdId] = now.AddDays(30);
+            await Reject<ConflictException>(() => Beta("premium_beta_requested"));
+            await Beta("premium_beta_viewed");
+            clock.Advance(TimeSpan.FromDays(14) - TimeSpan.FromSeconds(1));
+            await Beta("premium_beta_viewed");
+            var trial = await Read();
+            Check(trial.Premium && !trial.PremiumBetaRequested && !trial.CanRegisterPremiumInterest,
+                "Manual approval replaces pending status and delays the price question");
+            clock.Advance(TimeSpan.FromSeconds(1));
+            Check((await Read()).CanRegisterPremiumInterest, "Repeat visits preserve the first visit date");
             await Interest(f.HouseholdId, true);
             await Interest(f.HouseholdId, true);
             var registered = await Read();
-            Check(registered.PremiumInterestRegistered && registered.Premium == initial.Premium
+            Check(registered.PremiumInterestRegistered && registered.Premium == trial.Premium
                 && registered.SubscriptionId == initial.SubscriptionId, "Repeated interest changes no access or subscription");
             await Reject<NotFoundException>(() => Interest(Guid.NewGuid(), true));
             user.UserId = f.MemberUserId;
@@ -49,6 +79,9 @@ internal static class BillingVerification
             using (var scope = provider.CreateScope())
                 await Reject<NotFoundException>(() => scope.ServiceProvider.GetRequiredService<BillingHandler>()
                     .RecordEngagementAsync(f.HouseholdId, "arbitrary-user-data", ct));
+            grants.Remove(f.HouseholdId);
+            clock.Advance(now - clock.GetUtcNow());
+            Check(!(await Read()).PremiumBetaRequested, "Removing a grant does not revive its request");
             Check(initial.SuccessfulReceiptScans >= 0 && initial.ReceiptUsageMonth == Averio.Application.Receipts.ReceiptOptions.MonthStart(now),
                 "Billing usage is a UTC-month successful-scan observation");
             Check(!initial.CanManageBilling && initial.CanNominate && !initial.CanAccept && !initial.CanStartCheckout
@@ -68,6 +101,7 @@ internal static class BillingVerification
             try
             {
                 await Reject<ConflictException>(() => Interest(f.HouseholdId, true));
+                await Reject<ConflictException>(() => Beta("premium_beta_requested"));
                 var accepted = await Read();
                 Check(accepted.IsBillingManager && accepted.CanStartCheckout && !accepted.CanOpenPortal,
                     "Accepted manager may start sandbox checkout but has no portal before a purchase");
@@ -162,6 +196,8 @@ internal static class BillingVerification
         }
         finally
         {
+            grants.Remove(f.HouseholdId);
+            clock.Advance(now - clock.GetUtcNow());
             user.UserId = f.OwnerUserId;
             using var scope = provider.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();

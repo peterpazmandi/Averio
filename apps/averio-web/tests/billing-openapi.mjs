@@ -23,7 +23,7 @@ assert.ok(summary.properties.cancellationConfirmed);
 for (const name of ['premium', 'premiumUntil', 'paidThrough', 'receiptMonthlyLimit', 'checkoutEnabled',
     'billingEnvironment', 'canNominate', 'canAccept', 'isBillingManager', 'canStartCheckout', 'canOpenPortal',
     'managerDisplayName', 'nomineeDisplayName', 'currentCheckoutId', 'currentCheckoutStatus',
-    'successfulReceiptScans', 'receiptUsageMonth', 'receiptDailyUploadLimit', 'receiptScanningEnabled', 'premiumInterestRegistered'])
+    'successfulReceiptScans', 'receiptUsageMonth', 'receiptDailyUploadLimit', 'receiptScanningEnabled', 'premiumInterestRegistered', 'premiumBetaRequested', 'canRegisterPremiumInterest'])
     assert.ok(summary.properties[name], `Missing household billing field: ${name}`);
 const purchases = resolve(document.paths['/api/v1/billing/purchases'].get.responses['200'].content['application/json'].schema);
 const purchase = resolve(purchases.items);

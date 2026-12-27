@@ -143,6 +143,14 @@ export interface HouseholdBillingView {
      * 
      */
     premiumInterestRegistered: boolean;
+    /**
+     * 
+     */
+    premiumBetaRequested: boolean;
+    /**
+     * 
+     */
+    canRegisterPremiumInterest: boolean;
 }
 
 /**
@@ -180,6 +188,8 @@ export function instanceOfHouseholdBillingView(value: object): value is Househol
     if (!('receiptDailyUploadLimit' in value) || value['receiptDailyUploadLimit'] === undefined) return false;
     if (!('receiptScanningEnabled' in value) || value['receiptScanningEnabled'] === undefined) return false;
     if (!('premiumInterestRegistered' in value) || value['premiumInterestRegistered'] === undefined) return false;
+    if (!('premiumBetaRequested' in value) || value['premiumBetaRequested'] === undefined) return false;
+    if (!('canRegisterPremiumInterest' in value) || value['canRegisterPremiumInterest'] === undefined) return false;
     return true;
 }
 
@@ -224,6 +234,8 @@ export function HouseholdBillingViewFromJSONTyped(json: any, ignoreDiscriminator
         'receiptDailyUploadLimit': json['receiptDailyUploadLimit'],
         'receiptScanningEnabled': json['receiptScanningEnabled'],
         'premiumInterestRegistered': json['premiumInterestRegistered'],
+        'premiumBetaRequested': json['premiumBetaRequested'],
+        'canRegisterPremiumInterest': json['canRegisterPremiumInterest'],
     };
 }
 
@@ -269,6 +281,8 @@ export function HouseholdBillingViewToJSONTyped(value?: HouseholdBillingView | n
         'receiptDailyUploadLimit': value['receiptDailyUploadLimit'],
         'receiptScanningEnabled': value['receiptScanningEnabled'],
         'premiumInterestRegistered': value['premiumInterestRegistered'],
+        'premiumBetaRequested': value['premiumBetaRequested'],
+        'canRegisterPremiumInterest': value['canRegisterPremiumInterest'],
     };
 }
 

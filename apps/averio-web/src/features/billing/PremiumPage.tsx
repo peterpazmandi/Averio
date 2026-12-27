@@ -18,7 +18,7 @@ type Choice = { kind: 'nominate'; id: string; version: string; name: string }
     | { kind: 'selfCheckout'; id: string; version: string }
     | { kind: 'checkout' }
     | { kind: 'cancel' | 'cancelCheckout'; id: string };
-type Action = Choice | { kind: 'interest'; interested: boolean } | { kind: 'portal'; id: string };
+type Action = Choice | { kind: 'beta' } | { kind: 'interest'; interested: boolean } | { kind: 'portal'; id: string };
 const buttonLink = 'inline-flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-emerald-700 underline focus-visible:outline-2 focus-visible:outline-emerald-500 dark:text-emerald-300';
 
 export function PremiumPage({ userId, householdId, search }: { userId: string; householdId: string; search: ReturnType<typeof billingSearch> }) {
@@ -80,6 +80,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
         retry: false, gcTime: 0,
         mutationFn: async (target: Action) => {
             switch (target.kind) {
+                case 'beta': return billingActions.engagement(householdId, 'premium_beta_requested');
                 case 'interest': return billingActions.engagement(householdId, target.interested ? 'premium_interest' : 'premium_interest_withdrawn');
                 case 'nominate': return billingActions.nominate(householdId, target.id, target.version);
                 case 'accept': return billingActions.accept(householdId, target.version);
@@ -109,7 +110,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
         onSuccess: async (_, target) => {
             if (!isCurrentSession()) return;
             setChoice(undefined);
-            if (target.kind === 'interest') {
+            if (target.kind === 'interest' || target.kind === 'beta') {
                 await cache.invalidateQueries({ queryKey: billingKeys.all(userId) });
                 return;
             }
@@ -128,6 +129,11 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
     const plannedPrice = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'code' }).format(9.90);
     const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : t('billing.dateUnknown');
     const view = summary.data;
+    const betaMode = !!view && !view.checkoutEnabled && view.status === 'Free';
+    const betaActive = betaMode && !!view?.premium;
+    useEffect(() => {
+        if (betaActive) void billingActions.engagement(householdId, 'premium_beta_viewed').catch(() => undefined);
+    }, [betaActive, householdId]);
     const busy = action.isPending || manualRefresh.isPending;
     // Polling keeps the last verified view usable; versioned mutations still reject stale changes.
     const writable = !!view && !summary.isError && !busy;
@@ -158,7 +164,22 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
         {notice && <p role="status" className="text-sm text-emerald-800 dark:text-emerald-200">{notice}</p>}
         {view && <>
             {view.billingEnvironment === 'sandbox' && view.checkoutEnabled && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-100">{t('billing.sandbox')}</p>}
-            {((!view.checkoutEnabled && view.status === 'Free') || view.premiumInterestRegistered) &&
+            {betaMode && !view.premium &&
+                <AverioCard role="region" aria-labelledby="beta-title" className="space-y-3 p-5 sm:p-6">
+                    <h3 id="beta-title" className="text-xl font-bold">{t('billing.betaTitle')}</h3>
+                    <p className="text-sm">{t('billing.betaOffer')}</p>
+                    <p className="font-semibold text-emerald-800 dark:text-emerald-200">{t('billing.plannedPrice', { price: plannedPrice })}</p>
+                    <p id="beta-terms" className="max-w-3xl text-sm">{t('billing.betaTerms')}</p>
+                    <div role="status" className="font-semibold text-emerald-800 dark:text-emerald-200">
+                        {view.premiumBetaRequested && t('billing.betaRequested')}
+                    </div>
+                    {!view.premiumBetaRequested &&
+                        <AverioButton variant="primary" className="w-full sm:w-auto" disabled={!writable}
+                            aria-describedby="beta-terms" onClick={() => action.mutate({ kind: 'beta' })}>
+                            {t(action.isPending ? 'billing.busy' : 'billing.requestBeta')}
+                        </AverioButton>}
+                </AverioCard>}
+            {((betaMode && view.canRegisterPremiumInterest) || view.premiumInterestRegistered) &&
                 <AverioCard role="region" aria-labelledby="interest-title" className="flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
                     <div className="max-w-2xl space-y-2">
                         <h3 id="interest-title" className="text-lg font-bold" aria-live="polite">
@@ -167,7 +188,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                         <p className="font-semibold text-emerald-800 dark:text-emerald-200">{t('billing.plannedPrice', { price: plannedPrice })}</p>
                         <p id="interest-terms" className="text-sm">{t('billing.interestTerms')}</p>
                     </div>
-                    <AverioButton variant={view.premiumInterestRegistered ? 'secondary' : 'primary'} disabled={!writable}
+                    <AverioButton variant={view.premiumInterestRegistered || !view.premium ? 'secondary' : 'primary'} disabled={!writable}
                         aria-describedby="interest-terms" onClick={() => action.mutate({ kind: 'interest', interested: !view.premiumInterestRegistered })}>
                         {t(action.isPending && action.variables.kind === 'interest' ? 'billing.busy' : view.premiumInterestRegistered ? 'billing.withdrawInterest' : 'billing.registerInterest')}
                     </AverioButton>
