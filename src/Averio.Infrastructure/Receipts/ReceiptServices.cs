@@ -35,6 +35,7 @@ public static class ReceiptServices
         services.AddSingleton<IReceiptImageNormalizer, ReceiptImageNormalizer>();
         if (provider == "Local")
         {
+            services.AddHostedService<LocalReceiptStorageInitializer>();
             services.AddScoped<IReceiptDocumentStore, LocalReceiptDocumentStore>();
             services.AddHttpClient<IReceiptExtractor, GeminiReceiptExtractor>(ReceiptTimeouts.ConfigureProviderClient)
                 .RedactLoggedHeaders(["x-goog-api-key"]);
