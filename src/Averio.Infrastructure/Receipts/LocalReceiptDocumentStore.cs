@@ -1,4 +1,7 @@
 using System.Text.RegularExpressions;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using Microsoft.Extensions.Hosting;
 using Averio.Application.Receipts;
 using Microsoft.Extensions.Options;
 
@@ -12,6 +15,44 @@ public sealed class LocalReceiptDocumentStore(IOptions<ReceiptStorageOptions> op
         @"\A(?:receipt-drafts|receipt-images)/[0-9a-f]{32}/[0-9a-f]{32}/[0-9a-f]{32}\.jpg\z",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private string Root => Path.GetFullPath(options.Value.LocalDirectory);
+
+    internal static void PrepareRoot(string root)
+    {
+        if (!Path.IsPathFullyQualified(root)) throw new ArgumentException("Receipt storage needs an absolute directory.");
+        root = Path.GetFullPath(root);
+        if (Directory.Exists(root) && (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Receipt storage cannot follow directory links.");
+        Directory.CreateDirectory(root);
+        ProtectDirectory(root);
+    }
+
+    internal static void ProtectDirectory(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var sid = WindowsIdentity.GetCurrent().User ?? throw new IOException("Cannot identify receipt storage owner.");
+            var info = new DirectoryInfo(path);
+            var security = new DirectorySecurity();
+            security.SetAccessRuleProtection(true, false);
+            security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            info.SetAccessControl(security);
+        }
+        else Directory.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    internal static void ProtectFile(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var sid = WindowsIdentity.GetCurrent().User ?? throw new IOException("Cannot identify receipt storage owner.");
+            var security = new FileSecurity();
+            security.SetAccessRuleProtection(true, false);
+            security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl, AccessControlType.Allow));
+            new FileInfo(path).SetAccessControl(security);
+        }
+        else File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
 
     private string Resolve(string key)
     {
@@ -31,12 +72,22 @@ public sealed class LocalReceiptDocumentStore(IOptions<ReceiptStorageOptions> op
         if (jpeg.Length == 0 || jpeg.Length > ReceiptOptions.MaxUploadBytes)
             throw new ReceiptExtractionException("document_invalid", false);
         var path = Resolve(key);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        PrepareRoot(Root);
+        var parent = Root;
+        foreach (var segment in key.Split('/')[..^1])
+        {
+            parent = Path.Combine(parent, segment);
+            Directory.CreateDirectory(parent);
+            ProtectDirectory(parent);
+        }
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
+            {
+                ProtectFile(temporary);
                 await stream.WriteAsync(jpeg, ct);
+            }
             ct.ThrowIfCancellationRequested();
             File.Move(temporary, path, overwrite: true);
         }
@@ -66,4 +117,33 @@ public sealed class LocalReceiptDocumentStore(IOptions<ReceiptStorageOptions> op
         catch (DirectoryNotFoundException) { }
         return Task.CompletedTask;
     }
+}
+
+/// <summary>Secures existing local receipts and removes abandoned writes when the process starts.</summary>
+public sealed class LocalReceiptStorageInitializer(IOptions<ReceiptStorageOptions> options) : IHostedService
+{
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        var root = options.Value.LocalDirectory;
+        LocalReceiptDocumentStore.PrepareRoot(root);
+        var cutoff = DateTime.UtcNow.AddMinutes(-5);
+        foreach (var directory in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Receipt storage cannot follow directory links.");
+            LocalReceiptDocumentStore.ProtectDirectory(directory);
+        }
+        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Receipt storage cannot follow file links.");
+            LocalReceiptDocumentStore.ProtectFile(file);
+            if (file.EndsWith(".tmp", StringComparison.Ordinal) && File.GetLastWriteTimeUtc(file) < cutoff)
+                File.Delete(file);
+        }
+        return Task.CompletedTask;
+    }
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
