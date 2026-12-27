@@ -26,9 +26,22 @@ internal static class LocalReceiptStorageChecks
         var scan = ReceiptScan.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), new string('a', 64), 4, DateTimeOffset.UtcNow);
         try
         {
+            var initializer = new LocalReceiptStorageInitializer(Options.Create(new ReceiptStorageOptions { LocalDirectory = root }));
+            await initializer.StartAsync(default);
             byte[] image = [1, 2, 3, 4];
             await store.PutAsync(scan.ObjectKey, image, default);
             Check((await store.GetAsync(scan.ObjectKey, default)).SequenceEqual(image), "Document round trip");
+            var storedPath = Path.Combine(root, scan.ObjectKey.Replace('/', Path.DirectorySeparatorChar));
+            if (!OperatingSystem.IsWindows())
+            {
+                Check(Directory.GetUnixFileMode(root) == (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute), "Private root permissions");
+                Check(File.GetUnixFileMode(storedPath) == (UnixFileMode.UserRead | UnixFileMode.UserWrite), "Private image permissions");
+            }
+            var abandoned = storedPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            await File.WriteAllBytesAsync(abandoned, image);
+            File.SetLastWriteTimeUtc(abandoned, DateTime.UtcNow.AddMinutes(-10));
+            await initializer.StartAsync(default);
+            Check(!File.Exists(abandoned), "Startup removes abandoned image writes");
             await store.PutAsync(scan.ObjectKey, [9], default);
             Check((await store.GetAsync(scan.ObjectKey, default)).SequenceEqual(new byte[] { 9 }), "Atomic replacement");
             await Reject<ArgumentException>(() => store.PutAsync("../outside.jpg", image, default));
