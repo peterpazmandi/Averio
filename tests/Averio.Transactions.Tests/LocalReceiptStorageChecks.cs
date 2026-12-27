@@ -13,8 +13,10 @@ internal static class LocalReceiptStorageChecks
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
             ["Receipts:Storage:Provider"] = "Local", ["Receipts:Storage:LocalDirectory"] = root
         }).Build();
-        try { new ServiceCollection().AddReceiptServices(config); throw new Exception("Local storage must be rejected outside Development."); }
-        catch (InvalidOperationException) { }
+        var rejected = false;
+        try { new ServiceCollection().AddReceiptServices(config); }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("only in Development", StringComparison.Ordinal)) { rejected = true; }
+        Check(rejected, "Local storage must be rejected outside Development.");
         var services = new ServiceCollection();
         services.AddReceiptServices(config, allowLocalStorage: true);
         using var provider = services.BuildServiceProvider();
