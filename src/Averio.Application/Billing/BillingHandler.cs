@@ -19,7 +19,7 @@ public sealed record HouseholdBillingView(string Status, DateTimeOffset? AccessU
     bool CanNominate, bool CanAccept, bool IsBillingManager, bool CanStartCheckout, bool CanOpenPortal,
     string? ManagerDisplayName, string? NomineeDisplayName, DateTimeOffset? PaidThrough,
     Guid? CurrentCheckoutId, string? CurrentCheckoutStatus, int SuccessfulReceiptScans,
-    DateTimeOffset ReceiptUsageMonth, int ReceiptDailyUploadLimit, bool ReceiptScanningEnabled);
+    DateTimeOffset ReceiptUsageMonth, int ReceiptDailyUploadLimit, bool ReceiptScanningEnabled, bool PremiumInterestRegistered);
 
 public interface IHouseholdBillingRepository
 {
@@ -87,11 +87,24 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
             subscription?.PaidThrough,
             checkout is not null && checkout.PayerUserId == actor.UserId ? checkout.Id : null,
             checkout is not null && checkout.PayerUserId == actor.UserId ? checkout.Status : null,
-            await usage.SuccessfulScansAsync(householdId, month, month.AddMonths(1), ct), month, receipts.DailyUploadLimit, receipts.Enabled);
+            await usage.SuccessfulScansAsync(householdId, month, month.AddMonths(1), ct), month, receipts.DailyUploadLimit, receipts.Enabled,
+            member.PremiumInterestAt.HasValue);
     }
 
     public async Task RecordEngagementAsync(Guid householdId, string stage, CancellationToken ct)
     {
+        if (stage is "premium_interest" or "premium_interest_withdrawn")
+        {
+            await using var tx = await unit.BeginTransactionAsync(ct);
+            var (_, member) = await MemberAsync(householdId, ct);
+            var interested = stage == "premium_interest";
+            if (interested && stripe.Enabled) throw Changed();
+            member.SetPremiumInterest(interested, clock.GetUtcNow());
+            await unit.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return;
+        }
+
         await MemberAsync(householdId, ct);
         if (stage is not ("upgrade_viewed" or "benefit_preview")) throw new NotFoundException("billing-event", stage);
         BillingMetrics.Record(stage, options.Environment);

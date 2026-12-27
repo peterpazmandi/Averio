@@ -1272,6 +1272,10 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("left_at_utc");
 
+                    b.Property<DateTimeOffset?>("PremiumInterestAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("premium_interest_at");
+
                     b.Property<DateTimeOffset?>("ReviewReminderEnabledAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("review_reminder_enabled_at");

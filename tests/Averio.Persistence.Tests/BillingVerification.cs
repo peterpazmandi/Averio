@@ -17,10 +17,35 @@ internal static class BillingVerification
             using var scope = provider.CreateScope();
             return await scope.ServiceProvider.GetRequiredService<BillingHandler>().GetAsync(f.HouseholdId, ct);
         }
+        async Task Interest(Guid householdId, bool interested)
+        {
+            using var scope = provider.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<BillingHandler>().RecordEngagementAsync(
+                householdId, interested ? "premium_interest" : "premium_interest_withdrawn", ct);
+        }
+
         try
         {
             user.UserId = f.OwnerUserId;
             var initial = await Read();
+            Check(!initial.PremiumInterestRegistered, "Interest requires explicit consent");
+            await Interest(f.HouseholdId, true);
+            await Interest(f.HouseholdId, true);
+            var registered = await Read();
+            Check(registered.PremiumInterestRegistered && registered.Premium == initial.Premium
+                && registered.SubscriptionId == initial.SubscriptionId, "Repeated interest changes no access or subscription");
+            await Reject<NotFoundException>(() => Interest(Guid.NewGuid(), true));
+            user.UserId = f.MemberUserId;
+            Check(!(await Read()).PremiumInterestRegistered, "Interest stays private between members");
+            await Interest(f.HouseholdId, true);
+            await Interest(f.HouseholdId, false);
+            await Interest(f.HouseholdId, false);
+            Check(!(await Read()).PremiumInterestRegistered, "Withdrawal is idempotent");
+            user.UserId = Guid.NewGuid();
+            await Reject<NotFoundException>(() => Interest(f.HouseholdId, false));
+            user.UserId = f.OwnerUserId;
+            Check((await Read()).PremiumInterestRegistered, "Others cannot withdraw the owner's interest");
+            await Interest(f.HouseholdId, false);
             using (var scope = provider.CreateScope())
                 await Reject<NotFoundException>(() => scope.ServiceProvider.GetRequiredService<BillingHandler>()
                     .RecordEngagementAsync(f.HouseholdId, "arbitrary-user-data", ct));
@@ -42,6 +67,7 @@ internal static class BillingVerification
             stripe.Enabled = true;
             try
             {
+                await Reject<ConflictException>(() => Interest(f.HouseholdId, true));
                 var accepted = await Read();
                 Check(accepted.IsBillingManager && accepted.CanStartCheckout && !accepted.CanOpenPortal,
                     "Accepted manager may start sandbox checkout but has no portal before a purchase");

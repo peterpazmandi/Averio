@@ -40,7 +40,12 @@ try {
         await page.route('**/api/v1/**', async route => {
             const request = route.request(), pathname = new URL(request.url()).pathname;
             const json = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
-            if (pathname.endsWith('/engagement')) return route.fulfill({ status: 204 });
+            if (pathname.endsWith('/engagement')) {
+                const { stage } = request.postDataJSON();
+                if (stage === 'premium_interest') view.premiumInterestRegistered = true;
+                if (stage === 'premium_interest_withdrawn') view.premiumInterestRegistered = false;
+                return route.fulfill({ status: 204 });
+            }
             if (request.method() !== 'GET') {
                 writes.push({ pathname, body: request.postDataJSON() });
                 await pause(120);
@@ -67,6 +72,21 @@ try {
         });
         const button = name => page.getByRole('button', { name, exact: true });
         const confirm = async () => { const dialog = page.getByRole('dialog'); await dialog.waitFor(); await dialog.getByRole('button', { name: copy.confirm, exact: true }).click(); await dialog.waitFor({ state: 'hidden' }); };
+        view.checkoutEnabled = false;
+        view.canAccept = true;
+        await page.goto(base);
+        await button(copy.registerInterest).waitFor();
+        for (const name of [copy.payMyself, copy.nominate, copy.accept])
+            assert.equal(await button(name).count(), 0);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await button(copy.registerInterest).click();
+        await button(copy.withdrawInterest).waitFor();
+        await page.reload();
+        await page.getByText(copy.interestSaved, { exact: true }).waitFor();
+        await button(copy.withdrawInterest).click();
+        await button(copy.registerInterest).waitFor();
+        assert.equal(writes.length, 0);
+        view = initial();
         await page.goto(base + '?billing=success');
         console.log('Opened Premium');
         await page.getByText(copy.inactive, { exact: true }).waitFor();

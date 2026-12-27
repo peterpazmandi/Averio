@@ -139,6 +139,7 @@ export interface HouseholdBillingView {
      * 
      */
     receiptScanningEnabled: boolean;
+    premiumInterestRegistered: boolean;
 }
 
 /**
@@ -175,6 +176,7 @@ export function instanceOfHouseholdBillingView(value: object): value is Househol
     if (!('receiptUsageMonth' in value) || value['receiptUsageMonth'] === undefined) return false;
     if (!('receiptDailyUploadLimit' in value) || value['receiptDailyUploadLimit'] === undefined) return false;
     if (!('receiptScanningEnabled' in value) || value['receiptScanningEnabled'] === undefined) return false;
+    if (!('premiumInterestRegistered' in value) || value['premiumInterestRegistered'] === undefined) return false;
     return true;
 }
 
@@ -218,6 +220,7 @@ export function HouseholdBillingViewFromJSONTyped(json: any, ignoreDiscriminator
         'receiptUsageMonth': json['receiptUsageMonth'],
         'receiptDailyUploadLimit': json['receiptDailyUploadLimit'],
         'receiptScanningEnabled': json['receiptScanningEnabled'],
+        'premiumInterestRegistered': json['premiumInterestRegistered'],
     };
 }
 
@@ -262,6 +265,7 @@ export function HouseholdBillingViewToJSONTyped(value?: HouseholdBillingView | n
         'receiptUsageMonth': value['receiptUsageMonth'],
         'receiptDailyUploadLimit': value['receiptDailyUploadLimit'],
         'receiptScanningEnabled': value['receiptScanningEnabled'],
+        'premiumInterestRegistered': value['premiumInterestRegistered'],
     };
 }
 
