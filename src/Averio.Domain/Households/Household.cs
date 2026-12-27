@@ -20,17 +20,6 @@ public sealed class Household
 
     public Guid Id { get; private set; }
     public DateTimeOffset? ArchivedAtUtc { get; private set; }
-    public DateTimeOffset? PremiumBetaRequestedAt { get; private set; }
-    public DateTimeOffset? PremiumBetaFirstViewedAt { get; private set; }
-
-    public void RequestPremiumBeta(DateTimeOffset now) => PremiumBetaRequestedAt ??= now;
-
-    public void RecordPremiumBetaView(DateTimeOffset now)
-    {
-        PremiumBetaRequestedAt = null;
-        PremiumBetaFirstViewedAt ??= now;
-    }
-
     public void Depart(Guid userId, Guid? successorMemberId, DateTimeOffset now)
     {
         var leaving = _members.Single(x => x.UserId == userId && x.LeftAtUtc is null);

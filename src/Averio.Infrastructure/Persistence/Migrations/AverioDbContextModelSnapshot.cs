@@ -1095,14 +1095,6 @@ namespace Averio.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("onboarding_completed_at_utc");
 
-                    b.Property<DateTimeOffset?>("PremiumBetaFirstViewedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("premium_beta_first_viewed_at");
-
-                    b.Property<DateTimeOffset?>("PremiumBetaRequestedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("premium_beta_requested_at");
-
                     b.Property<string>("ReportingCurrency")
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)")
@@ -1283,6 +1275,10 @@ namespace Averio.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("PremiumInterestAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("premium_interest_at");
+
+                    b.Property<DateTimeOffset?>("PremiumInterestDeclinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("premium_interest_declined_at");
 
                     b.Property<DateTimeOffset?>("ReviewReminderEnabledAt")
                         .HasColumnType("timestamp with time zone")

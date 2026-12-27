@@ -20,7 +20,8 @@ public sealed record HouseholdBillingView(string Status, DateTimeOffset? AccessU
     string? ManagerDisplayName, string? NomineeDisplayName, DateTimeOffset? PaidThrough,
     Guid? CurrentCheckoutId, string? CurrentCheckoutStatus, int SuccessfulReceiptScans,
     DateTimeOffset ReceiptUsageMonth, int ReceiptDailyUploadLimit, bool ReceiptScanningEnabled, bool PremiumInterestRegistered,
-    bool PremiumBetaRequested, bool CanRegisterPremiumInterest);
+    bool PremiumBetaRequested, bool CanRegisterPremiumInterest, bool CanRequestPremiumBeta,
+    Guid? WithdrawableBetaRequestId, bool PremiumInterestDeclined);
 
 public interface IHouseholdBillingRepository
 {
@@ -35,7 +36,7 @@ public interface IHouseholdBillingRepository
 
 public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository households,
     IHouseholdBillingRepository billing, BillingOptions options, IUnitOfWork unit, TimeProvider clock, IHouseholdEntitlements entitlements, StripeOptions stripe, IIdentityService identity,
-    IBillingUsageReader usage, ReceiptOptions receipts)
+    IBillingUsageReader usage, ReceiptOptions receipts, IPremiumBeta beta)
 {
     private async Task<(Household Household, HouseholdMember Member)> MemberAsync(Guid id, CancellationToken ct)
     {
@@ -59,6 +60,8 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
         var activeManager = manager?.ManagerUserId == actor.UserId;
         var access = await entitlements.GetAsync(householdId, ct);
         var checkout = await billing.OpenCheckoutAsync(householdId, options.Environment, ct);
+        var history = await beta.HistoryAsync(householdId, member.JoinedAtUtc, ct);
+        var actions = BetaActions.For(history, member, stripe.Enabled, subscription, checkout, access.Premium, clock.GetUtcNow());
         var month = ReceiptOptions.MonthStart(clock.GetUtcNow());
         async Task<string?> NameAsync(Guid? user) => user.HasValue && household.Members.Any(x => x.UserId == user && x.LeftAtUtc is null)
             ? (await identity.FindByIdAsync(user.Value, ct))?.DisplayName : null;
@@ -90,43 +93,50 @@ public sealed class BillingHandler(ICurrentUser actor, IHouseholdRepository hous
             checkout is not null && checkout.PayerUserId == actor.UserId ? checkout.Status : null,
             await usage.SuccessfulScansAsync(householdId, month, month.AddMonths(1), ct), month, receipts.DailyUploadLimit, receipts.Enabled,
             member.PremiumInterestAt.HasValue,
-            !access.Premium && household.PremiumBetaRequestedAt.HasValue,
-            !stripe.Enabled && subscription is null && CanAskAboutPrice(household, member));
+            history.PendingId.HasValue, actions.SurveyGrant.HasValue, actions.CanRequest,
+            actions.WithdrawId, member.PremiumInterestDeclinedAt.HasValue);
     }
 
-    private bool CanAskAboutPrice(Household household, HouseholdMember member)
-        => household.PremiumBetaFirstViewedAt is { } firstView
-            && firstView <= clock.GetUtcNow().AddDays(-14)
-            && member.JoinedAtUtc <= clock.GetUtcNow().AddDays(-14);
-
-    public async Task RecordEngagementAsync(Guid householdId, string stage, CancellationToken ct)
+    public async Task RecordEngagementAsync(Guid householdId, string stage, CancellationToken ct, Guid? requestId = null)
     {
-        if (stage is "premium_beta_requested" or "premium_beta_viewed" or "premium_interest" or "premium_interest_withdrawn")
+        if (stage == "premium_question_shown")
+        {
+            // Optional measurement never takes the household write lock or changes access.
+            var (_, viewer) = await MemberAsync(householdId, ct);
+            if (!stripe.Enabled && (await beta.HistoryAsync(householdId, viewer.JoinedAtUtc, ct)).EligibleGrantId is Guid grant)
+                await beta.MarkShownAsync(householdId, grant, ct);
+            return;
+        }
+        if (stage is "premium_beta_requested" or "premium_beta_withdrawn" or "premium_interest"
+            or "premium_interest_declined" or "premium_interest_withdrawn")
         {
             await using var tx = await unit.BeginTransactionAsync(ct);
-            var (household, member) = await MemberAsync(householdId, ct);
-            if (stage != "premium_interest_withdrawn" &&
-                (stripe.Enabled || await billing.CurrentAsync(householdId, options.Environment, ct) is not null))
-                throw Changed();
-
-            var now = clock.GetUtcNow();
+            var (_, member) = await MemberAsync(householdId, ct);
+            var history = await beta.HistoryAsync(householdId, member.JoinedAtUtc, ct);
+            var actions = BetaActions.For(history, member, stripe.Enabled,
+                await billing.CurrentAsync(householdId, options.Environment, ct),
+                await billing.OpenCheckoutAsync(householdId, options.Environment, ct),
+                (await entitlements.GetAsync(householdId, ct)).Premium, clock.GetUtcNow());
             switch (stage)
             {
                 case "premium_beta_requested":
-                    if ((await entitlements.GetAsync(householdId, ct)).Premium) throw Changed();
-                    household.RequestPremiumBeta(now);
+                    if (history.PendingId.HasValue) break;
+                    if (!actions.CanRequest) throw Changed();
+                    await beta.RequestAsync(householdId, member.Id, ct);
                     break;
-                case "premium_beta_viewed":
-                    // A client event alone cannot establish that a grant exists.
-                    if (!(await entitlements.GetAsync(householdId, ct)).Premium) throw Changed();
-                    household.RecordPremiumBetaView(now);
+                case "premium_beta_withdrawn":
+                    if (!requestId.HasValue || requestId != history.PendingId) throw Changed();
+                    if (requestId != actions.WithdrawId) throw new ForbiddenException();
+                    if (!await beta.WithdrawAsync(householdId, requestId.Value, ct)) throw Changed();
                     break;
                 case "premium_interest":
-                    if (!CanAskAboutPrice(household, member)) throw Changed();
-                    member.SetPremiumInterest(true, now);
+                case "premium_interest_declined":
+                    if (actions.SurveyGrant is not Guid grantId) throw Changed();
+                    member.SetPremiumInterest(stage == "premium_interest", clock.GetUtcNow());
+                    await beta.MarkShownAsync(householdId, grantId, ct);
                     break;
                 case "premium_interest_withdrawn":
-                    member.SetPremiumInterest(false, now);
+                    member.SetPremiumInterest(null, clock.GetUtcNow());
                     break;
             }
             await unit.SaveChangesAsync(ct);

@@ -195,6 +195,26 @@ try {
     assert.equal(noCsrf.status, 400);
 
     const prefix = `/households/${f.householdId}`;
+    const premium = localeFile('billing').billingEN;
+    const billing = prefix + '/billing';
+    const request = { method: 'POST', body: { stage: 'premium_beta_requested' } };
+    await Promise.all([ok(owner, billing + '/engagement', request), ok(partner, billing + '/engagement', request)]);
+    const shared = await ok(owner, billing);
+    assert.ok(shared.premiumBetaRequested && !shared.premium && shared.withdrawableBetaRequestId);
+    await owner.goto(ui + '/app/premium');
+    await owner.getByRole('button', { name: premium.withdrawBeta, exact: true }).click();
+    await owner.getByRole('button', { name: premium.requestBeta, exact: true }).click();
+    await owner.getByText(premium.betaRequested, { exact: true }).waitFor();
+    const pending = await ok(owner, billing);
+    assert.notEqual(pending.withdrawableBetaRequestId, shared.withdrawableBetaRequestId);
+    assert.equal((await ok(partner, billing)).withdrawableBetaRequestId, null);
+    await control('/approve-beta', { requestId: pending.withdrawableBetaRequestId });
+    await owner.reload();
+    await owner.getByText(premium.active, { exact: true }).waitFor();
+    assert.equal((await ok(partner, billing)).premium, true);
+    assert.equal(await owner.getByRole('button', { name: premium.registerInterest, exact: true }).count(), 0);
+    await owner.goto(ui + '/app/household');
+    console.log('PASS concurrent household requests, owner withdrawal, manual database approval and shared access');
     const accounts = await ok(partner, prefix + '/accounts');
     assert.equal(accounts.some(a => a.id === f.privateAccountId), false);
     const holderAccounts = await ok(owner, prefix + '/accounts');

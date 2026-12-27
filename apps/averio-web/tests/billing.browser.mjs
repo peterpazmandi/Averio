@@ -42,9 +42,14 @@ try {
             const json = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
             if (pathname.endsWith('/engagement')) {
                 const { stage } = request.postDataJSON();
-                if (stage === 'premium_beta_requested') view.premiumBetaRequested = true;
+                if (stage === 'premium_beta_requested') view = { ...view, premiumBetaRequested: true, canRequestPremiumBeta: false, withdrawableBetaRequestId: id };
+                if (stage === 'premium_beta_withdrawn') {
+                    assert.equal(request.postDataJSON().requestId, id);
+                    view = { ...view, premiumBetaRequested: false, canRequestPremiumBeta: true, withdrawableBetaRequestId: null };
+                }
+                if (stage === 'premium_interest_declined') view.premiumInterestDeclined = true;
                 if (stage === 'premium_interest') view.premiumInterestRegistered = true;
-                if (stage === 'premium_interest_withdrawn') view.premiumInterestRegistered = false;
+                if (stage === 'premium_interest_withdrawn') view.premiumInterestRegistered = view.premiumInterestDeclined = false;
                 return route.fulfill({ status: 204 });
             }
             if (request.method() !== 'GET') {
@@ -74,6 +79,8 @@ try {
         const button = name => page.getByRole('button', { name, exact: true });
         const confirm = async () => { const dialog = page.getByRole('dialog'); await dialog.waitFor(); await dialog.getByRole('button', { name: copy.confirm, exact: true }).click(); await dialog.waitFor({ state: 'hidden' }); };
         view.checkoutEnabled = false;
+        view.canRequestPremiumBeta = true;
+        view.receiptScanningEnabled = false;
         view.canAccept = true;
         await page.goto(base);
         await button(copy.requestBeta).waitFor();
@@ -81,18 +88,24 @@ try {
         for (const name of [copy.payMyself, copy.nominate, copy.accept])
             assert.equal(await button(name).count(), 0);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.equal(await page.getByText(copy.unlimited, { exact: true }).count(), 0);
+        await button(copy.requestBeta).click();
+        await button(copy.withdrawBeta).click();
         await button(copy.requestBeta).click();
         await page.getByText(copy.betaRequested, { exact: true }).waitFor();
         await page.reload();
         await page.getByText(copy.betaRequested, { exact: true }).waitFor();
         assert.equal(await button(copy.requestBeta).count(), 0);
-        view = { ...view, premium: true, premiumBetaRequested: false };
+        view = { ...view, premium: true, premiumBetaRequested: false, withdrawableBetaRequestId: null };
         await page.reload();
         await page.getByText(copy.active, { exact: true }).waitFor();
         assert.equal(await button(copy.requestBeta).count(), 0);
         assert.equal(await button(copy.registerInterest).count(), 0);
         view.canRegisterPremiumInterest = true;
         await page.reload();
+        await button(copy.noThanks).click();
+        await page.getByText(copy.declined, { exact: true }).waitFor();
+        await button(copy.clearResponse).click();
         await button(copy.registerInterest).click();
         await button(copy.withdrawInterest).waitFor();
         await page.reload();

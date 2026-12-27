@@ -1,48 +1,53 @@
-# Premium beta and willingness to pay
+# Premium beta operations
 
-Apply AddPremiumInterest and AddPremiumBetaRequests through the normal migration process before upgrading the API. Leave Stripe disabled. Neither migration grants access or registers interest.
+Apply migrations through `20261228090000_PremiumBetaLedger` before updating the API and Worker. Keep Stripe disabled. Use separate databases per environment and the same Billing environment on both processes. Examples use `sandbox`. Replace it with `production` only when operating on that environment.
 
-## Process requests
+## Review and approve
 
-Any active member of an onboarded Free household can request a temporary trial on /app/premium. Members see one shared pending status. The authenticated engagement endpoint handles premium_beta_requested under the household lock. Repeated requests preserve the original timestamp. No notification or automatic approval is sent.
+Any current member of an onboarded eligible household can request a trial at /app/premium. Everyone sees pending status. Only the requester and owner can withdraw it. An open checkout, unresolved subscription or existing Premium access blocks new requests. A request never grants access or registers willingness to pay.
 
-An authorized operator can list requests in the appropriate environment with this read-only query. Keep IDs private. The suggested line expires 30 days from the query, so generate it close to approval.
+Run this query privately with operator access. Do not publish IDs or put them in the frontend.
 
 ```sql
-SELECT id, premium_beta_requested_at,
-       'Entitlements__PremiumHouseholds__' || id::text || '=' ||
-       to_char((now() AT TIME ZONE 'UTC') + interval '30 days',
-               'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS suggested_grant
-FROM households
-WHERE archived_at_utc IS NULL AND premium_beta_requested_at IS NOT NULL
-ORDER BY premium_beta_requested_at;
+SELECT r.id AS request_id, r.household_id, r.requested_at
+FROM premium_beta_requests r JOIN households h ON h.id = r.household_id
+WHERE r.environment = 'sandbox' AND h.archived_at_utc IS NULL
+  AND r.approved_at IS NULL AND r.withdrawn_at IS NULL AND r.declined_at IS NULL
+ORDER BY r.requested_at;
 ```
 
-Compare against the current grant list before approving. Add the chosen dated line to both API and Worker configuration and recreate those containers as described in [Premium entitlements](premium-entitlements.md). Avoid overlapping legacy grants. Never commit real IDs. Changing configuration is the only approval step. Do not extend an existing grant just because the request is still listed.
+Check for old configuration grants before approval. Prefer database approvals for all new requests. Use the exact request ID, not the household ID. Run as the migration owner or a restricted operator with function execution and underlying table permissions. No public approval endpoint exists.
 
-The database cannot see the running configuration directly. A request leaves the list when a member opens Premium with active access and the server verifies the premium_beta_viewed event. Until then an already approved ID may remain in the query. If the household never visits during the grant, check the operator's previous grants before deciding whether to offer another trial. After a confirmed visit and expiry the household may request access again.
+```sql
+SELECT approve_premium_beta('<request-uuid>'::uuid, 'sandbox');
+```
+
+The returned timestamp is the exclusive end of 30 days of household Premium. NULL means no grant was issued. Refresh the queue before taking further action. Repeating approval cannot extend access. The API and Worker evaluate access on the next read. Refresh the Premium page to see the expiry. No restart, charge, subscription or renewal occurs.
+
+To decline a pending request or revoke an active trial, run only the relevant statement and verify one row changed.
+
+```sql
+UPDATE premium_beta_requests SET declined_at = now()
+WHERE id = '<request-uuid>' AND environment = 'sandbox'
+  AND approved_at IS NULL AND withdrawn_at IS NULL AND declined_at IS NULL;
+
+UPDATE premium_beta_requests SET revoked_at = now()
+WHERE id = '<request-uuid>' AND environment = 'sandbox'
+  AND approved_at IS NOT NULL AND expires_at > now() AND revoked_at IS NULL;
+```
+
+Declined, withdrawn and expired requests remain in history. A fresh request has a new ID. Revocation removes only this grant. Existing configuration and paid access remain independent. Prior PR preview requests lacked environment and requester information. The migration preserves them in sandbox for owner review. Reconcile these against any manual configuration grants before approving. Old page visits cannot prove trial duration.
 
 ## Check the experience
 
-1. Open /app/premium with a completed Free household. Check the planned USD 9.90 monthly household price. Request access, reload and verify that another member sees the same pending status. Access remains Free.
-2. Apply a temporary grant as above and reopen Premium. Verify the expiry, absence of the request button and removal from the query. A visit with no grant cannot start the timer.
-3. On the first Premium page visit at least 14 days after the household's first verified beta visit and 14 days after the member joined, the member can register non-binding interest. The question also remains available after expiry. This measures time since first access was observed, not frequency of feature use. There is no email or automatic purchase.
-4. To simulate elapsed time on a disposable local database, use a test membership at least 14 days old and backdate only that household's premium_beta_first_viewed_at by 14 days. The persistence suite uses a fake clock for the same boundary.
-5. Register interest, reload and withdraw. Neither action changes access. A second member should see only their own choice. With checkout enabled in a separate sandbox the usual payment setup remains available and an earlier opt-in can still be withdrawn.
+1. Request access, reload, and confirm the same pending state from a second account. Withdraw, reapply, then approve using the new request ID.
+2. Reload Premium to check access. Visit Statistics and use a Premium report. Verify another household remains Free.
+3. After 336 hours of continuous membership overlapping one non-revoked database trial, open Premium. A qualifying expired trial still counts. Time before joining and gaps between trials do not count. The persistence suite tests this boundary with a fake clock.
+4. Choose interest or No thanks at USD 9.90 per household per month. Reload and clear your response. Other members cannot see it. Leaving clears the answer.
+5. Confirm that expiry restores Free access in the absence of another grant. In a separate enabled sandbox, check the normal payment setup.
 
-The authenticated billing engagement endpoint accepts premium_interest and premium_interest_withdrawn as explicit choices. They set or clear a timestamp on the current membership under the household lock. Views and previews never set it. The billing summary exposes only the caller's boolean. Leaving clears the choice.
+## Measure demand
 
-## Measure current demand
+Run [the aggregate funnel](premium-beta-funnel.sql) in the intended environment. Share only aggregate counts. Each non-archived household with active members counts once. The conversion denominator is households shown the question. A recorded response also confirms exposure. A household with mixed responses counts as interested if any active member says yes. Silence and cleared responses are distinct from an explicit no. The result measures current stated interest, not revenue or permission to contact anyone.
 
-An authorized operator can run this read-only query on the intended production database. Share only the resulting count.
-
-```sql
-SELECT count(DISTINCT m.household_id) AS interested_households
-FROM household_members AS m
-JOIN households AS h ON h.id = m.household_id
-WHERE m.premium_interest_at IS NOT NULL
-  AND m.left_at_utc IS NULL
-  AND h.archived_at_utc IS NULL;
-```
-
-Two members opting in count once. Withdrawing the last active choice removes the household. This measures stated willingness at the proposed price, including beta users, without identifying people. It is neither a sales forecast nor consent to contact or charge anyone. Reassess existing choices before changing the offer.
+The report flag records a successful review, comparison or forecast during a grant without saving report inputs, amounts or user identities. It excludes scans and other uninstrumented features. The question is available based on access duration to include people who only use those features. Page impressions are best effort and never control trial approval or survey eligibility. Historical exposures may exceed currently eligible households following departures or revocations.

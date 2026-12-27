@@ -69,6 +69,17 @@ internal static class BrowserHost
                 ? Results.Ok(mail) : Results.NotFound());
             app.MapPost("/delivery", (Delivery input) => { inbox.FailedEmail = input.FailedEmail; return Results.NoContent(); });
             app.MapPost("/advance", (Advance input) => { clock.Advance(TimeSpan.FromSeconds(input.Seconds)); return Results.NoContent(); });
+            // Loopback only, inside this disposable test database. Never exposed by Averio.Api.
+            app.MapPost("/approve-beta", async (BetaApproval input) =>
+            {
+                await using var db = new NpgsqlConnection(database.ConnectionString);
+                await db.OpenAsync();
+                await using var command = new NpgsqlCommand("SELECT approve_premium_beta(@id, 'sandbox', @now)", db);
+                command.Parameters.AddWithValue("id", input.RequestId);
+                command.Parameters.AddWithValue("now", clock.GetUtcNow());
+                if (await command.ExecuteScalarAsync() is DBNull) throw new InvalidOperationException("Request was not pending");
+                return Results.NoContent();
+            });
             app.MapPost("/shutdown", () => { app.Lifetime.StopApplication(); return Results.NoContent(); });
             await app.RunAsync();
             return 0;
@@ -195,6 +206,7 @@ internal sealed class Inbox : IInvitationEmailSender, IEmailVerificationSender
 }
 internal sealed record Mail(string Url);
 internal sealed record Delivery(string? FailedEmail);
+internal sealed record BetaApproval(Guid RequestId);
 internal sealed record Advance(int Seconds);
 internal sealed class BrowserClock : TimeProvider
 {

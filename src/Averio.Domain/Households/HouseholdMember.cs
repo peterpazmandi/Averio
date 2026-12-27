@@ -30,8 +30,13 @@ public sealed class HouseholdMember
 
     public DateTimeOffset? PremiumInterestAt { get; private set; }
 
-    public void SetPremiumInterest(bool interested, DateTimeOffset now)
-        => PremiumInterestAt = interested ? PremiumInterestAt ?? now : null;
+    public DateTimeOffset? PremiumInterestDeclinedAt { get; private set; }
+
+    public void SetPremiumInterest(bool? interested, DateTimeOffset now)
+    {
+        PremiumInterestAt = interested == true ? PremiumInterestAt ?? now : null;
+        PremiumInterestDeclinedAt = interested == false ? PremiumInterestDeclinedAt ?? now : null;
+    }
 
     public DateTimeOffset? ReviewReminderEnabledAt { get; private set; }
 
@@ -43,7 +48,7 @@ public sealed class HouseholdMember
     public void Leave(DateTimeOffset now)
     {
         LeftAtUtc = now;
-        PremiumInterestAt = null;
+        SetPremiumInterest(null, now);
     }
 
     internal void BecomeOwner() => Role = HouseholdRole.Owner;

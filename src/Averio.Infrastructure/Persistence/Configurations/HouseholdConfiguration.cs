@@ -40,8 +40,6 @@ internal sealed class HouseholdConfiguration : IEntityTypeConfiguration<Househol
         builder.HasKey(x => x.Id).HasName("pk_households");
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.Version).HasColumnName("version").IsConcurrencyToken();
-        builder.Property(x => x.PremiumBetaRequestedAt).HasColumnName("premium_beta_requested_at");
-        builder.Property(x => x.PremiumBetaFirstViewedAt).HasColumnName("premium_beta_first_viewed_at");
         builder.Property(x => x.ArchivedAtUtc).HasColumnName("archived_at_utc");
         builder.Property(x => x.Name).HasColumnName("name").HasMaxLength(120);
         builder.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
@@ -101,6 +99,7 @@ internal sealed class HouseholdMemberConfiguration : IEntityTypeConfiguration<Ho
                 role => role.ToString().ToLowerInvariant(),
                 value => Enum.Parse<HouseholdRole>(value, ignoreCase: true));
 
+        builder.Property(x => x.PremiumInterestDeclinedAt).HasColumnName("premium_interest_declined_at");
         builder.Property(x => x.PremiumInterestAt).HasColumnName("premium_interest_at");
         builder.Property(x => x.ReviewReminderEnabledAt).HasColumnName("review_reminder_enabled_at");
         builder.Property(x => x.JoinedAtUtc)
