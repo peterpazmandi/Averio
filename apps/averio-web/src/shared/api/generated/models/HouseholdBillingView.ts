@@ -139,6 +139,30 @@ export interface HouseholdBillingView {
      * 
      */
     receiptScanningEnabled: boolean;
+    /**
+     * 
+     */
+    premiumInterestRegistered: boolean;
+    /**
+     * 
+     */
+    premiumBetaRequested: boolean;
+    /**
+     * 
+     */
+    canRegisterPremiumInterest: boolean;
+    /**
+     * 
+     */
+    canRequestPremiumBeta: boolean;
+    /**
+     * 
+     */
+    withdrawableBetaRequestId: string | null;
+    /**
+     * 
+     */
+    premiumInterestDeclined: boolean;
 }
 
 /**
@@ -175,6 +199,12 @@ export function instanceOfHouseholdBillingView(value: object): value is Househol
     if (!('receiptUsageMonth' in value) || value['receiptUsageMonth'] === undefined) return false;
     if (!('receiptDailyUploadLimit' in value) || value['receiptDailyUploadLimit'] === undefined) return false;
     if (!('receiptScanningEnabled' in value) || value['receiptScanningEnabled'] === undefined) return false;
+    if (!('premiumInterestRegistered' in value) || value['premiumInterestRegistered'] === undefined) return false;
+    if (!('premiumBetaRequested' in value) || value['premiumBetaRequested'] === undefined) return false;
+    if (!('canRegisterPremiumInterest' in value) || value['canRegisterPremiumInterest'] === undefined) return false;
+    if (!('canRequestPremiumBeta' in value) || value['canRequestPremiumBeta'] === undefined) return false;
+    if (!('withdrawableBetaRequestId' in value) || value['withdrawableBetaRequestId'] === undefined) return false;
+    if (!('premiumInterestDeclined' in value) || value['premiumInterestDeclined'] === undefined) return false;
     return true;
 }
 
@@ -218,6 +248,12 @@ export function HouseholdBillingViewFromJSONTyped(json: any, ignoreDiscriminator
         'receiptUsageMonth': json['receiptUsageMonth'],
         'receiptDailyUploadLimit': json['receiptDailyUploadLimit'],
         'receiptScanningEnabled': json['receiptScanningEnabled'],
+        'premiumInterestRegistered': json['premiumInterestRegistered'],
+        'premiumBetaRequested': json['premiumBetaRequested'],
+        'canRegisterPremiumInterest': json['canRegisterPremiumInterest'],
+        'canRequestPremiumBeta': json['canRequestPremiumBeta'],
+        'withdrawableBetaRequestId': json['withdrawableBetaRequestId'],
+        'premiumInterestDeclined': json['premiumInterestDeclined'],
     };
 }
 
@@ -262,6 +298,12 @@ export function HouseholdBillingViewToJSONTyped(value?: HouseholdBillingView | n
         'receiptUsageMonth': value['receiptUsageMonth'],
         'receiptDailyUploadLimit': value['receiptDailyUploadLimit'],
         'receiptScanningEnabled': value['receiptScanningEnabled'],
+        'premiumInterestRegistered': value['premiumInterestRegistered'],
+        'premiumBetaRequested': value['premiumBetaRequested'],
+        'canRegisterPremiumInterest': value['canRegisterPremiumInterest'],
+        'canRequestPremiumBeta': value['canRequestPremiumBeta'],
+        'withdrawableBetaRequestId': value['withdrawableBetaRequestId'],
+        'premiumInterestDeclined': value['premiumInterestDeclined'],
     };
 }
 

@@ -51,6 +51,8 @@ internal sealed class SubscriptionEntitlements(AverioDbContext db, HouseholdEnti
         var subscription = await db.Set<HouseholdSubscription>().AsNoTracking()
             .SingleOrDefaultAsync(x => x.HouseholdId == householdId && x.IsCurrent && x.Environment == options.Environment, ct);
         var until = subscription?.AccessUntil();
+        var grant = await PremiumBeta.ActiveUntilAsync(db, householdId, options.Environment, clock.GetUtcNow(), ct);
+        if (grant.HasValue && (!until.HasValue || grant.Value > until.Value)) until = grant;
         if (until is null || until <= clock.GetUtcNow()
             || existing.Premium && (existing.PremiumUntil is null || existing.PremiumUntil >= until)) return existing;
         // Reuse the capability definition; subscription persistence does not own feature policy.

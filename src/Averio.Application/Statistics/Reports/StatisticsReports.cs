@@ -43,7 +43,8 @@ public interface IStatisticsReportReader
 
 public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository households, IStatisticsReportReader reader,
     IHouseholdEntitlements entitlements, IAccountRepository accounts, IUnitOfWork unit, TimeProvider clock,
-    ITransferRepository transfers, IGoalRepository goals, IAccountChangeRepository? changes = null)
+    ITransferRepository transfers, IGoalRepository goals, IAccountChangeRepository? changes = null,
+    Averio.Application.Billing.IPremiumBeta? beta = null)
 {
     public static string Money(decimal amount) => amount.ToString("0.####", CultureInfo.InvariantCulture);
     public static decimal? MonthlyRequired(decimal remaining, DateOnly? targetDate, DateOnly today)
@@ -127,14 +128,17 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         var baselineStart = start.AddMonths(-6);
         var baselineEnd = start.AddDays(-1);
         var rows = await reader.ReadAsync(scope, baselineStart, baselineEnd, ct);
-        return new(Typical(rows, to),
-            await reader.RecoveriesAsync(scope, start, to, ct));
+        var recoveries = await reader.RecoveriesAsync(scope, start, to, ct);
+        if (beta is not null) await beta.ReportUsedAsync(id, ct);
+        return new(Typical(rows, to), recoveries);
     }
     public async Task<StatisticsTotals> CompareAsync(Guid id, string currency, bool personal, DateOnly from, DateOnly to, CancellationToken ct)
     {
         Range(from, to);
         var (scope, _) = await ScopeAsync(id, currency, personal, HouseholdCapabilities.Compare, ct);
-        return Total(await reader.ReadAsync(scope, from, to, ct), from, to);
+        var totals = Total(await reader.ReadAsync(scope, from, to, ct), from, to);
+        if (beta is not null) await beta.ReportUsedAsync(id, ct);
+        return totals;
     }
     public async Task<List<StatisticsEntry>> EntriesAsync(Guid id, string currency, bool personal, Guid category, DateOnly from, DateOnly to, int offset, CancellationToken ct)
     {
@@ -147,7 +151,9 @@ public sealed class StatisticsReports(ICurrentUser actor, IHouseholdRepository h
         Range(asOf, asOf);
         if (days is not (30 or 60 or 90)) throw new BusinessRuleException("invalid_forecast_range", "Validation_CashFlowDateRangeInvalid");
         var (scope, _) = await ScopeAsync(id, currency, personal, HouseholdCapabilities.Forecast, ct);
-        return await reader.ForecastAsync(scope, asOf, days, ct);
+        var forecast = await reader.ForecastAsync(scope, asOf, days, ct);
+        if (beta is not null) await beta.ReportUsedAsync(id, ct);
+        return forecast;
     }
     public async Task SetReminderAsync(Guid id, bool enabled, CancellationToken ct)
     {

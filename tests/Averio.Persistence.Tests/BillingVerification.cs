@@ -17,13 +17,121 @@ internal static class BillingVerification
             using var scope = provider.CreateScope();
             return await scope.ServiceProvider.GetRequiredService<BillingHandler>().GetAsync(f.HouseholdId, ct);
         }
+        async Task Interest(Guid householdId, bool interested)
+        {
+            using var scope = provider.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<BillingHandler>().RecordEngagementAsync(
+                householdId, interested ? "premium_interest" : "premium_interest_withdrawn", ct);
+        }
+
+        async Task Beta(string stage, Guid? requestId = null)
+        {
+            using var scope = provider.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<BillingHandler>().RecordEngagementAsync(f.HouseholdId, stage, ct, requestId);
+        }
+
+        async Task ClearTrials()
+        {
+            using var scope = provider.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM premium_beta_requests WHERE household_id = {f.HouseholdId}", ct);
+        }
+
+        var clock = (MutableTimeProvider)provider.GetRequiredService<TimeProvider>();
+        async Task<DateTimeOffset?> Approve(Guid id, string environment = "sandbox")
+        {
+            using var scope = provider.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+            return await db.Database.SqlQuery<DateTimeOffset?>(
+                $"SELECT approve_premium_beta({id}, {environment}, {clock.GetUtcNow()}) AS \"Value\"").SingleAsync(ct);
+        }
         try
         {
             user.UserId = f.OwnerUserId;
             var initial = await Read();
+            Check(!initial.PremiumInterestRegistered, "Interest requires explicit consent");
+            Check(!initial.PremiumBetaRequested && !initial.CanRegisterPremiumInterest, "No automatic beta request or price question");
+            await Reject<NotFoundException>(() => Beta("premium_beta_viewed"));
+            await Reject<ConflictException>(() => Interest(f.HouseholdId, true));
+            user.UserId = Guid.NewGuid();
+            await Reject<NotFoundException>(() => Beta("premium_beta_requested"));
+            user.UserId = f.MemberUserId;
+            await Beta("premium_beta_requested");
+            user.UserId = f.OwnerUserId;
+            await Beta("premium_beta_requested");
+            var pending = await Read();
+            Check(pending.PremiumBetaRequested && !pending.Premium && !pending.PremiumInterestRegistered,
+                "A shared request cannot grant access or indicate willingness to pay");
+            var original = pending.WithdrawableBetaRequestId!.Value;
+            await Beta("premium_beta_withdrawn", original);
+            Check(await Approve(original) is null, "A withdrawn request cannot be approved");
+            await Task.WhenAll(Beta("premium_beta_requested"), Beta("premium_beta_requested"));
+            var request = (await Read()).WithdrawableBetaRequestId!.Value;
+            await Reject<ConflictException>(() => Beta("premium_beta_withdrawn", original));
+            user.UserId = f.MemberUserId;
+            Check((await Read()).WithdrawableBetaRequestId is null, "Other members cannot see the withdrawal token");
+            await Reject<ForbiddenException>(() => Beta("premium_beta_withdrawn", request));
+            user.UserId = f.OwnerUserId;
+            Check(await Approve(request, "production") is null, "No cross-environment approval");
+            Check(await Approve(request) == now.AddDays(30), "Operator approves exactly 30 days");
+            Check(await Approve(request) is null, "Repeat approval cannot extend access");
+            await Reject<ConflictException>(() => Beta("premium_beta_requested"));
+            clock.Advance(TimeSpan.FromDays(14) - TimeSpan.FromSeconds(1));
+            var trial = await Read();
+            Check(trial.Premium && !trial.PremiumBetaRequested && !trial.CanRegisterPremiumInterest,
+                "Manual approval replaces pending status and delays the price question");
+            clock.Advance(TimeSpan.FromSeconds(1));
+            Check((await Read()).CanRegisterPremiumInterest, "Eligibility starts after 14 days without page tracking");
+            await Beta("premium_question_shown");
+            await Beta("premium_interest_declined");
+            var no = await Read();
+            Check(no.PremiumInterestDeclined && !no.PremiumInterestRegistered, "Explicit no is separate from silence");
+            await Interest(f.HouseholdId, false);
+            Check(!(await Read()).PremiumInterestDeclined, "Members can clear their response");
+            await Interest(f.HouseholdId, true);
+            await Interest(f.HouseholdId, true);
+            var registered = await Read();
+            Check(registered.PremiumInterestRegistered && registered.Premium == trial.Premium
+                && registered.SubscriptionId == initial.SubscriptionId, "Repeated interest changes no access or subscription");
+            await Reject<NotFoundException>(() => Interest(Guid.NewGuid(), true));
+            user.UserId = f.MemberUserId;
+            Check(!(await Read()).PremiumInterestRegistered, "Interest stays private between members");
+            await Interest(f.HouseholdId, true);
+            await Interest(f.HouseholdId, false);
+            await Interest(f.HouseholdId, false);
+            Check(!(await Read()).PremiumInterestRegistered, "Withdrawal is idempotent");
+            user.UserId = Guid.NewGuid();
+            await Reject<NotFoundException>(() => Interest(f.HouseholdId, false));
+            user.UserId = f.OwnerUserId;
+            Check((await Read()).PremiumInterestRegistered, "Others cannot withdraw the owner's interest");
+            await Interest(f.HouseholdId, false);
             using (var scope = provider.CreateScope())
                 await Reject<NotFoundException>(() => scope.ServiceProvider.GetRequiredService<BillingHandler>()
                     .RecordEngagementAsync(f.HouseholdId, "arbitrary-user-data", ct));
+            clock.Advance(TimeSpan.FromDays(16));
+            var expired = await Read();
+            Check(!expired.Premium && expired.CanRequestPremiumBeta && !expired.PremiumBetaRequested
+                && expired.CanRegisterPremiumInterest, "Exclusive expiry preserves completed trial eligibility");
+            using (var scope = provider.CreateScope())
+            {
+                var history = await scope.ServiceProvider.GetRequiredService<IPremiumBeta>()
+                    .HistoryAsync(f.HouseholdId, now.AddDays(29), ct);
+                Check(history.EligibleGrantId is null, "One day of overlap is insufficient");
+            }
+            await Beta("premium_beta_requested");
+            var next = (await Read()).WithdrawableBetaRequestId!.Value;
+            Check(await Approve(next) is not null, "Reapplications have their own approval");
+            using (var scope = provider.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE premium_beta_requests SET revoked_at = {clock.GetUtcNow()} WHERE id = {next}", ct);
+            }
+            Check(!(await Read()).Premium, "Revocation ends access without requiring a Premium visit");
+            // Rewinding into a previously expired grant would contaminate the independent payment checks.
+            await ClearTrials();
+            clock.Advance(now - clock.GetUtcNow());
+            Check(!(await Read()).Premium, "Payment fixture starts without a trial entitlement");
             Check(initial.SuccessfulReceiptScans >= 0 && initial.ReceiptUsageMonth == Averio.Application.Receipts.ReceiptOptions.MonthStart(now),
                 "Billing usage is a UTC-month successful-scan observation");
             Check(!initial.CanManageBilling && initial.CanNominate && !initial.CanAccept && !initial.CanStartCheckout
@@ -42,6 +150,8 @@ internal static class BillingVerification
             stripe.Enabled = true;
             try
             {
+                await Reject<ConflictException>(() => Interest(f.HouseholdId, true));
+                await Reject<ConflictException>(() => Beta("premium_beta_requested"));
                 var accepted = await Read();
                 Check(accepted.IsBillingManager && accepted.CanStartCheckout && !accepted.CanOpenPortal,
                     "Accepted manager may start sandbox checkout but has no portal before a purchase");
@@ -131,11 +241,14 @@ internal static class BillingVerification
                 Check(!(await scope.ServiceProvider.GetRequiredService<IHouseholdEntitlements>().GetAsync(f.HouseholdId, ct)).Premium,
                     "Revoked persistent access is Free without deleting records");
             }
+            Check((await Read()).CanRequestPremiumBeta, "A revoked historical purchase does not bar beta access");
             user.UserId = Guid.NewGuid();
             await Reject<NotFoundException>(() => Read());
         }
         finally
         {
+            await ClearTrials();
+            clock.Advance(now - clock.GetUtcNow());
             user.UserId = f.OwnerUserId;
             using var scope = provider.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AverioDbContext>();

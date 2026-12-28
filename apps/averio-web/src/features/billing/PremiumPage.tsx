@@ -18,7 +18,7 @@ type Choice = { kind: 'nominate'; id: string; version: string; name: string }
     | { kind: 'selfCheckout'; id: string; version: string }
     | { kind: 'checkout' }
     | { kind: 'cancel' | 'cancelCheckout'; id: string };
-type Action = Choice | { kind: 'portal'; id: string };
+type Action = Choice | { kind: 'beta'; withdrawId?: string } | { kind: 'interest'; response: 'premium_interest' | 'premium_interest_declined' | 'premium_interest_withdrawn' } | { kind: 'portal'; id: string };
 const buttonLink = 'inline-flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-emerald-700 underline focus-visible:outline-2 focus-visible:outline-emerald-500 dark:text-emerald-300';
 
 export function PremiumPage({ userId, householdId, search }: { userId: string; householdId: string; search: ReturnType<typeof billingSearch> }) {
@@ -80,6 +80,8 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
         retry: false, gcTime: 0,
         mutationFn: async (target: Action) => {
             switch (target.kind) {
+                case 'beta': return billingActions.engagement(householdId, target.withdrawId ? 'premium_beta_withdrawn' : 'premium_beta_requested', target.withdrawId);
+                case 'interest': return billingActions.engagement(householdId, target.response);
                 case 'nominate': return billingActions.nominate(householdId, target.id, target.version);
                 case 'accept': return billingActions.accept(householdId, target.version);
                 case 'cancel': return billingActions.cancel(householdId, target.id);
@@ -108,6 +110,10 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
         onSuccess: async (_, target) => {
             if (!isCurrentSession()) return;
             setChoice(undefined);
+            if (target.kind === 'interest' || target.kind === 'beta') {
+                await cache.invalidateQueries({ queryKey: billingKeys.all(userId) });
+                return;
+            }
             setNotice(t(target.kind === 'checkout' || target.kind === 'selfCheckout' ? 'billing.confirming' : target.kind === 'cancel' || target.kind === 'cancelCheckout' ? 'billing.cancelled' : 'billing.saved'));
             await refresh();
         },
@@ -120,8 +126,14 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
     });
     const locale = i18n.resolvedLanguage ?? i18n.language;
     const price = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(9.90);
+    const plannedPrice = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'code' }).format(9.90);
     const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : t('billing.dateUnknown');
     const view = summary.data;
+    const answered = !!view?.premiumInterestRegistered || !!view?.premiumInterestDeclined;
+    const asking = !!view?.canRegisterPremiumInterest && !answered;
+    useEffect(() => {
+        if (asking) void billingActions.engagement(householdId, 'premium_question_shown').catch(() => undefined);
+    }, [asking, householdId]);
     const busy = action.isPending || manualRefresh.isPending;
     // Polling keeps the last verified view usable; versioned mutations still reject stale changes.
     const writable = !!view && !summary.isError && !busy;
@@ -152,7 +164,50 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
         {notice && <p role="status" className="text-sm text-emerald-800 dark:text-emerald-200">{notice}</p>}
         {view && <>
             {view.billingEnvironment === 'sandbox' && view.checkoutEnabled && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-100">{t('billing.sandbox')}</p>}
-            {!view.checkoutEnabled && <p role="status" className="rounded-xl bg-slate-100 px-4 py-3 text-sm dark:bg-slate-800">{t('billing.unavailable')}</p>}
+            {(view.canRequestPremiumBeta || view.premiumBetaRequested) &&
+                <AverioCard role="region" aria-labelledby="beta-title" className="space-y-3 p-5 sm:p-6">
+                    <h3 id="beta-title" className="text-xl font-bold">{t('billing.betaTitle')}</h3>
+                    <p className="text-sm">{t(view.receiptScanningEnabled ? 'billing.betaOffer' : 'billing.betaOfferReports')}</p>
+                    <p className="font-semibold text-emerald-800 dark:text-emerald-200">{t('billing.plannedPrice', { price: plannedPrice })}</p>
+                    <p id="beta-terms" className="max-w-3xl text-sm">{t('billing.betaTerms')}</p>
+                    <div role="status" className="font-semibold text-emerald-800 dark:text-emerald-200">
+                        {view.premiumBetaRequested && t('billing.betaRequested')}
+                    </div>
+                    {view.withdrawableBetaRequestId && <AverioButton disabled={!writable}
+                        onClick={() => action.mutate({ kind: 'beta', withdrawId: view.withdrawableBetaRequestId! })}>
+                        {t('billing.withdrawBeta')}
+                    </AverioButton>}
+                    {view.canRequestPremiumBeta &&
+                        <AverioButton variant="primary" className="w-full sm:w-auto" disabled={!writable}
+                            aria-describedby="beta-terms" onClick={() => action.mutate({ kind: 'beta' })}>
+                            {t(action.isPending ? 'billing.busy' : 'billing.requestBeta')}
+                        </AverioButton>}
+                </AverioCard>}
+            {(asking || answered) &&
+                <AverioCard role="region" aria-labelledby="interest-title" className="flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="max-w-2xl space-y-2">
+                        <h3 id="interest-title" className="text-lg font-bold" aria-live="polite">
+                            {t(view.premiumInterestRegistered ? 'billing.interestSaved' : view.premiumInterestDeclined ? 'billing.declined' : 'billing.interestTitle')}
+                        </h3>
+                        <p className="font-semibold text-emerald-800 dark:text-emerald-200">{t('billing.plannedPrice', { price: plannedPrice })}</p>
+                        <p id="interest-terms" className="text-sm">{t('billing.interestTerms')}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        {answered ? <AverioButton disabled={!writable}
+                            onClick={() => action.mutate({ kind: 'interest', response: 'premium_interest_withdrawn' })}>
+                            {t(view.premiumInterestRegistered ? 'billing.withdrawInterest' : 'billing.clearResponse')}
+                        </AverioButton> : <>
+                            <AverioButton variant={view.canRequestPremiumBeta ? 'secondary' : 'primary'} disabled={!writable}
+                                aria-describedby="interest-terms" onClick={() => action.mutate({ kind: 'interest', response: 'premium_interest' })}>
+                                {t('billing.registerInterest')}
+                            </AverioButton>
+                            <AverioButton disabled={!writable} aria-describedby="interest-terms"
+                                onClick={() => action.mutate({ kind: 'interest', response: 'premium_interest_declined' })}>
+                                {t('billing.noThanks')}
+                            </AverioButton>
+                        </>}
+                    </div>
+                </AverioCard>}
             {search.billing && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm dark:border-emerald-800 dark:bg-emerald-950">
                 {unrelated ? t('billing.differentHousehold') : verifiedReturn ? t('billing.confirmed') : search.billing === 'cancel' ? t('billing.returnCancel') : t('billing.returned')}
             </div>}
@@ -163,7 +218,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                 <dl className="grid gap-4 text-sm sm:grid-cols-3">
                     <>{(view.premium || view.accessUntil) && <div><dt className="text-slate-600 dark:text-slate-300">{t('billing.until')}</dt><dd className="mt-1 font-semibold">{view.premium && !view.premiumUntil ? t('billing.noExpiry') : date(view.premium ? view.premiumUntil : view.accessUntil)}</dd></div>}</>
                     {view.paidThrough && <div><dt className="text-slate-600 dark:text-slate-300">{t('billing.paidThrough')}</dt><dd className="mt-1 font-semibold">{date(view.paidThrough)}</dd></div>}
-                    <div><dt className="text-slate-600 dark:text-slate-300">{t('billing.currentAllowance')}</dt><dd className="mt-1 flex items-center gap-1 font-semibold">{t(view.receiptMonthlyLimit === null ? 'billing.unlimited' : 'billing.receiptLimit', { count: view.receiptMonthlyLimit })}{view.receiptMonthlyLimit === null && <InfoPopover label={t('billing.unlimited')}>{t('billing.dailyHelp', { count: view.receiptDailyUploadLimit ?? 20 })}</InfoPopover>}</dd></div>
+                    {view.receiptScanningEnabled && <div><dt className="text-slate-600 dark:text-slate-300">{t('billing.currentAllowance')}</dt><dd className="mt-1 flex items-center gap-1 font-semibold">{t(view.receiptMonthlyLimit === null ? 'billing.unlimited' : 'billing.receiptLimit', { count: view.receiptMonthlyLimit })}{view.receiptMonthlyLimit === null && <InfoPopover label={t('billing.unlimited')}>{t('billing.dailyHelp', { count: view.receiptDailyUploadLimit ?? 20 })}</InfoPopover>}</dd></div>}
                 </dl>
                 <p className="text-sm font-semibold">{view.status === 'Active' && !view.premium ? t('billing.renewalPending') : t('billing.status.' + view.status, { defaultValue: t('billing.statusUnknown') })}</p>
                 {view.premium && !view.paidThrough && <div className="flex items-center gap-1"><p className="text-sm">{t('billing.grant')}</p><InfoPopover label={t('billing.plan')}>{t('billing.grantHelp')}</InfoPopover></div>}
@@ -182,10 +237,11 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                 {view.premium && <Link to="/app/statistics" className={buttonLink}>{t('billing.useInsights')}</Link>}
                 <Comparison aria-label={t('billing.compare')} className="space-y-4 border-t border-slate-200 pt-5 dark:border-slate-700">
                     {view.premium ? <summary className="min-h-11 cursor-pointer rounded-lg py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-emerald-500">{t('billing.compare')}</summary> : <h3 className="text-lg font-bold">{t('billing.compare')}</h3>}
-                    <div className="grid gap-5 sm:grid-cols-2"><section className="space-y-3"><h4 className="flex flex-wrap items-center gap-2 font-bold">{t('billing.free')}{!view.premium && <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">{t('billing.currentPlan')}</span>}</h4><ul className="space-y-2 text-sm">{['basic', 'goals', 'sharing', 'allowance'].map(key => <li key={key} className="flex items-start gap-2"><ConceptIcon name="check" />{t('billing.' + key)}</li>)}</ul></section>
+                    <div className="grid gap-5 sm:grid-cols-2"><section className="space-y-3"><h4 className="flex flex-wrap items-center gap-2 font-bold">{t('billing.free')}{!view.premium && <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">{t('billing.currentPlan')}</span>}</h4><ul className="space-y-2 text-sm">{['basic', 'goals', 'sharing', 'allowance'].filter(key => key !== 'allowance' || view.receiptScanningEnabled).map(key => <li key={key} className="flex items-start gap-2"><ConceptIcon name="check" />{t('billing.' + key)}</li>)}</ul></section>
                         <section className="space-y-3"><h4 className="flex items-center gap-2 font-bold"><span className="text-amber-600 dark:text-amber-300"><ConceptIcon name="crown" /></span>{t('billing.premium')}{view.premium && <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">{t('billing.currentPlan')}</span>}</h4>
-                            <p className="text-xl font-bold">{t('billing.monthly', { price })}</p><p className="text-xs text-slate-600 dark:text-slate-300">{t('billing.taxes')}</p>
-                            <ul className="space-y-2 text-sm">{['unlimited', 'insights', 'exports'].map(key => <li className="flex items-center gap-2" key={key}><ConceptIcon name="check" /><span>{t('billing.' + key)}</span>{key === 'unlimited' && <InfoPopover label={t('billing.unlimited')}>{t('billing.dailyHelp', { count: view.receiptDailyUploadLimit ?? 20 })}</InfoPopover>}</li>)}</ul></section></div>
+                            <p className="text-xl font-bold">{view.checkoutEnabled ? t('billing.monthly', { price }) : t('billing.plannedPrice', { price: plannedPrice })}</p>
+                            {view.checkoutEnabled && <p className="text-xs text-slate-600 dark:text-slate-300">{t('billing.taxes')}</p>}
+                            <ul className="space-y-2 text-sm">{['unlimited', 'insights', 'exports'].filter(key => key !== 'unlimited' || view.receiptScanningEnabled).map(key => <li className="flex items-center gap-2" key={key}><ConceptIcon name="check" /><span>{t('billing.' + key)}</span>{key === 'unlimited' && <InfoPopover label={t('billing.unlimited')}>{t('billing.dailyHelp', { count: view.receiptDailyUploadLimit ?? 20 })}</InfoPopover>}</li>)}</ul></section></div>
                     <AverioButton aria-expanded={preview} onClick={() => { setPreview(value => !value); if (!preview) void billingActions.engagement(householdId, 'benefit_preview').catch(() => undefined); }}>{t('billing.preview')}</AverioButton>
                     {preview && <div className="space-y-4 rounded-xl border border-emerald-200 p-4 dark:border-emerald-800"><p className="text-xs font-semibold">{t('billing.previewExample')}</p>
                         {['previewCompare', 'previewForecast', 'previewExport'].map(key => <section key={key}><h4 className="flex items-center gap-1 font-bold" aria-label={t('billing.' + key)}>{t('billing.' + key)}<InfoPopover label={t('billing.' + key)}>{t('billing.' + key + 'Help')}</InfoPopover></h4></section>)}
@@ -193,7 +249,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                     </div>}
                 </Comparison>
             </AverioCard>
-            {!!checkoutId && !unrelated && <AverioCard className="space-y-3 p-5">
+            {view.checkoutEnabled && !!checkoutId && !unrelated && <AverioCard className="space-y-3 p-5">
                 <h3 className="font-bold">{t('billing.checkout')}</h3>
                 {checkout.isError ? <p role="alert">{t('billing.loadError')}</p> : <p>{t('billing.status.' + (checkout.data?.status ?? view.currentCheckoutStatus ?? 'Pending'), { defaultValue: t('billing.statusUnknown') })}</p>}
                 {(checkout.data?.status === 'NeedsReview' || view.currentCheckoutStatus === 'NeedsReview') && <p role="status">{t('billing.review')} <Link to="/contact" className={buttonLink}>{t('billing.support')}</Link></p>}
@@ -201,8 +257,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                 {view.checkoutEnabled && !checkout.isError && (view.currentCheckoutId === checkoutId || checkout.data?.status === 'Open' || checkout.data?.status === 'Pending')
                     && <AverioButton disabled={!writable} onClick={() => setChoice({ kind: 'cancelCheckout', id: checkoutId })}>{t('billing.cancelCheckout')}</AverioButton>}
             </AverioCard>}
-            <div>
-                <AverioCard className="space-y-4 p-5 sm:p-6">
+            {view.checkoutEnabled && <AverioCard className="space-y-4 p-5 sm:p-6">
                     <h3 className="text-lg font-bold" aria-label={t('billing.manager')}>{t('billing.manager')} <InfoPopover label={t('billing.manager')}>{t('billing.managerHelp')}</InfoPopover></h3>
                     {(view.status === 'Free' || view.status === 'Pending' || view.canStartCheckout || view.canAccept) && <ol className="grid gap-2 text-sm" aria-label={t('billing.setupTitle')}>{['setupChoose', 'setupAccept', 'setupPay'].map((key, index) => {
                         const step = view.isBillingManager ? 2 : view.canAccept ? 1 : 0;
@@ -222,8 +277,7 @@ export function PremiumPage({ userId, householdId, search }: { userId: string; h
                     </form>}
                     {!view.isBillingManager && !view.canAccept && view.status === 'Free' && <p className="text-sm">{t(view.canNominate ? 'billing.ownerWait' : 'billing.memberWait')}</p>}
                     {view.status !== 'Free' && <p className="text-sm">{t('billing.existingPayer')}</p>}
-                </AverioCard>
-            </div>
+            </AverioCard>}
         </>}
         {choice && <AverioDialog open animated title={title} closeLabel={t('billing.close')} busy={busy} onDismiss={() => setChoice(undefined)}
             actions={<><AverioButton disabled={busy} onClick={() => setChoice(undefined)}>{t('billing.close')}</AverioButton><AverioButton variant={choice.kind === 'cancel' || choice.kind === 'cancelCheckout' ? 'danger' : 'primary'} disabled={busy} onClick={() => action.mutate(choice)}>{t(busy ? 'billing.busy' : choice.kind === 'checkout' || choice.kind === 'selfCheckout' ? 'billing.checkoutAction' : 'billing.confirm')}</AverioButton></>}>

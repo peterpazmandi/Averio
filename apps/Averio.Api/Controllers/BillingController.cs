@@ -7,7 +7,10 @@ namespace Averio.Api.Controllers;
 public sealed record BillingNominationRequest(Guid MemberId, Guid ExpectedVersion);
 public sealed record BillingAcceptanceRequest(Guid ExpectedVersion);
 public sealed record BillingCancellationRequest(Guid SubscriptionId);
-public sealed record BillingEngagementRequest(string Stage);
+public sealed record BillingEngagementRequest(string Stage)
+{
+    public Guid? RequestId { get; init; }
+}
 
 [Authorize, ApiController, Route("api/v1/households/{householdId:guid}/billing")]
 public sealed class BillingController(BillingHandler billing) : ControllerBase
@@ -17,7 +20,7 @@ public sealed class BillingController(BillingHandler billing) : ControllerBase
     [HttpPost("engagement"), ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Engagement(Guid householdId, BillingEngagementRequest request, CancellationToken ct)
     {
-        await billing.RecordEngagementAsync(householdId, request.Stage, ct);
+        await billing.RecordEngagementAsync(householdId, request.Stage, ct, request.RequestId);
         return NoContent();
     }
     [HttpPut("manager-nomination"), ProducesResponseType(StatusCodes.Status204NoContent)]

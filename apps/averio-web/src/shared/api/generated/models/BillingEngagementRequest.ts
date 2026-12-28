@@ -23,6 +23,10 @@ export interface BillingEngagementRequest {
      * 
      */
     stage: string;
+    /**
+     * 
+     */
+    requestId?: string | null;
 }
 
 /**
@@ -44,6 +48,7 @@ export function BillingEngagementRequestFromJSONTyped(json: any, ignoreDiscrimin
     return {
         
         'stage': json['stage'],
+        'requestId': json['requestId'] === undefined ? undefined : json['requestId'] === null ? null : json['requestId'],
     };
 }
 
@@ -59,6 +64,7 @@ export function BillingEngagementRequestToJSONTyped(value?: BillingEngagementReq
     return {
         
         'stage': value['stage'],
+        'requestId': value['requestId'],
     };
 }
 
