@@ -18,7 +18,7 @@ function discountWords(value: string) {
 function matchesDiscount(discount: string, description: string) {
     // Some stores print a single product name plus a promotion label.
     // Accept an exact, distinctive name only. The caller still rejects duplicates.
-    const codes = (value: string) => value.toLowerCase().match(/\b[a-z]+\d+[a-z0-9]*\b/g) ?? [];
+    const codes = (value: string): string[] => value.toLowerCase().match(/\b[a-z]+\d+[a-z0-9]*\b/g) ?? [];
     const productCodes = codes(description);
     if (codes(discount).some(code => !productCodes.includes(code))) return false;
     const variants = productVariants(description);
