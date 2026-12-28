@@ -3,6 +3,11 @@ import path from 'node:path';
 
 // Exercise receipt-sized lists, not just the single-item happy path.
 export async function verifyLargeReceipt(browser, url, artifacts) {
+    await verifyLayout(browser, url, artifacts, true);
+    await verifyLayout(browser, url, artifacts, false);
+}
+
+async function verifyLayout(browser, url, artifacts, supermarket) {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -20,6 +25,15 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         createdAt: '2026-11-01T08:00:00Z', expiresAt: '2026-11-08T08:00:00Z', imageAvailable: false,
         draft: { merchant: 'Weekly groceries', date: '2026-11-01', currency: 'EUR', total: '600', warnings: [],
             lines: Array.from({ length: 60 }, (_, index) => ({ description: `Product ${index + 1}`, amount: '10', kind: 'Item' })) } };
+    if (supermarket) {
+        receipt.imageAvailable = true;
+        receipt.draft = { ...receipt.draft, merchant: 'TESCO', currency: 'HUF', total: '41503',
+            lines: [
+                ...Array.from({ length: 21 }, (_, i) => ({ kind: 'Item', description: 'Groceries ' + i,
+                    amount: i ? '2100' : '2307', suggestedCategoryId: 'category-1' })),
+                ...Array.from({ length: 11 }, (_, i) => ({ kind: 'Discount', description: 'Coupon ' + i, amount: i ? '-250' : '-304' })),
+            ] };
+    }
     let review = { version: null, data: null, updatedAt: null };
     await page.route('**/api/v1/**', route => {
         const pathname = new URL(route.request().url()).pathname;
@@ -45,7 +59,22 @@ export async function verifyLargeReceipt(browser, url, artifacts) {
         await page.getByRole('button', { name: 'Review receipt', exact: true }).click();
         await page.getByRole('group', { name: 'Receipt review views' }).waitFor();
         const cards = page.locator('[data-receipt-item]');
-        assert.equal(await cards.count(), 60);
+        assert.equal(await cards.count(), supermarket ? 21 : 60);
+        await page.setViewportSize({ width: 375, height: 667 });
+        const footer = page.getByRole('dialog', { name: 'Review receipt', exact: true }).locator('footer');
+        const second = await cards.nth(1).boundingBox();
+        assert.ok(second.y + second.height <= (await footer.boundingBox()).y, 'Two complete items fit above the sticky footer.');
+        if (supermarket) {
+            await page.getByText('The pending discounts explain the full difference.', { exact: true }).waitFor();
+            assert.equal(await footer.getByText(/Remaining tasks · 3/).count(), 1);
+            await page.screenshot({ path: path.join(artifacts, 'supermarket.png') });
+            await page.getByRole('button', { name: /Apply.*21/ }).click();
+            await page.getByRole('button', { name: 'Needs attention (0)' }).waitFor();
+            await page.getByRole('button', { name: 'Discounts (11)' }).click();
+            await page.locator('#receipt-discount-blocker').waitFor();
+            return;
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
         assert.equal(await cards.locator('input[id$="-amount"]').count(), 0, 'Compact items do not mount hidden editors.');
         assert.equal(await page.locator('[data-receipt-checked="true"]').count(), 0, 'Initially collapsed items have not been checked by the reviewer.');
         const sheet = page.getByRole('dialog', { name: 'Edit item', exact: true });

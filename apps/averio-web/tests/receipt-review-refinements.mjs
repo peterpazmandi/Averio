@@ -52,8 +52,11 @@ export async function verifyReviewRefinements(browser, url, copy) {
             await page.goto(url);
             await page.getByRole('button', { name: copy.review, exact: true }).first().click();
             const dialog = page.getByRole('dialog', { name: copy.review, exact: true });
-            await dialog.getByText(copy.reviewLease.checksComplete, { exact: true }).waitFor();
-            await dialog.getByText(copy.reviewLease.optionalInspection.replace('{{checked}}', '0').replace('{{total}}', '2')).waitFor();
+            await dialog.locator('[data-review-next]').filter({ hasText: copy.guide.consent }).waitFor();
+            await dialog.getByRole('button', { name: new RegExp(copy.guide.checklist) }).click();
+            const checklist = page.getByRole('dialog', { name: copy.guide.checklist, exact: true });
+            await checklist.getByText(copy.reviewLease.optionalInspection.replace('{{checked}}', '0').replace('{{total}}', '2')).waitFor();
+            await page.keyboard.press('Escape');
             const card = page.locator('[data-receipt-item]').first();
             await card.getByRole('button', { name: copy.ux.edit, exact: true }).click();
             const editor = width <= 600 ? page.getByRole('dialog', { name: copy.ux.editItem, exact: true }) : card;

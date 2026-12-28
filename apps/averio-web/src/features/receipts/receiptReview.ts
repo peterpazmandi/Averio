@@ -9,7 +9,14 @@ function discountWords(value: string) {
         .match(/[a-z0-9]+/g)?.filter(word => word.length >= 3) ?? [])];
 }
 function matchesDiscount(discount: string, description: string) {
+    // Some stores print a single product name plus a promotion label.
+    // Accept an exact, distinctive name only. The caller still rejects duplicates.
+    const name = discountWords(description);
     const words = discountWords(discount);
+    const labels = new Set(['discount', 'kedvezmeny', 'akcio', 'rabatt', 'aktion']);
+    if (name.length === 1 && /^[a-z]{6,}$/.test(name[0]) && !labels.has(name[0])
+        && words.includes(name[0]) && words.some(word => labels.has(word))
+        && words.every(word => labels.has(word) || word === name[0])) return true;
     const itemWords = discountWords(description);
     const shared = words.filter(word => itemWords.some(item => item === word
         || (Math.min(item.length, word.length) >= 4 && (item.startsWith(word) || word.startsWith(item)))));
@@ -204,7 +211,7 @@ export function receiptReconciles(total: string, items: readonly { amount: strin
 // Suggestions only use the authorized category catalogue already visible to the
 // user. Exact whole-name matches, with ambiguous matches left for human review.
 export function suggestReceiptCategory(description: string, categories: readonly { id: string; displayName: string }[]) {
-    const words = (value: string) => value.toLocaleLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const words = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     const text = ' ' + words(description) + ' ';
     const matches = categories.filter(category => {
         const name = words(category.displayName);
@@ -314,4 +321,24 @@ export function savedReceiptReviewSummary(draft: ReceiptDraft, saved: SavedRecei
         saved?.discountTargets ?? {}, saved?.discountEligibleItems ?? {}, total, currency);
     return receiptReviewSummary(items, saved?.checkedItems ?? {}, currency, total,
         accountReady && !!(saved?.occurredOn ?? draft.date), discounts);
+}
+
+/** A pending allocation only explains the gap if every printed reduction is known. */
+export function discountsExplainDifference(difference: string | null, discounts: readonly { amount: string | null }[]) {
+    if (!difference || difference === '0' || !discounts.length) return false;
+    const amounts = discounts.map(line => normalizeReceiptAmount(line.amount ?? ''));
+    return amounts.every(amount => amount?.startsWith('-'))
+        && sumDecimalAmounts([difference, ...amounts as string[]]) === '0';
+}
+
+// Only reuse a choice within this review when all categorized copies agree.
+export function receiptCategoryHints(items: readonly { originalDescription?: string; categoryId: string; isReceiptDeposit?: boolean }[],
+    active: ReadonlySet<string>) {
+    const hints = new Map<string, string>();
+    for (const item of items) {
+        const name = item.originalDescription?.trim().toLowerCase();
+        if (!name || item.isReceiptDeposit || !active.has(item.categoryId)) continue;
+        hints.set(name, hints.has(name) && hints.get(name) !== item.categoryId ? '' : item.categoryId);
+    }
+    return hints;
 }

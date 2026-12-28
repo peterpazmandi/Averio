@@ -29,7 +29,7 @@ test('receipt inbox separates history, keeps failures actionable and deduplicate
     assert.equal(receiptInboxRows(scans, true, 'Ready').length, 0);
     assert.equal(receiptPageSize, 10);
 });
-const { assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, receiptAllocationChanged, receiptItemCheckSignature, receiptDiscountReview, receiptReviewSummary, receiptReviewedGross, receiptCategoryMemoryUnavailable, suggestReceiptCategory, suggestReceiptDiscountItem } = load('../src/features/receipts/receiptReview.ts', {
+const { discountsExplainDifference, receiptCategoryHints, assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, receiptAllocationChanged, receiptItemCheckSignature, receiptDiscountReview, receiptReviewSummary, receiptReviewedGross, receiptCategoryMemoryUnavailable, suggestReceiptCategory, suggestReceiptDiscountItem } = load('../src/features/receipts/receiptReview.ts', {
     '../../shared/money/decimalAmount': money,
 });
 
@@ -401,4 +401,30 @@ test('already net receipt does not require duplicate discount allocation; missin
     assert.equal(wrongTotal.totalChecks, 3);
     assert.equal(wrongTotal.completedChecks, 2);
     assert.equal(wrongTotal.difference, '-1');
+});
+
+test('only an exact pending discount sum explains the difference', () => {
+    const discounts = Array.from({ length: 11 }, (_, i) => ({ amount: i ? '-250' : '-304' }));
+    assert.equal(discountsExplainDifference('2804', discounts), true);
+    for (const gap of ['-2804', '2803.99', '0', null]) assert.equal(discountsExplainDifference(gap, discounts), false);
+    assert.equal(discountsExplainDifference('2804', [...discounts, { amount: null }]), false);
+});
+
+test('localized product discounts require unique evidence and exact reconciliation', () => {
+    for (const label of ['Kedvezmény', 'Rabatt', 'Discount']) {
+        const product = { description: 'Mozzarella', kind: 'Item', amount: '300' };
+        const discount = { description: 'Mozzarella ' + label, kind: 'Discount', amount: '-50' };
+        assert.equal(receiptItems({ total: '250', lines: [product, discount] })[0].amount, '250');
+        assert.equal(receiptItems({ total: '249', lines: [product, discount] })[0].amount, '300');
+        assert.equal(receiptItems({ total: '550', lines: [product, product, discount] })[0].amount, '300');
+    }
+});
+
+test('category hints handle missing accents and reject conflicting or inactive choices', () => {
+    assert.equal(suggestReceiptCategory('Pekaru', [{ id: 'a', displayName: 'Pékáru' }]).id, 'a');
+    const active = new Set(['a', 'b']);
+    const line = { originalDescription: 'Bread', categoryId: 'a' };
+    assert.equal(receiptCategoryHints([line], active).get('bread'), 'a');
+    assert.equal(receiptCategoryHints([line, { ...line, categoryId: 'b' }, line], active).get('bread'), '');
+    assert.equal(receiptCategoryHints([{ ...line, categoryId: 'old' }], active).size, 0);
 });
