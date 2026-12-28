@@ -29,7 +29,7 @@ test('receipt inbox separates history, keeps failures actionable and deduplicate
     assert.equal(receiptInboxRows(scans, true, 'Ready').length, 0);
     assert.equal(receiptPageSize, 10);
 });
-const { discountsExplainDifference, receiptCategoryHints, assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, receiptAllocationChanged, receiptItemCheckSignature, receiptDiscountReview, receiptReviewSummary, receiptReviewedGross, receiptCategoryMemoryUnavailable, suggestReceiptCategory, suggestReceiptDiscountItem } = load('../src/features/receipts/receiptReview.ts', {
+const { discountsExplainDifference, receiptCategoryHints, assignReceiptDiscounts, normalizeReceiptAmount, receiptItems, receiptReconciles, receiptAllocationChanged, receiptItemCheckSignature, receiptDiscountReview, savedReceiptReviewSummary, receiptReviewSummary, receiptReviewedGross, receiptCategoryMemoryUnavailable, suggestReceiptCategory, suggestReceiptDiscountItem } = load('../src/features/receipts/receiptReview.ts', {
     '../../shared/money/decimalAmount': money,
 });
 
@@ -346,7 +346,7 @@ test('all items checked is not a complete receipt review when discounts or total
     assert.equal(before.discounts.appliedCount, 0, 'Selecting a target does not apply the discount');
     assert.equal(before.difference, '223');
     assert.equal(before.completedChecks, 2);
-    assert.equal(before.totalChecks, 4);
+    assert.equal(before.totalChecks, 3, 'A fully explained gap is one pending allocation task');
     assert.equal(before.reconciled, false);
     assert.ok(pending.discountProposal);
     const applied = pending.discountProposal;
@@ -427,4 +427,56 @@ test('category hints handle missing accents and reject conflicting or inactive c
     assert.equal(receiptCategoryHints([line], active).get('bread'), 'a');
     assert.equal(receiptCategoryHints([line, { ...line, categoryId: 'b' }, line], active).get('bread'), '');
     assert.equal(receiptCategoryHints([{ ...line, categoryId: 'old' }], active).size, 0);
+});
+
+test('short variants and units cannot be thrown away to force reconciliation', () => {
+    for (const [product, promo] of [['Yoghurt 1L', 'Yoghurt 2L'], ['Yoghurt XS', 'Yoghurt XL'],
+        ['Yoghurt AB', 'Yoghurt CD'], ['Greek yoghurt 1 kg', 'Greek yoghurt 2 kg'],
+        ['Apple Juice 250ml', 'Apple Juice 500 ml'], ['Coffee XL', 'Coffee']]) {
+        const rows = [{ description: product, kind: 'Item', amount: '100' },
+            { description: 'Yoghurt Greek 2L', kind: 'Item', amount: '50' }];
+        const discount = { description: promo + ' discount', kind: 'Discount', amount: '-10' };
+        assert.equal(suggestReceiptDiscountItem(discount.description, rows), -1, promo);
+        assert.equal(receiptItems({ total: '140', lines: [...rows, discount] })[0].amount, '100');
+    }
+    assert.equal(suggestReceiptDiscountItem('Greek yoghurt 2 kg Rabatt', [{ description: 'Greek yoghurt 2 kg' }]), 0);
+});
+
+test('saved review, editor and observer share guidance for a 100-line receipt', () => {
+    const draft = { currency: 'HUF', date: '2026-12-27', total: '9900', lines: [
+        ...Array.from({ length: 100 }, (_, i) => ({ kind: 'Item', description: 'Product ' + i, amount: '100' })),
+        ...Array.from({ length: 10 }, (_, i) => ({ kind: 'Discount', description: 'Coupon ' + i, amount: '-10' })),
+    ] };
+    const items = receiptItems(draft).map((item, i) => ({ ...item, categoryId: 'food', key: 'i' + i }));
+    const saved = { items, occurredOn: draft.date, receiptCurrency: 'HUF', reviewedTotal: draft.total };
+    const observer = savedReceiptReviewSummary(draft, saved, true);
+    const discounts = draft.lines.slice(100);
+    const editor = receiptReviewSummary(items, {}, 'HUF', draft.total, true,
+        receiptDiscountReview(items, discounts, {}, {}, draft.total, 'HUF'));
+    assert.deepEqual(observer.tasks, editor.tasks);
+    assert.equal(editor.explained, true);
+    assert.equal(editor.next, 'discounts');
+    assert.equal(editor.totalChecks - editor.completedChecks, 1);
+    const targets = Object.fromEntries(discounts.map((_, i) => [i, items[i].key]));
+    const assigned = receiptDiscountReview(items, discounts, targets, {}, draft.total, 'HUF');
+    assert.equal(receiptReviewSummary(items, {}, 'HUF', draft.total, true, assigned).next, 'apply');
+    const applied = { ...saved, items: assigned.discountProposal, discountTargets: targets };
+    assert.equal(savedReceiptReviewSummary(draft, applied, true).next, 'consent');
+    const mismatch = savedReceiptReviewSummary(draft, { ...applied, reviewedTotal: '9901' }, true);
+    assert.equal(mismatch.next, 'total');
+    assert.equal(mismatch.totalChecks - mismatch.completedChecks, 1);
+    assert.equal(mismatch.readyToRecord, false);
+    assert.equal(savedReceiptReviewSummary(draft, { ...saved, items: [{ ...items[0], amount: '' }, ...items.slice(1)] }, true).next, 'items');
+});
+
+test('model and renamed items have optional checks until inspected, rules stay trusted', () => {
+    const item = { key: 'a', amount: '5', description: 'Bread', categoryId: 'food', suggestedCategoryId: 'food', categorySuggestionSource: 'Model' };
+    const rules = { ...item, key: 'b', categorySuggestionSource: 'HouseholdRule' };
+    const renamed = { ...rules, key: 'c', originalDescription: 'BRD' };
+    const rows = [item, rules, renamed];
+    const summary = checked => receiptReviewSummary(rows, checked, 'EUR', '15', true,
+        receiptDiscountReview(rows, [], {}, {}, '15', 'EUR'));
+    assert.equal(summary({}).optionalKeys.join(','), 'a,c');
+    assert.equal(summary({}).readyToRecord, true);
+    assert.equal(summary({ a: receiptItemCheckSignature(item, 'EUR') }).optionalKeys.join(','), 'c');
 });

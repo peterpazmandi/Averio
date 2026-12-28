@@ -17,10 +17,11 @@ export function ReceiptReviewProgress({ summary, currency, compact = false }: { 
             {detail && <p className="text-slate-600 dark:text-slate-400">{detail}</p>}
         </div>
     </div>;
-    const blocker = !detailsComplete ? t('receipts.reviewLease.detailsPending')
-        : !itemsValid ? t('receipts.ux.checkItem')
-        : !discounts.complete ? t('receipts.reviewLease.discountsPending')
-        : !reconciled ? t('receipts.reviewLease.totalPending') : t('receipts.reviewLease.checksComplete');
+    const blocker = t({
+        details: 'receipts.reviewLease.detailsPending', items: 'receipts.ux.checkItem',
+        discounts: 'receipts.reviewLease.discountsPending', apply: 'receipts.guide.apply',
+        total: 'receipts.guide.prices', consent: 'receipts.reviewLease.checksComplete',
+    }[summary.next]);
     return <div className="grid min-w-0 gap-2 text-xs" data-receipt-review-progress data-review-complete={allComplete}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <span className="font-semibold">{t('receipts.reviewLease.overallTitle')}</span>
@@ -30,11 +31,11 @@ export function ReceiptReviewProgress({ summary, currency, compact = false }: { 
         {!compact && <div className="grid gap-1.5 sm:grid-cols-2 sm:gap-x-4">
             {check(itemsValid, t('receipts.reviewLease.categoriesProgress', { checked: categoryCount, total: itemCount }))}
             {check(detailsComplete, t(detailsComplete ? 'receipts.reviewLease.detailsComplete' : 'receipts.reviewLease.detailsPending'))}
-            {discounts.count > 0 && check(discounts.complete,
+            {summary.tasks.some(task => task.action === 'discounts' || task.action === 'apply') && check(discounts.complete,
                 t(discounts.included ? 'receipts.reviewLease.discountsIncluded' : 'receipts.reviewLease.discountsProgress',
                     { checked: discounts.appliedCount, total: discounts.count }),
                 !discounts.complete ? t('receipts.reviewLease.discountsPending') : undefined)}
-            {check(reconciled, t(reconciled ? 'receipts.reviewLease.totalMatched'
+            {!summary.explained && check(reconciled, t(reconciled ? 'receipts.reviewLease.totalMatched'
                 : difference !== null && difference !== '0' ? 'receipts.reviewLease.totalDifference' : 'receipts.reviewLease.totalPending',
                 { amount: difference === null ? '' : money(difference.replace(/^-/, '')) }))}
         </div>}

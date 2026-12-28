@@ -138,7 +138,7 @@ try {
         const shortcuts = reviewDialog.getByRole('navigation', { name: mobile ? copy.ux.mobileSections : copy.review });
         for (const [label, heading] of [[copy.ux.jumpItems, copy.itemsStep], [copy.ux.jumpTotal, copy.confirmStep], [copy.ux.jumpDetails, copy.detailsStep]]) {
             await shortcuts.getByRole('button', { name: label, exact: true }).click();
-            assert.equal(await reviewDialog.getByRole('heading', { name: heading, exact: true }).evaluate(element => element === document.activeElement), true);
+            await reviewDialog.getByRole('heading', { name: heading, exact: true }).and(page.locator(':focus')).waitFor();
         }
         assert.equal(await reviewDialog.getByRole('complementary', { name: copy.imageAlt }).isVisible(), !mobile, 'Laptop-sized desktop review has a side-by-side photo.');
         assert.equal(await page.locator('input[id$="-amount"]').isVisible(), !mobile, 'Desktop opens an item that still needs a category.');
@@ -209,7 +209,7 @@ try {
         const nextStep = reviewDialog.locator('[data-review-next]');
         assert.equal(await nextStep.isEnabled(), true);
         await nextStep.click();
-        assert.equal(await reviewDialog.getByRole('heading', { name: copy.detailsStep, exact: true }).evaluate(el => el === document.activeElement), true);
+        await page.getByTestId('receipt-account-select').and(page.locator(':focus')).waitFor();
         const dateEntry = page.locator('input[data-localized-date]');
         const dateText = day => language === 'hu' ? '2026. 10. ' + day + '.' : language === 'de' ? day + '.10.2026' : '10/' + day + '/2026';
         assert.equal(await dateEntry.inputValue(), '', 'Missing dates must not silently become today.');

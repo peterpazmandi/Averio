@@ -485,7 +485,13 @@ function ReceiptPhoto({ householdId, scan, buttonOnly = false, comparison = fals
         {comparison && (!imageFailed ? <ReceiptPhotoViewer comparison src={src} zoom={zoom} rotation={rotation}
             onZoom={setZoom} onRotate={setRotation} onError={() => setImageFailed(true)} /> : retry)}
         {!buttonOnly && !comparison && (!imageFailed ? <img src={src} alt={t('receipts.imageAlt')} className="max-h-80 w-full rounded-xl bg-slate-100 object-contain dark:bg-slate-900" onError={() => { receiptLog('photo.load_failed', { scanId: scan.id }, 'warn'); setImageFailed(true); }} /> : retry)}
-        <AverioButton onClick={() => { setZoom(100); setExpanded(true); }}>{t('receipts.expandPhoto')}</AverioButton>
+        <AverioButton className="self-center" aria-label={t('receipts.expandPhoto')} title={t('receipts.expandPhoto')}
+            onClick={() => { setZoom(100); setExpanded(true); }}>
+            {buttonOnly && <svg viewBox="0 0 24 24" className="size-5 min-[601px]:hidden" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="2" /><path d="m3 17 5-4 4 3 4-5 5 6" />
+            </svg>}
+            <span className={buttonOnly ? 'max-[600px]:sr-only' : undefined}>{t('receipts.expandPhoto')}</span>
+        </AverioButton>
         {expanded && <AverioDialog open wide title={t('receipts.expandPhoto')} closeLabel={t('common.actions.close')} onDismiss={() => setExpanded(false)}
             actions={<AverioButton onClick={() => setExpanded(false)}>{t('common.actions.close')}</AverioButton>}>
             {!imageFailed ? <ReceiptPhotoViewer src={src} zoom={zoom} rotation={rotation}

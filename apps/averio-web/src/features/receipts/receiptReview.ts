@@ -2,8 +2,15 @@ import type { ReceiptDraft } from '../../shared/api/generated';
 import type { SavedReceiptReview } from './receiptReviewApi';
 import { fromScaledDecimal, normalizeBalanceInput, subtractDecimalAmounts, sumDecimalAmounts, toScaledDecimal } from '../../shared/money/decimalAmount';
 
-// Compare printed evidence, never AI-renamed descriptions. Require two meaningful
-// matching words and a unique candidate; short codes alone cannot select an item.
+// Compare printed evidence before discarding short words. Missing or conflicting
+// variant information on a promotion must never be guessed from the total.
+function productVariants(value: string) {
+    const words = value.normalize('NFKC').toLowerCase().replace(/(\d),(\d)/g, '$1.$2');
+    return [...words.matchAll(/\b(?:\d+(?:\.\d+)?\s*(?:kg|mg|g|ml|cl|dl|l|cm|mm|w|oz|pcs|db)|xxs|xs|s|m|l|xl|xxl|xxxl)\b/g)]
+        .map(match => match[0].replace(/\s/g, ''));
+}
+
+const promotionLabels = new Set(['discount', 'kedvezmeny', 'akcio', 'rabatt', 'aktion']);
 function discountWords(value: string) {
     return [...new Set(value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
         .match(/[a-z0-9]+/g)?.filter(word => word.length >= 3) ?? [])];
@@ -11,13 +18,22 @@ function discountWords(value: string) {
 function matchesDiscount(discount: string, description: string) {
     // Some stores print a single product name plus a promotion label.
     // Accept an exact, distinctive name only. The caller still rejects duplicates.
+    const codes = (value: string) => value.toLowerCase().match(/\b[a-z]+\d+[a-z0-9]*\b/g) ?? [];
+    const productCodes = codes(description);
+    if (codes(discount).some(code => !productCodes.includes(code))) return false;
+    const variants = productVariants(description);
+    if (productVariants(discount).some(value => !variants.includes(value))) return false;
     const name = discountWords(description);
     const words = discountWords(discount);
-    const labels = new Set(['discount', 'kedvezmeny', 'akcio', 'rabatt', 'aktion']);
+    const labels = promotionLabels;
     if (name.length === 1 && /^[a-z]{6,}$/.test(name[0]) && !labels.has(name[0])
         && words.includes(name[0]) && words.some(word => labels.has(word))
-        && words.every(word => labels.has(word) || word === name[0])) return true;
-    const itemWords = discountWords(description);
+        && words.every(word => labels.has(word) || word === name[0])) {
+        const tokens = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+        // For a single name, require the entire printed identifier, including short codes.
+        return tokens(discount).filter(token => !labels.has(token)).join(' ') === tokens(description).join(' ');
+    }
+    const itemWords = name;
     const shared = words.filter(word => itemWords.some(item => item === word
         || (Math.min(item.length, word.length) >= 4 && (item.startsWith(word) || word.startsWith(item)))));
     if (shared.length >= 2 && shared.length / words.length >= 0.6) return true;
@@ -221,7 +237,8 @@ export function suggestReceiptCategory(description: string, categories: readonly
 }
 
 
-type ReviewCheckItem = DiscountedReceiptItem & { key: string; description: string; categoryId: string };
+type ReviewCheckItem = DiscountedReceiptItem & { key: string; description: string; categoryId: string;
+    suggestedCategoryId?: string; categorySuggestionSource?: string; originalDescription?: string };
 
 export function receiptItemCheckSignature(item: ReviewCheckItem, currency: string) {
     return JSON.stringify([item.description, item.categoryId, item.amount, currency,
@@ -229,11 +246,7 @@ export function receiptItemCheckSignature(item: ReviewCheckItem, currency: strin
 }
 
 export function receiptItemChecked(item: ReviewCheckItem, currency: string, checked: Record<string, string>) {
-    const amount = normalizeReceiptAmount(item.amount);
-    const gross = normalizeReceiptAmount(item.reviewedGrossAmount || item.originalAmount || '');
-    const valid = amount !== null && !amount.startsWith('-') && (amount !== '0'
-        || (gross !== null && gross !== '0' && normalizeReceiptAmount(item.discountAmount || '') === '-' + gross));
-    return valid && !!item.description.trim() && !!item.categoryId && checked[item.key] === receiptItemCheckSignature(item, currency);
+    return validReviewedItem(item) && !!item.description.trim() && !!item.categoryId && checked[item.key] === receiptItemCheckSignature(item, currency);
 }
 
 export function receiptAllocationChanged(items: readonly DiscountedReceiptItem[], proposal: readonly DiscountedReceiptItem[] | null) {
@@ -255,15 +268,28 @@ export function receiptDiscountReview<T extends ReviewCheckItem & { originalDesc
     const canAssignDiscounts = discounts.length > 0 && (manual || hasAssignedDiscounts || !receiptReconciles(total, items));
     const appliedDiscountTarget = (index: number) => items.some(item => item.receiptLevelDiscountIndices?.includes(index))
         ? wholeReceipt : items.find(item => item.receiptDiscountIndices?.includes(index))?.key ?? '';
-    const discountTarget = (index: number) => targets[index] ?? (appliedDiscountTarget(index)
-        || (!manual ? items[suggestReceiptDiscountItem(discounts[index].description, items)]?.key : '') || '');
+    // Resolve each suggestion once. Proposal construction and UI rendering
+    // both read these targets, including inside the item lookup loop.
+    const resolvedTargets = discounts.map((discount, index) => targets[index] ?? (appliedDiscountTarget(index)
+        || (!manual && canAssignDiscounts ? items[suggestReceiptDiscountItem(discount.description, items)]?.key : '') || ''));
+    const discountTarget = (index: number) => resolvedTargets[index] ?? '';
+    const itemIndices = new Map(items.map((item, index) => [item.key, index]));
     const discountEligibility = (index: number) => (eligible[index] ?? (appliedDiscountTarget(index) === wholeReceipt
         ? items.filter(item => item.receiptLevelDiscountIndices?.includes(index)).map(item => item.key)
-        : items.filter(item => !item.isReceiptDeposit).map(item => item.key))).filter(key => items.some(item => item.key === key));
+        : items.filter(item => !item.isReceiptDeposit).map(item => item.key))).filter(key => itemIndices.has(key));
     const discountProposal = canAssignDiscounts ? assignReceiptDiscounts(items, discounts,
         discounts.map((_, index) => discountTarget(index) === wholeReceipt
-            ? { kind: 'receipt' as const, eligibleItems: discountEligibility(index).map(key => items.findIndex(item => item.key === key)) }
-            : items.findIndex(item => item.key === discountTarget(index))), total, currency) : null;
+            ? { kind: 'receipt' as const, eligibleItems: discountEligibility(index).map(key => itemIndices.get(key) ?? -1) }
+            : itemIndices.get(discountTarget(index)) ?? -1), total, currency) : null;
+    const reviewed = normalizeReceiptAmount(total);
+    const amounts = canAssignDiscounts ? [...items.map(receiptReviewedGross), ...discounts.map(row => normalizeReceiptAmount(row.amount ?? ''))] : [];
+    const expected = amounts.length > 0 && amounts.every(amount => amount !== null) ? sumDecimalAmounts(amounts as string[]) : null;
+    const gap = reviewed && expected && canAssignDiscounts ? subtractDecimalAmounts(expected, reviewed) : null;
+    const netAmounts = amounts.slice(0, items.length);
+    const explained = canAssignDiscounts && !hasAssignedDiscounts && reviewed !== null && netAmounts.every(value => value !== null)
+        && discountsExplainDifference(subtractDecimalAmounts(sumDecimalAmounts(netAmounts as string[]), reviewed), discounts);
+    const missingTarget = canAssignDiscounts && discounts.some((_, i) => !discountTarget(i)
+        || (discountTarget(i) === wholeReceipt && !discountEligibility(i).length));
     const allocationOutdated = hasAssignedDiscounts && receiptAllocationChanged(items, discountProposal);
     const targetChanged = (index: number) => {
         const applied = appliedDiscountTarget(index);
@@ -275,8 +301,19 @@ export function receiptDiscountReview<T extends ReviewCheckItem & { originalDesc
     const appliedCount = discounts.filter((_, index) => !!appliedDiscountTarget(index) && !targetChanged(index)).length;
     const included = discounts.length > 0 && !canAssignDiscounts;
     return { hasAssignedDiscounts, canAssignDiscounts, discountTarget, discountEligibility, discountProposal,
-        allocationOutdated, discountAssignmentsChanged, appliedCount, included, count: discounts.length,
+        allocationOutdated, discountAssignmentsChanged, appliedCount, included, gap, missingTarget, explained,
+        canApply: !!discountProposal, count: discounts.length,
         complete: discounts.length === 0 || included || (appliedCount === discounts.length && !discountAssignmentsChanged && !!discountProposal) };
+}
+
+export type ReviewAction = 'details' | 'discounts' | 'apply' | 'items' | 'total' | 'consent';
+export interface ReviewTask { action: ReviewAction; done: boolean }
+
+export function validReviewedItem(item: DiscountedReceiptItem) {
+    const amount = normalizeReceiptAmount(item.amount);
+    const gross = normalizeReceiptAmount(item.reviewedGrossAmount || item.originalAmount || '');
+    return amount !== null && !amount.startsWith('-') && (amount !== '0'
+        || (gross !== null && gross !== '0' && !gross.startsWith('-') && normalizeReceiptAmount(item.discountAmount || '') === '-' + gross));
 }
 
 export interface ReceiptReviewSummary {
@@ -286,7 +323,13 @@ export interface ReceiptReviewSummary {
     itemsValid: boolean;
     readyToRecord: boolean;
     detailsComplete: boolean;
-    discounts: { count: number; appliedCount: number; included: boolean; complete: boolean };
+    discounts: { count: number; appliedCount: number; included: boolean; complete: boolean;
+        gap?: string | null; explained?: boolean; missingTarget?: boolean; canApply?: boolean };
+    tasks: ReviewTask[];
+    explained: boolean;
+    optionalKeys: string[];
+    invalidKeys: string[];
+    next: ReviewAction;
     reconciled: boolean;
     difference: string | null;
     completedChecks: number;
@@ -300,17 +343,37 @@ export function receiptReviewSummary(items: readonly ReviewCheckItem[], checked:
     const itemCount = items.length;
     const checkedCount = items.filter(item => receiptItemChecked(item, currency, checked)).length;
     const categoryCount = items.filter(item => !!item.categoryId).length;
-    const itemsValid = itemCount > 0 && items.every(item => !!item.description.trim() && !!item.categoryId);
+    const invalidKeys = items.filter(item => !item.description.trim() || !item.categoryId || !validReviewedItem(item)).map(item => item.key);
+    const itemsValid = itemCount > 0 && invalidKeys.length === 0;
+    // The scan API supplies provenance, not a numeric confidence score.
+    const optionalKeys = items.filter(item => !invalidKeys.includes(item.key) && !receiptItemChecked(item, currency, checked)
+        && ((item.categorySuggestionSource === 'Model' && item.categoryId === item.suggestedCategoryId)
+            || (item.originalDescription && item.originalDescription.trim() !== item.description.trim()))).map(item => item.key);
     const reconciled = receiptReconciles(total, items);
     const amounts = items.map(item => normalizeReceiptAmount(item.amount));
     const normalizedTotal = normalizeReceiptAmount(total);
     const difference = normalizedTotal !== null && amounts.every(amount => amount !== null)
         ? subtractDecimalAmounts(sumDecimalAmounts(amounts as string[]), normalizedTotal) : null;
     // Item checkmarks are optional inspection progress, not posting blockers.
-    const checks = [detailsComplete, itemsValid,
-        ...(discounts.count > 0 ? [discounts.complete] : []), reconciled];
-    return { itemCount, checkedCount, categoryCount, itemsValid, readyToRecord: checks.every(Boolean), detailsComplete, discounts, reconciled, difference,
-        completedChecks: checks.filter(Boolean).length, totalChecks: checks.length };
+    const explained = !!discounts.explained;
+    const totalInvalid = !normalizedTotal || normalizedTotal === '0' || normalizedTotal.startsWith('-');
+    const tasks: ReviewTask[] = [{ action: 'details', done: detailsComplete }];
+    const itemTask: ReviewTask = { action: 'items', done: itemsValid };
+    const totalTask: ReviewTask = { action: 'total', done: reconciled };
+    const badPrice = items.some(item => !validReviewedItem(item));
+    if (badPrice) tasks.push(itemTask);
+    // A price gap prevents applying even correctly targeted reductions. Resolve it first.
+    const fixTotalFirst = totalInvalid || (!discounts.complete && !!discounts.gap && discounts.gap !== '0');
+    if (fixTotalFirst) tasks.push(totalTask);
+    if (discounts.count && !(fixTotalFirst && discounts.appliedCount === discounts.count && !discounts.missingTarget)) {
+        tasks.push({ action: !discounts.complete && discounts.canApply ? 'apply' : 'discounts', done: discounts.complete });
+    }
+    if (!badPrice) tasks.push(itemTask);
+    if (!explained && !fixTotalFirst) tasks.push(totalTask);
+    const next = tasks.find(task => !task.done)?.action ?? 'consent';
+    return { itemCount, checkedCount, categoryCount, itemsValid, readyToRecord: next === 'consent' && discounts.complete && reconciled,
+        detailsComplete, discounts, reconciled, difference, explained, tasks, next, optionalKeys, invalidKeys,
+        completedChecks: tasks.filter(task => task.done).length, totalChecks: tasks.length };
 }
 
 export function savedReceiptReviewSummary(draft: ReceiptDraft, saved: SavedReceiptReview | null | undefined, accountReady: boolean) {

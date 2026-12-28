@@ -58,7 +58,7 @@ export function ReceiptDiscountEditor({ items, discounts, targets, eligible, pro
             </div>
             <details>
                 <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">{t('receipts.ux.eligibleItems', { count: eligible[index].length })}</summary>
-                <fieldset className="grid min-w-0 gap-1">
+                <fieldset data-discount-editor="" tabIndex={-1} className="grid min-w-0 gap-1">
                     <legend className="sr-only">{t('receipts.ux.eligibilityFor', { description: discount.description, amount: discount.amount })}</legend>
                     {items.map(item => <label key={item.key} className="flex min-h-11 items-center gap-2 text-sm">
                         <input type="checkbox" className="size-4 shrink-0 accent-emerald-500" checked={eligible[index].includes(item.key)}
@@ -127,7 +127,7 @@ export function ReceiptDiscountEditor({ items, discounts, targets, eligible, pro
                 { amount: money(gap.replace(/^-/, '')), expected: money(expected), total: money(reviewed!) })}</p>}
             {!missing && (gap === null || gap === '0') && <p>{t('receipts.ux.discountInvalidAmounts')}</p>}
         </div>}
-        <AverioButton disabled={busy || !proposal} aria-describedby={!proposal ? 'receipt-discount-blocker' : undefined} onClick={onApply}>{t(assigned ? 'receipts.ux.reassignDiscounts' : 'receipts.ux.applyDiscounts')}</AverioButton>
+        <AverioButton data-apply-discounts="" disabled={busy || !proposal} aria-describedby={!proposal ? 'receipt-discount-blocker' : undefined} onClick={onApply}>{t(assigned ? 'receipts.ux.reassignDiscounts' : 'receipts.ux.applyDiscounts')}</AverioButton>
         {pending && <p role="status" className="text-sm text-amber-900 dark:text-amber-200">{t('receipts.ux.discountsPending')}</p>}
     </fieldset>;
 }

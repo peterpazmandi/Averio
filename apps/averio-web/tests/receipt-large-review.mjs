@@ -4,11 +4,12 @@ import path from 'node:path';
 // Exercise receipt-sized lists, not just the single-item happy path.
 export async function verifyLargeReceipt(browser, url, artifacts) {
     await verifyLayout(browser, url, artifacts, true);
+    await verifyLayout(browser, url, artifacts, true, 1100);
     await verifyLayout(browser, url, artifacts, false);
 }
 
-async function verifyLayout(browser, url, artifacts, supermarket) {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+async function verifyLayout(browser, url, artifacts, supermarket, width = 375) {
+    const page = await browser.newPage({ viewport: { width, height: 667 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => {
@@ -29,11 +30,12 @@ async function verifyLayout(browser, url, artifacts, supermarket) {
         receipt.imageAvailable = true;
         receipt.draft = { ...receipt.draft, merchant: 'TESCO', currency: 'HUF', total: '41503',
             lines: [
-                ...Array.from({ length: 21 }, (_, i) => ({ kind: 'Item', description: 'Groceries ' + i,
-                    amount: i ? '2100' : '2307', suggestedCategoryId: 'category-1' })),
+                ...Array.from({ length: width > 600 ? 100 : 21 }, (_, i) => ({ kind: 'Item', description: 'Groceries ' + i,
+                    amount: width > 600 ? (i ? '400' : '4707') : (i ? '2100' : '2307'), suggestedCategoryId: 'category-1', categorySuggestionSource: 'Model' })),
                 ...Array.from({ length: 11 }, (_, i) => ({ kind: 'Discount', description: 'Coupon ' + i, amount: i ? '-250' : '-304' })),
             ] };
     }
+    const posts = [];
     let review = { version: null, data: null, updatedAt: null };
     await page.route('**/api/v1/**', route => {
         const pathname = new URL(route.request().url()).pathname;
@@ -50,28 +52,79 @@ async function verifyLayout(browser, url, artifacts, supermarket) {
         }
         if (pathname.endsWith('/receipt-scans/large')) return json(receipt);
         if (pathname.endsWith('/categories')) return json(categories);
-        if (pathname.endsWith('/owner-options')) return json({ currentMemberId: 'member', members: [] });
+        if (pathname.endsWith('/security/csrf')) return json({ token: 'csrf' });
+        if (pathname.endsWith('/billing')) return json({ premium: false });
+        if (pathname.endsWith('/accounts')) return json([{ id: 'bank', name: 'Shared bank', currency: receipt.draft.currency, scope: 'Household', visibility: 'Household', status: 'Active', owners: [] }]);
+        if (pathname.endsWith('/receipt-scans/large/transaction')) {
+            posts.push(route.request().postDataJSON());
+            return json({ id: 'expense' });
+        }
+        if (pathname.endsWith('/account-owner-options')) return json({ currentMemberId: 'member', members: [] });
         if (pathname.endsWith('/personal-money/me')) return route.fulfill({ status: 204 });
         return json([]);
     });
     try {
         await page.goto(url);
         await page.getByRole('button', { name: 'Review receipt', exact: true }).click();
-        await page.getByRole('group', { name: 'Receipt review views' }).waitFor();
+        await page.locator('[data-receipt-item]').first().waitFor();
         const cards = page.locator('[data-receipt-item]');
-        assert.equal(await cards.count(), supermarket ? 21 : 60);
-        await page.setViewportSize({ width: 375, height: 667 });
+        assert.equal(await cards.count(), width > 600 ? 100 : supermarket ? 21 : 60);
+
         const footer = page.getByRole('dialog', { name: 'Review receipt', exact: true }).locator('footer');
         const second = await cards.nth(1).boundingBox();
-        assert.ok(second.y + second.height <= (await footer.boundingBox()).y, 'Two complete items fit above the sticky footer.');
+        if (width <= 600) assert.ok(second.y + second.height <= (await footer.boundingBox()).y, 'Two complete items fit above the sticky footer.');
         if (supermarket) {
             await page.getByText('The pending discounts explain the full difference.', { exact: true }).waitFor();
             assert.equal(await footer.getByText(/Remaining tasks · 3/).count(), 1);
-            await page.screenshot({ path: path.join(artifacts, 'supermarket.png') });
-            await page.getByRole('button', { name: /Apply.*21/ }).click();
-            await page.getByRole('button', { name: 'Needs attention (0)' }).waitFor();
-            await page.getByRole('button', { name: 'Discounts (11)' }).click();
-            await page.locator('#receipt-discount-blocker').waitFor();
+            if (width <= 600) {
+                await page.screenshot({ path: path.join(artifacts, 'supermarket.png') });
+                await page.getByRole('button', { name: /Apply.*21/ }).click();
+                await page.getByRole('button', { name: 'Suggested checks (21)' }).click();
+                assert.equal(await cards.count(), 21);
+                await page.getByRole('button', { name: 'Needs attention (0)' }).click();
+                await page.getByText(/No items need correction/).waitFor();
+            }
+            const next = footer.locator('[data-review-next]');
+            const follow = async selector => {
+                await next.click();
+                await page.waitForFunction(selector => {
+                    const el = document.activeElement;
+                    const dialog = el.closest('dialog');
+                    if (!dialog || !el.matches(selector)) return false;
+                    const rect = el.getBoundingClientRect();
+                    return rect.height > 0 && rect.top >= dialog.querySelector('header').getBoundingClientRect().bottom
+                        && rect.bottom <= dialog.querySelector('footer').getBoundingClientRect().top;
+                }, selector, { timeout: 5000 });
+            };
+            await follow('[data-testid="receipt-account-select"]');
+            await page.keyboard.press('Enter');
+            await page.locator('[data-account-id="bank"]').click();
+            await footer.getByText('Review saved for your next visit', { exact: true }).waitFor();
+            if (width > 600) {
+                await follow('[data-selected-discount-target=""]');
+                assert.equal(await page.locator('[data-selected-discount-target=""]').count(), 11);
+                await page.screenshot({ path: path.join(artifacts, 'hundred-items.png') });
+                return;
+            }
+            for (let i = 0; i < 11; i++) {
+                await follow('[data-selected-discount-target=""]');
+                await page.keyboard.press('Enter');
+                const picker = page.getByRole('dialog', { name: 'Choose discount target' });
+                await picker.locator('[data-discount-item-index="' + i + '"]').click();
+                await picker.getByRole('button', { name: 'Select target' }).click();
+                await picker.waitFor({ state: 'hidden' });
+            }
+            await follow('[data-apply-discounts]');
+            await page.keyboard.press('Enter');
+            await follow('[name="receipt-review-confirmation"]');
+            assert.equal(posts.length, 0);
+            await page.keyboard.press('Space');
+            await footer.getByRole('button', { name: 'Confirm and record expense' }).click();
+            await footer.waitFor({ state: 'hidden' });
+            assert.equal(posts.length, 1);
+            assert.equal(posts[0].transaction.items.length, 21);
+            assert.equal(posts[0].transaction.items.reduce((sum, item) => sum + Number(item.amount), 0), 41503);
+            assert.deepEqual(errors, []);
             return;
         }
         await page.setViewportSize({ width: 390, height: 844 });

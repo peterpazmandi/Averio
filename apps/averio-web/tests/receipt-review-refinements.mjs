@@ -63,6 +63,8 @@ export async function verifyReviewRefinements(browser, url, copy) {
             await editor.locator('input[id$="-amount"]').fill('190');
             await page.keyboard.press('Tab');
             await editor.getByRole('button', { name: copy.ux.done, exact: true }).click();
+            await dialog.locator('[data-review-next]').filter({ hasText: copy.guide.prices }).click();
+            await dialog.locator('[data-total-gap]:focus').waitFor();
             await dialog.getByText(copy.ux.correctTotal, { exact: true }).click();
             await dialog.getByLabel(copy.reviewedTotal, { exact: true }).fill('240');
             if (width <= 600) await page.getByRole('group', { name: copy.ux.mobileSections }).getByRole('button', { name: copy.ux.discountsTab.replace('{{count}}', '1') }).click();
