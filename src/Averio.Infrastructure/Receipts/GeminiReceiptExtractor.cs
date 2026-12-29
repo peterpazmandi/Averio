@@ -55,6 +55,12 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
         duplicate the first price or carry a previous price down to the next row.
         A wrapped description or quantity/unit-price continuation belongs to the same purchase line;
         use its printed extended total once, not a second item or a second copy of the unit price.
+        On Hungarian Tesco slips read each physical row ending with a VAT code (A00/B00/C00)
+        as its own price anchor. A standalone "DB * ... Ft /DB" row immediately BEFORE a
+        product describes that NEXT product. Do not assign its extended amount to the product
+        above it. Adjacent rows can have the same price and VAT code. Count each separately.
+        Transcribe the printed RÉSZÖSSZEG before the CC lines. Check the first and last
+        product against the boundary of the product list, including any non-food item.
         Return bottle/container return-fee lines (e.g. Visszav.dij, Visszav.díj, Pfand) as Deposit,
         separate from the adjacent drink. Read the actual fee; never assume a fixed deposit amount.
         Preserve positive basket charges, service fees and surcharge rows as Item lines even if a
@@ -111,7 +117,7 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
             "quantity":{"type":["string","null"]},"unitPrice":{"type":["string","null"]},
             "description":{"type":"string"},"suggestedDescription":{"type":["string","null"]},"suggestedCategoryId":{"type":["string","null"]},"amount":{"type":["string","null"],"description":"Printed extended line amount as a decimal string, e.g. -500.00. Dot separator, no grouping/currency/arithmetic; null if uncertain. Preserve negative discounts."},
             "kind":{"type":"string","enum":["Item","Discount","Deposit","Tax","Subtotal","Payment","Other"]}},
-            "required":["description","amount","kind","suggestedDescription","suggestedCategoryId"],"additionalProperties":false}}},
+            "required":["description","amount","kind","suggestedDescription","suggestedCategoryId","quantity","unitPrice"],"additionalProperties":false}}},
           "required":["merchant","date","currency","total","lines"],"additionalProperties":false}
         """;
     public async Task<ReceiptDraft> ExtractAsync(byte[] jpeg, CancellationToken ct)
@@ -130,15 +136,19 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var remaining = ReceiptTimeouts.ProviderRequest - Stopwatch.GetElapsedTime(start);
         if (remaining < TimeSpan.FromSeconds(4)) return Count(original, "no_budget");
-        budget.CancelAfter(remaining < TimeSpan.FromSeconds(18) ? remaining : TimeSpan.FromSeconds(18));
+        budget.CancelAfter(remaining);
         try
         {
             var rows = first.Lines.Select((line, index) => line.PriceCheck != null || line.Amount == null ? index + 1 : 0)
                 .Where(n => n > 0).Take(20);
-            var focus = "\nIndependent second reading. Recheck row boundaries, running subtotals and discounts. "
+            var focus = "\nIndependent second reading. Count the printed product rows again from scratch. "
+                + "Read the close-ups before assigning prices, checking duplicate prices and multiplication rows. "
+                + "Verify the subtotal and discounts independently. "
                 + "Inspect these 1-based printed rows especially: " + string.Join(", ", rows);
             var model = string.IsNullOrWhiteSpace(options.Value.FallbackModel) ? options.Value.Model : options.Value.FallbackModel;
-            var raw = await RequestAsync(DetailViews(jpeg), categories, model, focus, budget.Token);
+            var tesco = first.Merchant?.Contains("TESCO", StringComparison.OrdinalIgnoreCase) == true
+                && first.Currency == "HUF";
+            var raw = await RequestAsync(DetailViews(jpeg, tesco), categories, model, focus, budget.Token);
             var second = ReceiptDraftValidation.Validate(raw);
             if (CanReplace(first, second)) return Count(raw, "recovered");
             return Count(original, "review");
@@ -159,8 +169,9 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
     private static bool CanReplace(ReceiptDraft first, ReceiptDraft second)
     {
         if (ReceiptReconciliation.Suspicious(second) || first.Total != second.Total || first.Currency != second.Currency
-            || first.Date != second.Date || first.Merchant != second.Merchant || second.Lines.Length == 0
-            || first.Lines.Length != second.Lines.Length) return false;
+            || first.Date != second.Date || first.Merchant != second.Merchant || second.Lines.Length == 0) return false;
+        if (ReceiptReconciliation.RecoversProductRows(first, second)) return true;
+        if (first.Lines.Length != second.Lines.Length) return false;
         // A balancing sum alone cannot justify dropping evidence or changing unrelated prices.
         return first.Lines.Zip(second.Lines).All(pair =>
             pair.First.Description == pair.Second.Description && pair.First.Kind == pair.Second.Kind
@@ -170,7 +181,7 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
                 || pair.First.SuggestedAmount == pair.Second.Amount));
     }
 
-    private static List<byte[]> DetailViews(byte[] jpeg)
+    private static List<byte[]> DetailViews(byte[] jpeg, bool focusOnProducts)
     {
         var views = new List<byte[]> { jpeg };
         using var image = SkiaSharp.SKBitmap.Decode(jpeg);
@@ -178,8 +189,12 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
         var vertical = image.Height >= image.Width;
         var length = Math.Max(image.Height, image.Width);
         if (length < 1200 || length < 2 * Math.Min(image.Height, image.Width)) return views;
-        var size = length * 56 / 100;
-        foreach (var offset in new[] { 0, length - size })
+        // On tall Tesco receipts the terminal slip and loyalty footer can occupy
+        // half the image. Keep the full image and give the dense product rows
+        // two separate close-ups with overlap across the first quantity blocks.
+        var closeUp = focusOnProducts && vertical;
+        var size = length * (closeUp ? 34 : 56) / 100;
+        foreach (var offset in new[] { 0, closeUp ? length / 4 : length - size })
         {
             using var part = new SkiaSharp.SKBitmap();
             var bounds = vertical ? SkiaSharp.SKRectI.Create(0, offset, image.Width, size)

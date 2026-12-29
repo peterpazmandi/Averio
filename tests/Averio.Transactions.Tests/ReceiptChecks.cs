@@ -42,6 +42,38 @@ internal static class ReceiptChecks
         using var bitmap = new SKBitmap(400, 1400);
         bitmap.Erase(SKColors.White);
         using var bytes = bitmap.Encode(SKEncodedImageFormat.Jpeg, 90);
+        // Reproduce the visible prefix and basket sum. The hidden rows are
+        // synthetic, not a claim about the unseen provider response.
+        var complete = folded with { Merchant = "TESCO", Lines = [..folded.Lines] };
+        complete.Lines[0] = complete.Lines[0] with { Description = "Pastry A" };
+        complete.Lines[1] = complete.Lines[1] with { Description = "Pastry B" };
+        complete.Lines[2] = complete.Lines[2] with { Description = "Chips" };
+        complete.Lines[3] = complete.Lines[3] with { Description = "Toast" };
+        var incomplete = complete with { Lines = complete.Lines.Where((_, i) => i != 3).ToArray() };
+        incomplete.Lines[1] = incomplete.Lines[1] with { Amount = "1038" };
+        incomplete.Lines[2] = incomplete.Lines[2] with { Amount = "369", Quantity = null, UnitPrice = null };
+        incomplete.Lines[3] = incomplete.Lines[3] with { Amount = "6147", Quantity = null, UnitPrice = null };
+        var observed = ReceiptDraftValidation.Validate(incomplete);
+        Check(observed.Lines.Where(l => l.Kind == "Item").Sum(l => decimal.Parse(l.Amount!, System.Globalization.CultureInfo.InvariantCulture))
+            == 35744, "reported subtotal");
+        var retry = new StubHttp(incomplete) { Second = JsonSerializer.Serialize(complete) };
+        var scanner = new GeminiReceiptExtractor(new HttpClient(retry),
+            Options.Create(new GeminiReceiptOptions { ApiKey = "test", Model = "primary" }));
+        var recovered = await scanner.ExtractAsync(bytes.ToArray(), default);
+        Check(retry.Calls == 2 && recovered.Lines.SequenceEqual(complete.Lines)
+            && ReceiptDraftValidation.Validate(recovered).Lines.Count(l => l.Kind == "Item") == 19, "recover missing product and shifted prices");
+        var verified = ReceiptDraftValidation.Validate(complete);
+        Check(ReceiptReconciliation.RecoversProductRows(observed with {
+            Lines = observed.Lines.Where(l => l.Kind != "Subtotal").ToArray() }, verified),
+            "allow newly read subtotal");
+        foreach (var index in new[] { 0, 19, 20, 25 })
+        {
+            var conflict = complete with { Lines = [..complete.Lines] };
+            conflict.Lines[index] = index == 19 ? conflict.Lines[index] with { Amount = "39000" }
+                : conflict.Lines[index] with { Description = "Unrelated" };
+            Check(!ReceiptReconciliation.RecoversProductRows(observed, ReceiptDraftValidation.Validate(conflict)),
+                "reject unrelated product, wrong subtotal or changed discount/payment");
+        }
         var missing = folded with { Lines = [..folded.Lines] };
         missing.Lines[2] = missing.Lines[2] with { Amount = null };
         foreach (var second in new[] { JsonSerializer.Serialize(folded), "invalid", JsonSerializer.Serialize(side) })
@@ -161,7 +193,7 @@ internal static class ReceiptChecks
                 .GetProperty("responseJsonSchema").GetProperty("properties").GetProperty("lines");
             Check(linesSchema.GetProperty("type").GetString() == "array"
                 && !linesSchema.TryGetProperty("maxItems", out _), "provider schema omits rejected array bound");
-            Check(linesSchema.GetProperty("items").GetProperty("required").GetArrayLength() == 5,
+            Check(linesSchema.GetProperty("items").GetProperty("required").GetArrayLength() == 7,
                 "provider line structure remains required");
         }
         handler.Text = JsonSerializer.Serialize(input with {

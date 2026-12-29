@@ -12,6 +12,60 @@ public static class ReceiptReconciliation
             NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n)
             && decimal.Round(n, scale) == n && Math.Abs(n) <= 999999999999.99m ? n : null;
 
+    // Both drafts have already been validated. A reread can restore an omitted
+    // item or fix a run of shifted prices, but may not discard an existing row.
+    public static bool RecoversProductRows(ReceiptDraft first, ReceiptDraft second)
+    {
+        if (!first.Warnings.Contains("items_total_mismatch") || Suspicious(second)
+            || first.Total is null || first.Total != second.Total || first.Currency != second.Currency
+            || first.Merchant != second.Merchant || first.Date != second.Date) return false;
+
+        static string Label(ReceiptLine line) => string.Concat(line.Description.Where(char.IsLetterOrDigit)).ToUpperInvariant();
+        static bool Product(ReceiptLine line) => line.Kind == "Item";
+        static bool Extended(ReceiptLine line) => line.Quantity != null && line.UnitPrice != null
+            && Read(line.Quantity, 4) * Read(line.UnitPrice, 4) == Read(line.Amount);
+        static IEnumerable<(string, string, string?)> Evidence(ReceiptDraft draft) => draft.Lines
+            .Where(l => l.Kind is not ("Item" or "Subtotal")).Select(l => (l.Kind, Label(l), l.Amount));
+        static string?[] Subtotals(ReceiptDraft draft) => draft.Lines.Where(l => l.Kind == "Subtotal")
+            .Select(l => l.Amount).ToArray();
+
+        var subtotals = Subtotals(second);
+        if (subtotals.Length != 1 || Read(subtotals[0]) is not > 0
+            || Subtotals(first) is { Length: > 0 } observed && !observed.SequenceEqual(subtotals)
+            || !Evidence(first).SequenceEqual(Evidence(second))) return false;
+        var before = first.Lines.Where(Product).ToArray();
+        var after = second.Lines.Where(Product).ToArray();
+        if (before.Length < 3 || after.Length < before.Length || after.Length > before.Length + 1
+            || after.Any(l => Read(l.Amount) is not > 0)
+            || second.Lines.SkipWhile(l => l.Kind != "Subtotal").Any(Product)) return false;
+
+        // Only accept a unique ordered alignment. Each changed price must be
+        // supported by an adjacent printed amount or an exact multiplication.
+        var matches = 0;
+        var extra = after.Length > before.Length;
+        for (var skip = extra ? 0 : -1; skip < (extra ? after.Length : 0); skip++)
+        {
+            var valid = true;
+            var anchors = 0;
+            for (var i = 0; i < before.Length; i++)
+            {
+                var old = before[i];
+                var j = extra && i >= skip ? i + 1 : i;
+                var row = after[j];
+                if (Label(old) != Label(row) || Label(row).Length == 0
+                    || Extended(old) && (old.Quantity != row.Quantity || old.UnitPrice != row.UnitPrice))
+                { valid = false; break; }
+                if (row.Amount == old.Amount || Extended(row)) { anchors++; continue; }
+                if (j > 0 && after[j-1].Amount == old.Amount || j+1 < after.Length && after[j+1].Amount == old.Amount)
+                    continue;
+                valid = false;
+                break;
+            }
+            if (valid && anchors >= 2 && ++matches > 1) return false;
+        }
+        return matches == 1;
+    }
+
     internal static void Check(ReceiptLine[] lines, List<string> warnings)
     {
         decimal? running = 0;
