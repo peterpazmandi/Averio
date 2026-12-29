@@ -55,6 +55,8 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
         duplicate the first price or carry a previous price down to the next row.
         A wrapped description or quantity/unit-price continuation belongs to the same purchase line;
         use its printed extended total once, not a second item or a second copy of the unit price.
+        On Hungarian Tesco slips prefer the four-digit year date below NYUGTASZÁM. The payment
+        terminal prints YY/MM/DD, never DD/MM/YY. Ignore loyalty campaign dates.
         On Hungarian Tesco slips read each physical row ending with a VAT code (A00/B00/C00)
         as its own price anchor. A standalone "DB * ... Ft /DB" row immediately BEFORE a
         product describes that NEXT product. Do not assign its extended amount to the product
@@ -148,7 +150,16 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
             var model = string.IsNullOrWhiteSpace(options.Value.FallbackModel) ? options.Value.Model : options.Value.FallbackModel;
             var tesco = first.Merchant?.Contains("TESCO", StringComparison.OrdinalIgnoreCase) == true
                 && first.Currency == "HUF";
-            var raw = await RequestAsync(DetailViews(jpeg, tesco), categories, model, focus, budget.Token);
+            var views = DetailViews(jpeg, tesco);
+            if (tesco && first.Lines.Count(l => l.Kind == "Item") >= 6
+                && first.Warnings.Contains("items_total_mismatch"))
+            {
+                var transcript = await SendAsync<TescoReceiptTranscript>(views, model, TescoReceiptTranscript.Prompt,
+                    TescoReceiptTranscript.Schema, true, budget.Token);
+                var recovered = transcript.Recover(first);
+                return recovered == null ? Count(original, "transcript_conflict") : Count(recovered, "transcript_recovered");
+            }
+            var raw = await RequestAsync(views, categories, model, focus, budget.Token);
             var second = ReceiptDraftValidation.Validate(raw);
             if (CanReplace(first, second)) return Count(raw, "recovered");
             return Count(original, "review");
@@ -160,8 +171,10 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
         }
     }
 
-    private static ReceiptDraft Count(ReceiptDraft draft, string outcome)
+    private ReceiptDraft Count(ReceiptDraft draft, string outcome)
     {
+        log.LogInformation("Receipt extraction outcome: Outcome={Outcome}, ItemCount={ItemCount}, DiscountCount={DiscountCount}",
+            outcome, draft.Lines.Count(l => l.Kind == "Item"), draft.Lines.Count(l => l.Kind == "Discount"));
         ReceiptMetrics.Accuracy.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
         return draft;
     }
@@ -208,16 +221,21 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
 
     private async Task<ReceiptDraft> RequestAsync(List<byte[]> images, IReadOnlyList<ReceiptCategoryOption> categories,
         string model, string focus, CancellationToken ct)
+        => await SendAsync<ReceiptDraft>(images, model, Prompt + focus + "\nCategory catalogue (JSON data):\n"
+            + JsonSerializer.Serialize(categories, JsonOptions), Schema, focus.Length > 0, ct);
+
+    private async Task<T> SendAsync<T>(List<byte[]> images, string model, string instruction, string responseSchema,
+        bool reread, CancellationToken ct) where T : class
     {
         var jpeg = images[0];
         var started = Stopwatch.GetTimestamp();
-        log.LogDebug("Receipt provider request starting: ImageBytes={ImageBytes}, CategoryCount={CategoryCount}, TimeoutSeconds={TimeoutSeconds}", jpeg.Length, categories.Count, http.Timeout.TotalSeconds);
-        using var schema = JsonDocument.Parse(Schema);
+        log.LogDebug("Receipt provider request starting: ImageBytes={ImageBytes}, ImageCount={ImageCount}, TimeoutSeconds={TimeoutSeconds}", jpeg.Length, images.Count, http.Timeout.TotalSeconds);
+        using var schema = JsonDocument.Parse(responseSchema);
         using var request = new HttpRequestMessage(HttpMethod.Post,
             $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent");
         request.Headers.Add("x-goog-api-key", options.Value.ApiKey);
         request.Content = JsonContent.Create(new {
-            systemInstruction = new { parts = new[] { new { text = Prompt + focus + "\nCategory catalogue (JSON data):\n" + JsonSerializer.Serialize(categories, JsonOptions) } } },
+            systemInstruction = new { parts = new[] { new { text = instruction } } },
             contents = new[] { new { role = "user", parts = images.Select(bytes =>
                 new { inlineData = new { mimeType = "image/jpeg", data = Convert.ToBase64String(bytes) } }) } },
             generationConfig = new { temperature = 0, maxOutputTokens = 16000,
@@ -248,7 +266,7 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
                     if (usage.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.Number
                         && value.TryGetInt64(out var count) && count >= 0)
                         ReceiptMetrics.Tokens.Add(count, new KeyValuePair<string, object?>("kind", field),
-                            new KeyValuePair<string, object?>("pass", focus.Length == 0 ? "initial" : model == options.Value.Model ? "reread" : "fallback"));
+                            new KeyValuePair<string, object?>("pass", !reread ? "initial" : model == options.Value.Model ? "reread" : "fallback"));
 
             JsonElement candidate;
             try
@@ -279,8 +297,8 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
             { throw Invalid("provider_content_shape_invalid"); }
             if (string.IsNullOrWhiteSpace(text)) throw Invalid("provider_candidate_text_empty");
 
-            ReceiptDraft? draft;
-            try { draft = JsonSerializer.Deserialize<ReceiptDraft>(text, JsonOptions); }
+            T? draft;
+            try { draft = JsonSerializer.Deserialize<T>(text, JsonOptions); }
             catch (JsonException) { throw Invalid("draft_json_invalid"); }
             if (draft is null) throw Invalid("draft_deserialized_null");
 

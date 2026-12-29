@@ -44,7 +44,7 @@ internal static class ReceiptChecks
         using var bytes = bitmap.Encode(SKEncodedImageFormat.Jpeg, 90);
         // Reproduce the visible prefix and basket sum. The hidden rows are
         // synthetic, not a claim about the unseen provider response.
-        var complete = folded with { Merchant = "TESCO", Lines = [..folded.Lines] };
+        var complete = folded with { Merchant = "TESCO", Date = "2026-12-22", Lines = [..folded.Lines] };
         complete.Lines[0] = complete.Lines[0] with { Description = "Pastry A" };
         complete.Lines[1] = complete.Lines[1] with { Description = "Pastry B" };
         complete.Lines[2] = complete.Lines[2] with { Description = "Chips" };
@@ -56,13 +56,49 @@ internal static class ReceiptChecks
         var observed = ReceiptDraftValidation.Validate(incomplete);
         Check(observed.Lines.Where(l => l.Kind == "Item").Sum(l => decimal.Parse(l.Amount!, System.Globalization.CultureInfo.InvariantCulture))
             == 35744, "reported subtotal");
-        var retry = new StubHttp(incomplete) { Second = JsonSerializer.Serialize(complete) };
+        // Physical rows read from the photographed slip. Keep provider category
+        // suggestions out of this pass and test the parser on real multipliers.
+        var quantities = new Dictionary<int, (int Count, int Unit)> {
+            [2] = (2,519), [4] = (3,2999), [5] = (4,359), [6] = (3,929), [7] = (2,3499),
+            [10] = (2,629), [14] = (2,75), [15] = (4,679), [16] = (2,919), [17] = (2,180)
+        };
+        var rows = new List<TescoRow>();
+        for (var i = 0; i < 25; i++)
+        {
+            if (quantities.TryGetValue(i, out var q))
+                rows.Add(new("Multiplier", "DB * Ft/DB", q.Unit.ToString(), q.Count + ",000"));
+            var product = complete.Lines[i];
+            rows.Add(new(i == 19 ? "Subtotal" : product.Kind, product.Description, product.Amount, null));
+        }
+        var transcript = new TescoReceiptTranscript("2026.12.22.", "35 353", rows.ToArray());
+        var retry = new StubHttp(incomplete) { Second = JsonSerializer.Serialize(transcript) };
         var scanner = new GeminiReceiptExtractor(new HttpClient(retry),
             Options.Create(new GeminiReceiptOptions { ApiKey = "test", Model = "primary" }));
         var recovered = await scanner.ExtractAsync(bytes.ToArray(), default);
-        Check(retry.Calls == 2 && recovered.Lines.SequenceEqual(complete.Lines)
+        Check(retry.Calls == 2 && recovered.Lines.Select(l => l.Amount).SequenceEqual(ReceiptDraftValidation.Validate(complete).Lines.Select(l => l.Amount))
             && ReceiptDraftValidation.Validate(recovered).Lines.Count(l => l.Kind == "Item") == 19, "recover missing product and shifted prices");
         var verified = ReceiptDraftValidation.Validate(complete);
+        var seventeen = incomplete with { Date = "2022-12-26", Lines = incomplete.Lines.Where((_, i) => i != 11).ToArray() };
+        // The screenshot exposes only three prices. Simulate the unseen excess
+        // without relying on any particular cause of the wrong total.
+        seventeen.Lines[3] = seventeen.Lines[3] with { Amount = "44625" };
+        var wrong = ReceiptDraftValidation.Validate(seventeen);
+        Check(wrong.Lines.Count(l => l.Kind == "Item") == 17
+            && wrong.Lines.Where(l => l.Kind == "Item").Sum(l => decimal.Parse(l.Amount!, System.Globalization.CultureInfo.InvariantCulture)) == 74069,
+            "17-item screenshot sum");
+        var secondRetry = new StubHttp(seventeen) { Second = JsonSerializer.Serialize(transcript) };
+        var corrected = await new GeminiReceiptExtractor(new HttpClient(secondRetry),
+            Options.Create(new GeminiReceiptOptions { ApiKey = "test", Model = "primary" })).ExtractAsync(bytes.ToArray(), default);
+        Check(secondRetry.Calls == 2 && secondRetry.Request!.Contains("Multiplier")
+            && !secondRetry.Request.Contains("suggestedCategoryId") && corrected.Date == "2026-12-22"
+            && corrected.Lines.Select(l => l.Amount).SequenceEqual(verified.Lines.Select(l => l.Amount))
+            && corrected.Lines[2].Quantity == "2" && corrected.Lines[2].UnitPrice == "519.00"
+            && corrected.Lines[1].Quantity == null, "physical rows restore all prices and receipt footer date");
+        Check((transcript with { FooterDate = "2025.10.11." }).Recover(wrong) == null, "unrelated footer date");
+        Check((transcript with { Rows = rows.Where((_, i) => i != 3).ToArray() }).Recover(wrong) == null,
+            "reject shifted multiplier");
+        Check((transcript with { Total = "74069" }).Recover(wrong) == null, "reject changed payable");
+        Check((transcript with { Rows = [..rows, rows[^1]] }).Recover(wrong) == null, "reject duplicated discount");
         Check(ReceiptReconciliation.RecoversProductRows(observed with {
             Lines = observed.Lines.Where(l => l.Kind != "Subtotal").ToArray() }, verified),
             "allow newly read subtotal");
