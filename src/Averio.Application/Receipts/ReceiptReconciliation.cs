@@ -66,7 +66,34 @@ public static class ReceiptReconciliation
         return matches == 1;
     }
 
-    internal static void Check(ReceiptLine[] lines, List<string> warnings)
+    // A Hungarian DB quantity uses a decimal comma even for whole pieces
+    // (3,000 DB = 3). Only prices can have thousands grouping or currency.
+    private static decimal? ReadQuantity(string? text, string? currency)
+    {
+        if (text == null || text.Length > 64) return null;
+        var value = text.Trim();
+        if (currency == "HUF" && value.EndsWith("DB", StringComparison.OrdinalIgnoreCase))
+            value = value[..^2].TrimEnd();
+        return Read(value, 4);
+    }
+
+    private static decimal? ReadUnitPrice(string? text, string? currency)
+    {
+        if (text == null || text.Length > 64) return null;
+        var value = text.Trim();
+        if (currency == "HUF" && value.EndsWith("DB", StringComparison.OrdinalIgnoreCase))
+        {
+            var prefix = value[..^2].TrimEnd();
+            if (!prefix.EndsWith('/')) return null;
+            value = prefix[..^1].TrimEnd();
+        }
+        // Keep support for four-place decimal unit prices. Fall back to the
+        // existing validated currency parser for grouped or suffixed amounts.
+        return Read(value, 4) ?? (ReceiptAmountParser.TryParse(value, currency, out var amount, out _)
+            && amount is >= 0 and <= 999999999999.99m ? amount : null);
+    }
+
+    internal static void Check(ReceiptLine[] lines, List<string> warnings, string? currency)
     {
         decimal? running = 0;
         var products = new List<int>();
@@ -81,8 +108,8 @@ public static class ReceiptReconciliation
                     line = line with { Kind = "Subtotal", SuggestedDescription = null, SuggestedCategoryId = null };
             }
             var amount = Read(line.Amount);
-            var quantity = Read(line.Quantity, 4);
-            var unit = Read(line.UnitPrice, 4);
+            var quantity = ReadQuantity(line.Quantity, currency);
+            var unit = ReadUnitPrice(line.UnitPrice, currency);
             lines[i] = line with {
                 Quantity = quantity > 0 ? quantity.Value.ToString("0.####", CultureInfo.InvariantCulture) : null,
                 UnitPrice = unit >= 0 ? unit.Value.ToString("0.00##", CultureInfo.InvariantCulture) : null

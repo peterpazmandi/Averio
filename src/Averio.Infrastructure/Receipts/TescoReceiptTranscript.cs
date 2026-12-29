@@ -89,7 +89,10 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
             var line = candidate.Lines[i];
             if (lines[i].Quantity != null)
             {
-                if (line.Quantity == null || line.UnitPrice == null) return Reject("invalid_extension", positions[i]);
+                // The multiplier immediately precedes the product. Report its
+                // physical position so the two numeric fields can be distinguished.
+                if (line.Quantity == null) return Reject("invalid_quantity", positions[i] - 1);
+                if (line.UnitPrice == null) return Reject("invalid_unit_price", positions[i] - 1);
                 var extended = decimal.Parse(line.Quantity, CultureInfo.InvariantCulture)
                     * decimal.Parse(line.UnitPrice, CultureInfo.InvariantCulture);
                 if (extended != decimal.Round(extended, 2)) return Reject("fractional_extension", positions[i]);

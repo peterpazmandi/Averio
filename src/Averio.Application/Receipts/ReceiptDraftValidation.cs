@@ -41,7 +41,7 @@ public static class ReceiptDraftValidation
                 && x.SuggestedDescription.Trim().Length <= 160
                 ? x.SuggestedDescription.Trim() : null
         }).ToArray();
-        ReceiptReconciliation.Check(lines, warnings);
+        ReceiptReconciliation.Check(lines, warnings, currency);
         if (lines.Length == 0 || lines.Any(x => x.Amount is null)) warnings.Add("items_incomplete");
         // Diagnostic only: never redistribute a discrepancy or shift prices between
         // rows. Even a matching sum cannot establish that each pairing is correct.

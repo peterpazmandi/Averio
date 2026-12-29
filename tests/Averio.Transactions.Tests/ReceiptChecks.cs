@@ -104,11 +104,34 @@ internal static class ReceiptChecks
         var numeric = transcript with { Rows = numericRows };
         Check(numeric.Recover(nineteen)?.Lines[1].Amount == "519.00", "numeric-only multiplier");
         var bacon = Array.FindIndex(numericRows, r => r.Description == "Row 4");
+        Check(bacon + 1 == 7, "second multiplier is physical row six, its product is row seven");
+        foreach (var price in new[] { "2 999", "2 999,00", "2 999,00 Ft /DB", "2\u00a0999.00 Ft/DB",
+            "2\u202f999,00 Ft / DB", "2.999,00", "2,999.00", "2999.00" })
+        {
+            var printed = rows.ToArray();
+            printed[bacon-1] = printed[bacon-1] with { Quantity = "3,000 DB", Amount = price };
+            printed[bacon] = printed[bacon] with { Amount = "8 997" };
+            var parsed = (transcript with { Rows = printed }).Recover(nineteen);
+            Check(parsed?.Lines[4] is { Quantity: "3", UnitPrice: "2999.00", Amount: "8997.00" }
+                && parsed.Lines.Select(l => l.Amount).SequenceEqual(verified.Lines.Select(l => l.Amount)),
+                "grouped Hungarian unit price and piece count must survive transcript validation");
+        }
         numericRows[bacon] = numericRows[bacon] with { Amount = null };
         Check(numeric.Recover(nineteen)?.Lines[4].Amount == "8997.00", "extension confirmed by first reading");
         string? reason = null;
         var position = 0;
         void Rejected(string code, int row) => (reason, position) = (code, row);
+        var malformed = rows.ToArray();
+        var invalid = transcript with { Rows = malformed };
+        malformed[bacon-1] = rows[bacon-1] with { Quantity = "3 DB x 4" };
+        Check(invalid.Recover(nineteen, Rejected) == null && reason == "invalid_quantity" && position == 6,
+            "invalid quantity points to the multiplier");
+        foreach (var price in new[] { "2 99", "2 999 EUR", "2999 Ft /KG", "2999 x 3", "1000000000000 Ft" })
+        {
+            malformed[bacon-1] = rows[bacon-1] with { Amount = price };
+            Check(invalid.Recover(nineteen, Rejected) == null && reason == "invalid_unit_price" && position == 6,
+                "malformed unit price points to the multiplier");
+        }
         numericRows[bacon-1] = numericRows[bacon-1] with { Quantity = "2" };
         Check(numeric.Recover(nineteen, Rejected) == null && reason == "quantity_price_mismatch"
             && position == bacon + 1, "reject unsupported amount with physical row diagnostic");
