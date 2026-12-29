@@ -503,3 +503,16 @@ test('photo analysis isolates tapered paper and identifies inverted barcode, wit
     assert.equal(result.flip, true);
     assert.equal(result.enhance, true);
 });
+
+test('orientation uses printed rows even inside square photos', () => {
+    const { sidewaysText } = load('../src/features/receipts/receiptPhoto.ts');
+    for (const sideways of [true,false]) {
+        const data = new Uint8ClampedArray(400*400*4).fill(200);
+        for (let row=20;row<380;row+=20) for (let col=40;col<360;col+=5)
+            for (let offset=0;offset<8;offset++) {
+                const pos = sideways ? col*400+row+offset : (row+offset)*400+col;
+                data[pos*4+1] = 0;
+            }
+        assert.equal(sidewaysText(data,400,400), sideways);
+    }
+});

@@ -56,11 +56,48 @@ export function inspectPaper(data: Uint8ClampedArray, w: number, h: number) {
         warning: !directed || !reliable || contrast*4/h < 40 || span < 100 };
 }
 
+// Printed lines create alternating dense and blank bands. Compare the variation
+// in edge density along both axes so a square photo can still be oriented.
+export function sidewaysText(data: Uint8ClampedArray, width: number, height: number) {
+    const rows = new Float32Array(height), columns = new Float32Array(width);
+    let edges = 0;
+    for (let y=1; y<height; y++) for (let x=1; x<width; x++) {
+        const i = (y*width+x)*4;
+        const green = data[i+1];
+        if (Math.abs(green-data[i-3]) + Math.abs(green-data[i+1-width*4]) < 62) continue;
+        rows[y]++;
+        columns[x]++;
+        edges++;
+    }
+    const variation = (values: Float32Array) => {
+        // Pool nearby pixels to suppress gaps between individual letters.
+        const mean = 5*edges/values.length;
+        let variation = 0;
+        for (let i=4; i<values.length; i++) {
+            const count = values[i]+values[i-1]+values[i-2]+values[i-3]+values[i-4];
+            variation += Math.min(2,Math.abs(count/mean-1));
+        }
+        return variation/values.length;
+    };
+    if (edges > width*height*.012) {
+        const horizontal = variation(rows), vertical = variation(columns);
+        if (vertical > horizontal*1.6) return true;
+        if (horizontal > vertical*1.6) return false;
+    }
+    return width > height*1.25;
+}
+
 export async function preparePhoto(file: File, turns: number, trim: boolean, brighten: boolean) {
     const source = await createImageBitmap(file);
     try {
         if (source.width*source.height > 24000000 || Math.max(source.width,source.height)>12000) throw Error();
-        const horizontal = source.width > source.height * 1.25;
+        const sample = document.createElement('canvas');
+        const ratio = Math.min(1, 960 / Math.max(source.width,source.height));
+        sample.width = Math.max(1,Math.round(source.width*ratio));
+        sample.height = Math.max(1,Math.round(source.height*ratio));
+        const context = sample.getContext('2d')!;
+        context.drawImage(source,0,0,sample.width,sample.height);
+        const horizontal = sidewaysText(context.getImageData(0,0,sample.width,sample.height).data,sample.width,sample.height);
         const w = horizontal ? source.height : source.width, h = horizontal ? source.width : source.height;
         function portrait(scale: number) {
             const canvas = document.createElement('canvas');
@@ -79,13 +116,16 @@ export async function preparePhoto(file: File, turns: number, trim: boolean, bri
         const angle = (turns + (info.flip ? 2 : 0)) % 4;
         const enhance = brighten && info.enhance;
         if (!angle && !horizontal && !box && !enhance) return { file, info };
-        const image = portrait(1);
+        // Use the bitmap directly for upright photos, avoiding another full-size buffer.
+        const image = horizontal ? portrait(1) : source;
         const out = document.createElement('canvas');
         const width = box ? Math.ceil(w*Math.max(box.right-box.left,box.rightEnd-box.leftEnd)) : w;
         const height = box ? Math.ceil(h*(box.bottom-box.top)) : h;
         out.width = angle%2 ? height : width;
         out.height = angle%2 ? width : height;
         const c = out.getContext('2d')!;
+        c.fillStyle = 'white';
+        c.fillRect(0,0,out.width,out.height);
         c.translate(out.width/2,out.height/2);
         c.rotate(angle*Math.PI/2);
         c.translate(-width/2,-height/2);
@@ -95,11 +135,12 @@ export async function preparePhoto(file: File, turns: number, trim: boolean, bri
             const right = box.right + (box.rightEnd-box.right)*y/height;
             c.drawImage(image,left*w,Math.floor(box.top*h)+y,(right-left)*w,1,0,y,width,1);
         } else c.drawImage(image,0,0);
-        if (enhance) {
-            const pixels = c.getImageData(0,0,out.width,out.height);
+        if (image instanceof HTMLCanvasElement) image.width = 0;
+        if (enhance) for (let y=0;y<out.height;y+=128) {
+            const pixels = c.getImageData(0,y,out.width,Math.min(128,out.height-y));
             for (let i=0;i<pixels.data.length;i++) if (i%4!==3)
                 pixels.data[i] = (pixels.data[i]-32)*1.35+32;
-            c.putImageData(pixels,0,0);
+            c.putImageData(pixels,0,y);
         }
         const blob = await new Promise<Blob|null>(resolve => out.toBlob(resolve,'image/jpeg',.94));
         if (!blob || blob.size > 10485760) throw Error();
