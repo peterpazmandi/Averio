@@ -10,6 +10,7 @@ public static class ReceiptMetrics
     public static readonly Counter<long> Extractions = Meter.CreateCounter<long>("averio.receipts.extractions", "{attempt}");
     public static readonly Counter<long> Confirmations = Meter.CreateCounter<long>("averio.receipts.confirmations", "{confirmation}");
     public static readonly Counter<long> Cleanup = Meter.CreateCounter<long>("averio.receipts.cleanup", "{image}");
+    public static readonly Counter<long> Accuracy = Meter.CreateCounter<long>("averio.receipts.reconciliation", "{scan}");
     public static readonly Counter<long> Tokens = Meter.CreateCounter<long>("averio.receipts.provider.tokens", "{token}");
     public static readonly Histogram<double> ProcessingSeconds = Meter.CreateHistogram<double>("averio.receipts.processing.duration", "s");
     public static readonly Histogram<double> QueueAgeSeconds = Meter.CreateHistogram<double>("averio.receipts.queue.age", "s");

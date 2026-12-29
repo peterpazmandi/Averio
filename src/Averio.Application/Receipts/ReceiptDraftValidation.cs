@@ -34,12 +34,14 @@ public static class ReceiptDraftValidation
         if (total is null || total <= 0) warnings.Add("total_needs_review");
         var lines = draft.Lines.Select(x => x with {
             Kind = IsPositiveCheckoutCharge(x) ? "Item" : x.Kind,
+            PriceCheck = null, SuggestedAmount = null,
             Amount = Format(Amount(x.Amount, "line_amount", currency, warnings)),
             // Optional AI wording is a suggestion, never a replacement for source evidence.
             SuggestedDescription = (x.Kind == "Item" || IsPositiveCheckoutCharge(x)) && !string.IsNullOrWhiteSpace(x.SuggestedDescription)
                 && x.SuggestedDescription.Trim().Length <= 160
                 ? x.SuggestedDescription.Trim() : null
         }).ToArray();
+        ReceiptReconciliation.Check(lines, warnings);
         if (lines.Length == 0 || lines.Any(x => x.Amount is null)) warnings.Add("items_incomplete");
         // Diagnostic only: never redistribute a discrepancy or shift prices between
         // rows. Even a matching sum cannot establish that each pairing is correct.

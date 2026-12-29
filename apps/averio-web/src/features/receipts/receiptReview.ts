@@ -237,7 +237,7 @@ export function suggestReceiptCategory(description: string, categories: readonly
 }
 
 
-type ReviewCheckItem = DiscountedReceiptItem & { key: string; description: string; categoryId: string;
+type ReviewCheckItem = DiscountedReceiptItem & { receiptLineIndex?: number; key: string; description: string; categoryId: string;
     suggestedCategoryId?: string; categorySuggestionSource?: string; originalDescription?: string };
 
 export function receiptItemCheckSignature(item: ReviewCheckItem, currency: string) {
@@ -339,7 +339,7 @@ export interface ReceiptReviewSummary {
 // Progress is measured in applicable review checks, not just checked items.
 // Final recording remains an explicit separate action and server validation.
 export function receiptReviewSummary(items: readonly ReviewCheckItem[], checked: Record<string, string>, currency: string,
-    total: string, detailsComplete: boolean, discounts: ReceiptReviewSummary['discounts']): ReceiptReviewSummary {
+    total: string, detailsComplete: boolean, discounts: ReceiptReviewSummary['discounts'], draft?: ReceiptDraft | null): ReceiptReviewSummary {
     const itemCount = items.length;
     const checkedCount = items.filter(item => receiptItemChecked(item, currency, checked)).length;
     const categoryCount = items.filter(item => !!item.categoryId).length;
@@ -347,7 +347,8 @@ export function receiptReviewSummary(items: readonly ReviewCheckItem[], checked:
     const itemsValid = itemCount > 0 && invalidKeys.length === 0;
     // The scan API supplies provenance, not a numeric confidence score.
     const optionalKeys = items.filter(item => !invalidKeys.includes(item.key) && !receiptItemChecked(item, currency, checked)
-        && ((item.categorySuggestionSource === 'Model' && item.categoryId === item.suggestedCategoryId)
+        && ((item.receiptLineIndex !== undefined && draft?.lines[item.receiptLineIndex]?.priceCheck)
+            || (item.categorySuggestionSource === 'Model' && item.categoryId === item.suggestedCategoryId)
             || (item.originalDescription && item.originalDescription.trim() !== item.description.trim()))).map(item => item.key);
     const reconciled = receiptReconciles(total, items);
     const amounts = items.map(item => normalizeReceiptAmount(item.amount));
@@ -383,7 +384,7 @@ export function savedReceiptReviewSummary(draft: ReceiptDraft, saved: SavedRecei
     const discounts = receiptDiscountReview(items, draft.lines.filter(line => line.kind === 'Discount'),
         saved?.discountTargets ?? {}, saved?.discountEligibleItems ?? {}, total, currency);
     return receiptReviewSummary(items, saved?.checkedItems ?? {}, currency, total,
-        accountReady && !!(saved?.occurredOn ?? draft.date), discounts);
+        accountReady && !!(saved?.occurredOn ?? draft.date), discounts, draft);
 }
 
 /** A pending allocation only explains the gap if every printed reduction is known. */

@@ -10,10 +10,58 @@ using SkiaSharp;
 
 internal static class ReceiptChecks
 {
+    private static async Task CheckAccuracy()
+    {
+        static ReceiptLine Row(int value, int i) => new($"Row {i}", value.ToString(), value < 0 ? "Discount" : "Item");
+        static ReceiptDraft Basket(int[] values, int subtotal, int[] reductions, int total) =>
+            new("Shop", "2026-12-01", "HUF", total.ToString(),
+                [..values.Select(Row), new("RÉSZÖSSZEG:", subtotal.ToString(), "Subtotal"),
+                    ..reductions.Select(Row), new("Card", total.ToString(), "Payment")], []);
+        var side = Basket([16990,1602,1602,1602,998,3299,1499,999,3690,718,1598,3196,2798,551,607,607,2216,459,459,414,19],
+            45923, [-700,-200,-400,-1400,-1000,-60,-60,-32,-24,-544], 41503);
+        side.Lines[2] = side.Lines[3] = side.Lines[1];
+        var folded = Basket([519,519,1038,369,8997,1436,2787,6998,3499,2889,1258,638,153,749,150,2716,1838,360,2200],
+            39113, [-460,-540,-2100,-120,-540], 35353);
+        folded.Lines[2] = folded.Lines[2] with { Quantity = "2,000", UnitPrice = "519" };
+        folded.Lines[4] = folded.Lines[4] with { Quantity = "3", UnitPrice = "2999" };
+        folded.Lines[19] = folded.Lines[19] with { Kind = "Item" };
+        var coupon = Basket([399,-100,50,929], 1278, [-123], 1155);
+        coupon.Lines[2] = coupon.Lines[2] with { Kind = "Deposit" };
+        foreach (var draft in new[] { side, folded, coupon })
+            Check(!ReceiptReconciliation.Suspicious(ReceiptDraftValidation.Validate(draft)), "running subtotal and payable reconcile");
+        var bad = folded with { Lines = [..folded.Lines] };
+        bad.Lines[1] = bad.Lines[1] with { Amount = "1038" };
+        bad.Lines[2] = bad.Lines[2] with { Amount = "519" };
+        var shifted = ReceiptDraftValidation.Validate(bad);
+        Check(shifted.Lines[2].PriceCheck == "shiftedPrice" && shifted.Lines[2].SuggestedAmount == "1038.00"
+            && shifted.Lines[2].Amount == "519.00" && !shifted.Warnings.Contains("items_total_mismatch"), "shift despite matching sum");
+        var repeated = ReceiptDraftValidation.Validate(side with { Lines = [..side.Lines.Take(5), ..side.Lines] });
+        Check(repeated.Lines[5].PriceCheck == "repeatedBlock" && repeated.Lines.Length == side.Lines.Length + 5, "flag without deleting");
+        coupon.Lines[4] = coupon.Lines[4] with { Amount = "1378" };
+        Check(ReceiptDraftValidation.Validate(coupon).Warnings.Contains("subtotal_mismatch"), "running subtotal includes earlier reductions");
+        using var bitmap = new SKBitmap(400, 1400);
+        bitmap.Erase(SKColors.White);
+        using var bytes = bitmap.Encode(SKEncodedImageFormat.Jpeg, 90);
+        var missing = folded with { Lines = [..folded.Lines] };
+        missing.Lines[2] = missing.Lines[2] with { Amount = null };
+        foreach (var second in new[] { JsonSerializer.Serialize(folded), "invalid", JsonSerializer.Serialize(side) })
+        {
+            var handler = new StubHttp(missing) { Second = second };
+            var provider = new GeminiReceiptExtractor(new HttpClient(handler),
+                Options.Create(new GeminiReceiptOptions { ApiKey = "test", Model = "first", FallbackModel = "stronger" }));
+            var result = await provider.ExtractAsync(bytes.ToArray(), default);
+            Check(handler.Calls == 2 && handler.Model!.Contains("stronger") && handler.Request!.Split("inlineData").Length == 4,
+                "one recovery with two overlapping details");
+            Check(result.Lines[2].Amount == (second == JsonSerializer.Serialize(folded) ? "1038" : null),
+                "only accept consistent evidence and preserve a usable first reading on failure");
+        }
+    }
+
     public static async Task RunAsync()
     {
         await ReceiptWorkerChecks.RunAsync();
         ReceiptAmountChecks.Run();
+        await CheckAccuracy();
         var input = new ReceiptDraft("Bolt", "2026-10-26", "huf", "9000",
             [new("Élelmiszer", "10000", "Item"), new("Kedvezmény", "-1000", "Discount"), new("Kártya", "9000", "Payment")], []);
         var draft = ReceiptDraftValidation.Validate(input);
@@ -148,9 +196,13 @@ internal static class ReceiptChecks
     {
         public HttpStatusCode Status = HttpStatusCode.OK;
         public string Finish = "STOP";
-        public string? Text, Request, Key;
+        public string? Text, Request, Key, Second, Model;
+        public int Calls;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            Calls++;
+            Model = request.RequestUri?.AbsolutePath;
+            if (Calls == 2 && Second != null) Text = Second;
             Request = await request.Content!.ReadAsStringAsync(ct);
             Key = request.Headers.GetValues("x-goog-api-key").Single();
             return new(Status) { Content = new StringContent(JsonSerializer.Serialize(new { candidates = new[] {

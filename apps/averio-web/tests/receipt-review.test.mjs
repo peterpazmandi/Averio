@@ -480,3 +480,26 @@ test('model and renamed items have optional checks until inspected, rules stay t
     assert.equal(summary({}).readyToRecord, true);
     assert.equal(summary({ a: receiptItemCheckSignature(item, 'EUR') }).optionalKeys.join(','), 'c');
 });
+
+test('price checks survive trusted category rules until inspected', () => {
+    const row = { key: 'a', receiptLineIndex: 0, amount: '5', description: 'Bread', categoryId: 'food', categorySuggestionSource: 'HouseholdRule' };
+    const summary = checked => receiptReviewSummary([row], checked, 'EUR', '5', true,
+        receiptDiscountReview([row], [], {}, {}, '5', 'EUR'), { lines: [{ priceCheck: 'shiftedPrice' }] });
+    assert.equal(summary({}).optionalKeys.join(','), 'a');
+    assert.equal(summary({ a: receiptItemCheckSignature(row, 'EUR') }).optionalKeys.length, 0);
+});
+
+test('photo analysis isolates tapered paper and identifies inverted barcode, with safe blank fallback', () => {
+    const { inspectPaper } = load('../src/features/receipts/receiptPhoto.ts');
+    const data = new Uint8ClampedArray(400*800*4).fill(40);
+    assert.equal(inspectPaper(data,400,800).crop, null);
+    for (let y=40;y<760;y++) for (let x=96+Math.floor(y/40);x<296;x++) {
+        const color = y>90 && y<125 && x>140 && x<260 && x%2 ? 10 : 150;
+        data.fill(color,(y*400+x)*4,(y*400+x+1)*4);
+    }
+    const result = inspectPaper(data,400,800);
+    assert.ok(result.crop.left < .24 && result.crop.leftEnd > result.crop.left);
+    assert.ok(result.crop.top < .05 && result.crop.bottom > .95);
+    assert.equal(result.flip, true);
+    assert.equal(result.enhance, true);
+});

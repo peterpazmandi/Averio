@@ -21,7 +21,8 @@ public sealed class ReceiptOptions
 }
 // Exact decimal strings. Observations, not trusted ledger inputs.
 public sealed record ReceiptLine(string Description, string? Amount, string Kind, string? SuggestedDescription = null,
-    Guid? SuggestedCategoryId = null, string? CategorySuggestionSource = null);
+    Guid? SuggestedCategoryId = null, string? CategorySuggestionSource = null, string? Quantity = null, string? UnitPrice = null,
+    string? PriceCheck = null, string? SuggestedAmount = null);
 public sealed record ReceiptDraft(string? Merchant, string? Date, string? Currency,
     string? Total, ReceiptLine[] Lines, string[] Warnings);
 public sealed record ReceiptScanResult(Guid Id, string Status, Guid Version, int Attempts,

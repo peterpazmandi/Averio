@@ -180,3 +180,13 @@ See [receipt diagnostics](receipt-diagnostics.md) for API, Worker and browser lo
 - Duplicate details resolve a matching receipt through uploader-scoped queries (including recorded receipts whose photo has expired), and show its status/date and transaction link. Hashes are never exposed to the browser.
 - Failed scans offer a replacement-photo action and direct manual entry. Failure releases the original allowance slot; replacement scanning reserves a slot and consumes it only on success. Manual entry uses no scans, creates an ordinary transaction and leaves the failed scan unchanged. Provider failures do not imply a poor-quality photo.
 
+
+## Scan accuracy and operating costs
+
+The browser suggests a portrait view, checks for a footer barcode, estimates the paper edges and corrects taper and dark exposure locally. Verify that the header, both columns and footer are visible. Rotate, undo the crop or use the original before submitting. Only the displayed version is uploaded. The device file stays unchanged. Existing image retention and review sharing rules apply. When the browser cannot process a photo the original remains available.
+
+The worker compares signed purchase rows against each running subtotal and the payable total. Repeated blocks, possible subtotals and inconsistent quantity extensions are review hints. The suggested amount is an exact multiplication, never a balancing difference. Check the printed row before accepting it. No ledger entry is made during extraction.
+
+Suspicious readings can trigger one additional provider call per processing attempt, with at most two overlapping detail views for long images. The worker shares its existing deadline and upload quota. This costs additional tokens. Set Receipts__Gemini__FallbackModel on the worker to a separately evaluated model to use it only for this pass. If unset, the configured primary model handles both passes. A conflicting response leaves the first draft available for review.
+
+Monitor the Averio.Receipts meter. Group averio.receipts.provider.tokens by pass and kind and apply the configured model's input, output and thinking rates. Compare averio.receipts.reconciliation outcomes (clean, recovered, review, reread_failed, no_budget) against scan volume. Recovery counts measure reconciliation, not verified recognition accuracy. Compare line pairs and actual corrections against the labelled benchmark before enabling a more expensive model. Never use merchant names, images or receipt text as metric tags.
