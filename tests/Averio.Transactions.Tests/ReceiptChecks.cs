@@ -94,6 +94,30 @@ internal static class ReceiptChecks
             && corrected.Lines.Select(l => l.Amount).SequenceEqual(verified.Lines.Select(l => l.Amount))
             && corrected.Lines[2].Quantity == "2" && corrected.Lines[2].UnitPrice == "519.00"
             && corrected.Lines[1].Quantity == null, "physical rows restore all prices and receipt footer date");
+        // The first pass has 19 products and five discounts. A multiplier
+        // without a description must not invalidate an otherwise good reread.
+        var nineteen = verified with { Lines = [..verified.Lines] };
+        nineteen.Lines[1] = nineteen.Lines[1] with { Amount = "1038.00" };
+        nineteen.Lines[2] = nineteen.Lines[2] with { Amount = "369.00" };
+        nineteen = ReceiptDraftValidation.Validate(nineteen);
+        var numericRows = rows.Select(r => r.Kind == "Multiplier" ? r with { Description = "" } : r).ToArray();
+        var numeric = transcript with { Rows = numericRows };
+        Check(numeric.Recover(nineteen)?.Lines[1].Amount == "519.00", "numeric-only multiplier");
+        var bacon = Array.FindIndex(numericRows, r => r.Description == "Row 4");
+        numericRows[bacon] = numericRows[bacon] with { Amount = null };
+        Check(numeric.Recover(nineteen)?.Lines[4].Amount == "8997.00", "extension confirmed by first reading");
+        string? reason = null;
+        var position = 0;
+        void Rejected(string code, int row) => (reason, position) = (code, row);
+        numericRows[bacon-1] = numericRows[bacon-1] with { Quantity = "2" };
+        Check(numeric.Recover(nineteen, Rejected) == null && reason == "quantity_price_mismatch"
+            && position == bacon + 1, "reject unsupported amount with physical row diagnostic");
+        Check((transcript with { Total = "1" }).Recover(nineteen, Rejected) == null
+            && reason == "payable_changed" && position == 0, "identify changed payable");
+        var moved = rows.ToArray();
+        moved[1] = moved[1] with { Amount = "1038" };
+        Check((transcript with { Rows = moved }).Recover(nineteen, Rejected) == null
+            && reason == "subtotal_math", "report subtotal failure without forcing a balance");
         Check((transcript with { FooterDate = "2025.10.11." }).Recover(wrong) == null, "unrelated footer date");
         Check((transcript with { Rows = rows.Where((_, i) => i != 3).ToArray() }).Recover(wrong) == null,
             "reject shifted multiplier");

@@ -156,7 +156,12 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
             {
                 var transcript = await SendAsync<TescoReceiptTranscript>(views, model, TescoReceiptTranscript.Prompt,
                     TescoReceiptTranscript.Schema, true, budget.Token);
-                var recovered = transcript.Recover(first);
+                var recovered = transcript.Recover(first, (reason, position) =>
+                    log.LogInformation("Receipt transcript rejected: Reason={Reason}, Position={Position}, " +
+                        "TranscriptItems={TranscriptItems}, TranscriptDiscounts={TranscriptDiscounts}, Multipliers={Multipliers}",
+                        reason, position, transcript.Rows?.Count(row => row?.Kind == "Item"),
+                        transcript.Rows?.Count(row => row?.Kind == "Discount"),
+                        transcript.Rows?.Count(row => row?.Kind == "Multiplier")));
                 return recovered == null ? Count(original, "transcript_conflict") : Count(recovered, "transcript_recovered");
             }
             var raw = await RequestAsync(views, categories, model, focus, budget.Token);

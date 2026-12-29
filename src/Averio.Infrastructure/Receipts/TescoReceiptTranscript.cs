@@ -16,6 +16,7 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
         Follow the sloping baseline across each fold. Each right-hand A00/B00/C00/D00 tax code ends
         a separate row. Keep duplicate prices even on consecutive rows. Copy descriptions verbatim.
         A DB * ... Ft/DB row is a separate Multiplier row with quantity and unit price in amount.
+        Use "DB" as description on Multiplier rows. Copy the following product separately.
         Never combine it with a product. For an Item or Deposit copy only the price next to its VAT code.
         Never use the unit price as the extended price. Include the last item above RÉSZÖSSZEG.
         RÉSZÖSSZEG is Subtotal. After it each negative CC or voucher reduction is Discount.
@@ -33,60 +34,94 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
           "required":["footerDate","total","rows"],"additionalProperties":false}
         """;
 
-    internal ReceiptDraft? Recover(ReceiptDraft first)
+    internal ReceiptDraft? Recover(ReceiptDraft first, Action<string, int>? conflict = null)
     {
+        ReceiptDraft? Reject(string reason, int row = 0)
+        {
+            conflict?.Invoke(reason, row);
+            return null;
+        }
         if (Rows is not { Length: > 0 and <= 600 } || first.Total == null || first.Currency != "HUF"
-            || first.Merchant?.Contains("TESCO", StringComparison.OrdinalIgnoreCase) != true) return null;
+            || first.Merchant?.Contains("TESCO", StringComparison.OrdinalIgnoreCase) != true) return Reject("invalid_context");
         var date = first.Date;
         if (DateOnly.TryParseExact(FooterDate?.Trim().TrimEnd('.'), "yyyy.MM.dd", CultureInfo.InvariantCulture,
             DateTimeStyles.None, out var printed))
         {
             var iso = printed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             // A terminal YY/MM/DD read as DD/MM/YY can swap the year and day.
-            if (date != null && date != iso && date != $"20{iso[8..]}-{iso[5..7]}-{iso[2..4]}") return null;
+            if (date != null && date != iso && date != $"20{iso[8..]}-{iso[5..7]}-{iso[2..4]}") return Reject("footer_date");
             date = iso;
         }
 
         var lines = new List<ReceiptLine>();
         TescoRow? pending = null;
         var subtotal = false;
-        foreach (var row in Rows)
+        var positions = new List<int>();
+        for (var index = 0; index < Rows.Length; index++)
         {
-            if (row == null || string.IsNullOrWhiteSpace(row.Description) || row.Amount == null) return null;
+            var row = Rows[index];
+            if (row == null) return Reject("empty_row", index + 1);
             if (row.Kind == "Multiplier")
             {
-                if (subtotal || pending != null || row.Quantity == null) return null;
+                if (subtotal || pending != null || row.Quantity == null || row.Amount == null)
+                    return Reject("invalid_multiplier", index + 1);
                 pending = row;
                 continue;
             }
-            if (pending != null && row.Kind != "Item") return null;
+            if (string.IsNullOrWhiteSpace(row.Description)) return Reject("missing_description", index + 1);
+            if (pending != null && row.Kind != "Item") return Reject("orphan_multiplier", index + 1);
             if (subtotal && row.Kind != "Discount" || !subtotal && row.Kind is not ("Item" or "Deposit" or "Subtotal"))
-                return null;
+                return Reject("row_order", index + 1);
+            positions.Add(index + 1);
             subtotal |= row.Kind == "Subtotal";
             lines.Add(new(row.Description, row.Amount, row.Kind, Quantity: pending?.Quantity, UnitPrice: pending?.Amount));
             pending = null;
         }
-        if (!subtotal || pending != null || lines.Count > 300) return null;
-        var candidate = ReceiptDraftValidation.Validate(new(first.Merchant, date, "HUF", Total, lines.ToArray(), []));
-        if (candidate.Total != first.Total || ReceiptReconciliation.Suspicious(candidate)) return null;
+        if (!subtotal) return Reject("missing_subtotal");
+        if (pending != null || lines.Count > 300) return Reject("row_structure");
+        ReceiptDraft candidate;
+        try { candidate = ReceiptDraftValidation.Validate(new(first.Merchant, date, "HUF", Total, lines.ToArray(), [])); }
+        catch (ReceiptExtractionException) { return Reject("invalid_observation"); }
+        if (candidate.Total != first.Total) return Reject("payable_changed");
+        var repaired = false;
         for (var i = 0; i < candidate.Lines.Length; i++)
         {
             var line = candidate.Lines[i];
+            if (lines[i].Quantity != null)
+            {
+                if (line.Quantity == null || line.UnitPrice == null) return Reject("invalid_extension", positions[i]);
+                var extended = decimal.Parse(line.Quantity, CultureInfo.InvariantCulture)
+                    * decimal.Parse(line.UnitPrice, CultureInfo.InvariantCulture);
+                if (extended != decimal.Round(extended, 2)) return Reject("fractional_extension", positions[i]);
+                var expected = extended.ToString("0.00", CultureInfo.InvariantCulture);
+                if (line.Amount != expected)
+                {
+                    // Only restore one independently observed price. No balancing
+                    // difference may supply an amount, even if it would reconcile.
+                    var corroborated = first.Lines.Count(l => l.Kind == "Item" && Key(l) == Key(line)) == 1
+                        && first.Lines.Any(l => l.Kind == "Item" && Key(l) == Key(line) && l.Amount == expected);
+                    if (repaired || !corroborated) return Reject("quantity_price_mismatch", positions[i]);
+                    candidate.Lines[i] = line = line with { Amount = expected };
+                    repaired = true;
+                }
+            }
             if (!decimal.TryParse(line.Amount, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount)
-                || (line.Kind == "Discount" ? amount >= 0 : amount <= 0)) return null;
-            if (lines[i].Quantity != null && (line.Quantity == null || line.UnitPrice == null
-                || decimal.Parse(line.Quantity, CultureInfo.InvariantCulture) * decimal.Parse(line.UnitPrice, CultureInfo.InvariantCulture) != amount))
-                return null;
+                || (line.Kind == "Discount" ? amount >= 0 : amount <= 0)) return Reject("invalid_price", positions[i]);
         }
+        if (repaired) candidate = ReceiptDraftValidation.Validate(candidate);
+        if (candidate.Warnings.Contains("subtotal_mismatch")) return Reject("subtotal_math");
+        if (candidate.Warnings.Contains("items_total_mismatch")) return Reject("payable_math");
+        if (ReceiptReconciliation.Suspicious(candidate)) return Reject("suspect_rows");
 
         static string Key(ReceiptLine line) => string.Concat(line.Description.Normalize(System.Text.NormalizationForm.FormD)
             .Where(char.IsLetterOrDigit)).ToUpperInvariant();
         static IEnumerable<string?> Amounts(ReceiptDraft draft, string kind) =>
             draft.Lines.Where(l => l.Kind == kind).Select(l => l.Amount);
-        if (candidate.Lines.Count(l => l.Kind == "Subtotal") != 1) return null;
-        if (!Amounts(first, "Discount").SequenceEqual(Amounts(candidate, "Discount"))
-            || !Amounts(first, "Deposit").SequenceEqual(Amounts(candidate, "Deposit"))
-            || Amounts(first, "Subtotal").Any(a => a != null && a != Amounts(candidate, "Subtotal").Single())) return null;
+        if (candidate.Lines.Count(l => l.Kind == "Subtotal") != 1) return Reject("subtotal_count");
+        if (!Amounts(first, "Discount").SequenceEqual(Amounts(candidate, "Discount"))) return Reject("discounts_changed");
+        if (!Amounts(first, "Deposit").SequenceEqual(Amounts(candidate, "Deposit"))) return Reject("deposits_changed");
+        if (Amounts(first, "Subtotal").Any(a => a != null && a != Amounts(candidate, "Subtotal").Single()))
+            return Reject("subtotal_changed");
 
         var products = candidate.Lines.TakeWhile(l => l.Kind != "Subtotal").ToArray();
         // Keep the original category hints only for the same printed product.
@@ -100,7 +135,7 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
             if (index < 0)
             {
                 if (old.Kind == "Item" && old.Amount == Amounts(candidate, "Subtotal").Single()) continue;
-                return null;
+                return Reject("product_alignment", matches + 1);
             }
             next = index + 1;
             matches++;
@@ -109,12 +144,12 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
             };
         }
         if (matches < 3 || matches * 4 < products.Length * 3)
-            return null;
+            return Reject("product_coverage");
         var evidence = first.Lines.Where(l => l.Kind is "Payment" or "Tax" or "Other").ToArray();
-        if (candidate.Lines.Length + evidence.Length > 300) return null;
+        if (candidate.Lines.Length + evidence.Length > 300) return Reject("line_limit");
         var result = candidate with { Lines = [..candidate.Lines, ..evidence] };
         if (products.Count(l => l.Quantity != null) < 2 && !ReceiptReconciliation.RecoversProductRows(first, result))
-            return null;
+            return Reject("insufficient_evidence");
         return result;
     }
 }
