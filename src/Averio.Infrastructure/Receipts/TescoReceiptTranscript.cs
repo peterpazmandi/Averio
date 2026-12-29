@@ -19,6 +19,8 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
         Use "DB" as description on Multiplier rows. Copy the following product separately.
         Never combine it with a product. For an Item or Deposit copy only the price next to its VAT code.
         Never use the unit price as the extended price. Include the last item above RÉSZÖSSZEG.
+        The final product ends with a tax code. The amount ending in Ft on the following
+        RÉSZÖSSZEG line belongs only to Subtotal. Copy that amount even without a tax code.
         RÉSZÖSSZEG is Subtotal. After it each negative CC or voucher reduction is Discount.
         Return the printed ÖSSZESEN separately as total. Stop there. No payment or savings summary rows.
         Decimal strings only, dot separator, no grouping or currency. Preserve minus signs.
@@ -33,6 +35,33 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
             "required":["kind","description","amount","quantity"],"additionalProperties":false}}},
           "required":["footerDate","total","rows"],"additionalProperties":false}
         """;
+
+    private static string? ObservedSubtotal(ReceiptDraft first, ReceiptLine[] products)
+    {
+        var printed = first.Lines.Where(l => l.Kind == "Subtotal" && l.Amount != null).ToArray();
+        if (printed.Length > 0) return printed.Length == 1 ? printed[0].Amount : null;
+
+        // A skipped duplicate price can shift the remaining column up by
+        // one row, leaving the subtotal in the last product slot. Require
+        // the complete sequence, including the duplicate on the reread.
+        var old = first.Lines.Where(l => l.Kind is "Item" or "Deposit").ToArray();
+        if (products.Length < 4 || old.Length != products.Length || products.Any(l => l.Amount == null)
+            || products.Count(l => l.Quantity != null) < 2) return null;
+        var start = -1;
+        for (var i = 0; i < products.Length; i++)
+        {
+            if (products[i].Kind != old[i].Kind || Key(products[i]) != Key(old[i])) return null;
+            if (start < 0 && products[i].Amount != old[i].Amount) start = i;
+        }
+        if (start < 1 || start > products.Length - 3 || products[start].Amount != products[start-1].Amount)
+            return null;
+        for (var i = start; i < products.Length - 1; i++)
+            if (old[i].Amount != products[i+1].Amount) return null;
+        return old[^1].Amount;
+    }
+
+    private static string Key(ReceiptLine line) => string.Concat(line.Description.Normalize(System.Text.NormalizationForm.FormD)
+        .Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
     internal ReceiptDraft? Recover(ReceiptDraft first, Action<string, int>? conflict = null)
     {
@@ -83,6 +112,17 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
         try { candidate = ReceiptDraftValidation.Validate(new(first.Merchant, date, "HUF", Total, lines.ToArray(), [])); }
         catch (ReceiptExtractionException) { return Reject("invalid_observation"); }
         if (candidate.Total != first.Total) return Reject("payable_changed");
+        var subtotalIndex = Array.FindIndex(candidate.Lines, l => l.Kind == "Subtotal");
+        if (subtotalIndex < 0 || candidate.Lines.Count(l => l.Kind == "Subtotal") != 1) return Reject("subtotal_count");
+        if (candidate.Lines[subtotalIndex].Amount == null)
+        {
+            // Recover only an amount actually observed on the first pass.
+            // Validation below independently checks the subtotal and payable.
+            var observed = ObservedSubtotal(first, candidate.Lines[..subtotalIndex]);
+            if (observed == null) return Reject("unreadable_subtotal", positions[subtotalIndex]);
+            candidate.Lines[subtotalIndex] = candidate.Lines[subtotalIndex] with { Amount = observed };
+            candidate = ReceiptDraftValidation.Validate(candidate);
+        }
         var repaired = false;
         for (var i = 0; i < candidate.Lines.Length; i++)
         {
@@ -116,11 +156,8 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
         if (candidate.Warnings.Contains("items_total_mismatch")) return Reject("payable_math");
         if (ReceiptReconciliation.Suspicious(candidate)) return Reject("suspect_rows");
 
-        static string Key(ReceiptLine line) => string.Concat(line.Description.Normalize(System.Text.NormalizationForm.FormD)
-            .Where(char.IsLetterOrDigit)).ToUpperInvariant();
         static IEnumerable<string?> Amounts(ReceiptDraft draft, string kind) =>
             draft.Lines.Where(l => l.Kind == kind).Select(l => l.Amount);
-        if (candidate.Lines.Count(l => l.Kind == "Subtotal") != 1) return Reject("subtotal_count");
         if (!Amounts(first, "Discount").SequenceEqual(Amounts(candidate, "Discount"))) return Reject("discounts_changed");
         if (!Amounts(first, "Deposit").SequenceEqual(Amounts(candidate, "Deposit"))) return Reject("deposits_changed");
         if (Amounts(first, "Subtotal").Any(a => a != null && a != Amounts(candidate, "Subtotal").Single()))

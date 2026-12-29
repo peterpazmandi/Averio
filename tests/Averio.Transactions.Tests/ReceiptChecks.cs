@@ -71,6 +71,35 @@ internal static class ReceiptChecks
             rows.Add(new(i == 19 ? "Subtotal" : product.Kind, product.Description, product.Amount, null));
         }
         var transcript = new TescoReceiptTranscript("2026.12.22.", "35 353", rows.ToArray());
+        // Recreate the 77,707 Ft screenshot by skipping the second equal
+        // price and moving the subtotal into the last product's price slot.
+        var drift = complete with { Lines = complete.Lines.Where((_, i) => i != 19).ToArray() };
+        for (var i = 1; i < 19; i++)
+            drift.Lines[i] = drift.Lines[i] with { Amount = complete.Lines[i+1].Amount };
+        var firstPass = ReceiptDraftValidation.Validate(drift);
+        Check(firstPass.Lines.Where(l => l.Kind == "Item").Sum(l => decimal.Parse(l.Amount!,
+            System.Globalization.CultureInfo.InvariantCulture)) == 77707, "reproduce full shifted column");
+        var unreadable = rows.ToArray();
+        Check(unreadable[29].Kind == "Subtotal", "physical row 30");
+        unreadable[29] = unreadable[29] with { Amount = null };
+        var noSubtotal = transcript with { Rows = unreadable };
+        var driftRetry = new StubHttp(drift) { Second = JsonSerializer.Serialize(noSubtotal) };
+        var resolved = await new GeminiReceiptExtractor(new HttpClient(driftRetry),
+            Options.Create(new GeminiReceiptOptions { ApiKey = "test", Model = "primary" })).ExtractAsync(bytes.ToArray(), default);
+        Check(driftRetry.Calls == 2 && resolved.Lines.Select(l => (l.Description, l.Amount, l.Kind))
+            .SequenceEqual(ReceiptDraftValidation.Validate(complete).Lines.Select(l => (l.Description, l.Amount, l.Kind))),
+            "recover shifted product column with unreadable subtotal");
+        Check(!ReceiptReconciliation.Suspicious(ReceiptDraftValidation.Validate(resolved)), "recovered draft reconciles");
+        var unverified = firstPass with { Lines = [..firstPass.Lines] };
+        unverified.Lines[18] = unverified.Lines[18] with { Amount = "39112.00" };
+        Check(noSubtotal.Recover(unverified) == null, "never invent a missing subtotal");
+        unverified.Lines[18] = firstPass.Lines[18];
+        unverified.Lines[8] = unverified.Lines[8] with { Amount = "1.00" };
+        Check(noSubtotal.Recover(unverified) == null, "reject broken shift despite matching last amount");
+        unreadable[29] = unreadable[29] with { Amount = "39114" };
+        Check(noSubtotal.Recover(firstPass) == null, "never replace conflicting printed subtotal");
+        unreadable[29] = unreadable[29] with { Amount = "?" };
+        Check(noSubtotal.Recover(observed)?.Lines[19].Amount == "39113.00", "reuse independently read subtotal");
         var retry = new StubHttp(incomplete) { Second = JsonSerializer.Serialize(transcript) };
         var scanner = new GeminiReceiptExtractor(new HttpClient(retry),
             Options.Create(new GeminiReceiptOptions { ApiKey = "test", Model = "primary" }));
