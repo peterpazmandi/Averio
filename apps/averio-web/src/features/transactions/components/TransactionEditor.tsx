@@ -993,6 +993,8 @@ export function TransactionEditor({
                         ? formatDecimalAmount(normalizeReceiptAmount(reviewedTotal)!, receiptCurrency, language) : reviewedTotal || '—'}</span>
                     {mobileReceipt && receiptPhotoAction}
                 </div>
+                {receiptDraft.warnings.includes('verification_incomplete') &&
+                    <p role="status" className="text-sm font-medium text-amber-900 dark:text-amber-200">{t('receipts.warnings.verification_incomplete')}</p>}
                 <p className="text-xs min-[601px]:text-sm">{formatDateInput(occurredOn, language) || t('receipts.ux.checkDate')} · {account?.name || t('receipts.ux.chooseAccount')}</p>
                 <p className="text-xs text-slate-600 dark:text-slate-300">
                     {suggestibleItems.length > 0 ? t('receipts.guide.suggestions') + ' ' + suggestibleItems.length

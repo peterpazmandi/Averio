@@ -65,7 +65,7 @@ try {
                 lines: [{ description: 'FOOD APPLES', suggestedDescription: manualCategory && !manualDiscount ? 'Apples' : 'Food Apples', suggestedCategoryId: manualCategory && !manualDiscount ? null : 'food', categorySuggestionSource: dark ? 'HouseholdRule' : 'Model', amount: manualDiscount ? '8.00' : '10.00', kind: 'Item' },
                     ...(manualDiscount ? [{ description: 'Second item', amount: '2.00', kind: 'Item' }] : []),
                     { description: manualDiscount ? 'Coupon' : 'Food Apples Discount', amount: '-1.00', kind: 'Discount' },
-                    { description: 'Card', amount: '9.00', kind: 'Payment' }], warnings: ['review_required', 'date_missing'] } });
+                    { description: 'Card', amount: '9.00', kind: 'Payment' }], warnings: ['review_required', 'date_missing', 'verification_incomplete'] } });
         const queued = () => ({ ...ready(), id: 'new-scan', status: discarded ? 'Discarded' : 'Queued', draft: null, postedTransactionId: null });
         await page.route('**/api/v1/**', async route => {
             const req = route.request(), pathname = new URL(req.url()).pathname;
@@ -135,6 +135,7 @@ try {
         }
         await page.getByRole('button', { name: copy.review, exact: true }).click();
         const reviewDialog = page.getByRole('dialog', { name: copy.review, exact: true });
+        await reviewDialog.getByText(copy.warnings.verification_incomplete, { exact: true }).waitFor({ state: 'visible' });
         const shortcuts = reviewDialog.getByRole('navigation', { name: mobile ? copy.ux.mobileSections : copy.review });
         for (const [label, heading] of [[copy.ux.jumpItems, copy.itemsStep], [copy.ux.jumpTotal, copy.confirmStep], [copy.ux.jumpDetails, copy.detailsStep]]) {
             await shortcuts.getByRole('button', { name: label, exact: true }).click();

@@ -14,7 +14,7 @@ Safe normalization is observable through `amount_format_normalized` and content-
 
 ## Category suggestions and household rules
 
-Gemini receives up to 500 available expense category IDs with hierarchy paths, including custom categories, in the existing extraction call. Clear Item lines may return an optional `suggestedCategoryId`. Unknown, foreign and non-item suggestions are discarded. Inbox/detail reads revalidate against current active categories and prefer an exact remembered household match. The editor labels the source and requires the user to apply a suggestion or select a category manually; uncertainty remains editable/uncategorized.
+The selected provider receives up to 500 available expense category IDs with hierarchy paths, including custom categories, in the existing extraction call. Clear Item lines may return an optional `suggestedCategoryId`. Unknown, foreign and non-item suggestions are discarded. Inbox/detail reads revalidate against current active categories and prefer an exact remembered household match. The editor labels the source and requires the user to apply a suggestion or select a category manually; uncertainty remains editable/uncategorized.
 
 "Remember this category for our household" is unchecked by default and explicitly explains sharing. On confirmation, optional `rememberCategoryRules` entries map original `lineIndex` to reviewed transaction `itemIndex`. The server derives matching keys from the original merchant/printed item, validates the selected category, and upserts the rule atomically with the expense. No rules are saved on failed/discarded/unconfirmed scans. Nonempty rule consent is included in confirmation fingerprints; unchanged retries return the original expense without replaying rule writes. Absent/empty selections retain compatibility with earlier fingerprints.
 
@@ -48,7 +48,7 @@ Uploads accept decoded JPEG/PNG only, up to 10 MiB, 24 million pixels, dimension
 
 ## Processing and privacy
 
-`Uploading  Queued  Processing  Ready / Failed`. Transient failures requeue after one minute, up to three attempts. Atomic `SKIP LOCKED` claims use a two-minute lease; completion requires the live lease token. Extraction timeouts are shorter than leases. Crashed final attempts become Failed. Discard, expiry and departed membership fence completion.
+`Uploading  Queued  Processing  Ready / Failed`. Transient failures requeue after 5–8 seconds and then 10–13 seconds, up to three attempts. Atomic `SKIP LOCKED` claims use a two-minute lease; completion requires the live lease token. Extraction timeouts are shorter than leases. Crashed final attempts become Failed. Discard, expiry and departed membership fence completion.
 
 An upload that never reaches the queue appears as interrupted after five minutes. Select the photo again to start a fresh scan or enter the expense manually. Nightly cleanup handles physical deletion.
 
@@ -68,7 +68,34 @@ Set on the API:
 - `Receipts__DailyUploadLimit=20`
 - `Receipts__Storage__Bucket` and `Receipts__Storage__Region`
 - `Receipts__Gemini__ApiKey` through secret configuration
-- `Receipts__Gemini__Model` with an explicit model selection
+- `Receipts__Gemini__Model` with an explicit model selection for the default Gemini configuration
+
+### Provider selection and privacy
+
+Set these variables on the API. Existing Gemini-only setups need no changes. For an OpenAI-only trial, supply `Receipts__OpenAI__ApiKey` from your secret manager and restart the API with the following environment.
+
+```powershell
+$env:Receipts__Extraction__PrimaryProvider = "OpenAI"
+$env:Receipts__OpenAI__Model = "gpt-5.4-mini"
+$env:Receipts__OpenAI__VerificationModel = "gpt-5.4"
+dotnet run --project ./apps/Averio.Api
+```
+
+Use an image-capable Responses API model with strict JSON schema support. VerificationModel is optional. Gemini uses its existing FallbackModel for this same-provider verification role. If no verification model is selected, verification reuses the primary model. Disable it with `Receipts__Extraction__VerificationEnabled=false`.
+
+Cross-provider failover is off by default. To enable it, configure the second provider's model and secret and set `Receipts__Extraction__FallbackProvider` to the other provider (exactly Gemini or OpenAI). Review your user disclosures, processor agreements, retention settings and data residency before enabling either provider. Either selected provider can receive the normalized photo and authorized category catalogue, including custom labels. The OpenAI request sets store=false. This setting alone makes no guarantee about provider retention. Do not log request content, secrets or responses. Remove FallbackProvider and select Gemini to roll back.
+
+A transient initial timeout, transport failure, HTTP 429 or 5xx permits one alternate call. Authorization errors and malformed or refused output never trigger cross-provider disclosure. Each processing attempt allows two calls in total, so a failover replaces the optional reread. A failed or conflicting reread keeps the original observations with a visible warning. A clean arithmetic result cannot prove item identity. Users must still confirm the expense.
+
+The API enforces a 60-second processing deadline per attempt. Under `Receipts__Extraction__`, PrimarySeconds defaults to 50 (capped at 25 with failover), FailoverSeconds to 35, and VerificationSeconds to 40. Each accepts 5–50 seconds. Storage, category lookups and all requests must fit the overall deadline. An interrupted attempt can be retried by the durable queue, within the same quota entry. Up to three attempts can incur vendor charges.
+
+### Quality and cost
+
+Both providers use the same validation, including whole-forint rounding for fractional quantities with an integer HUF line total. The review flags conflicting prices and keeps promotional reductions separate from charges. Long receipts use the full image and overlapping crops during verification. The first and last crops include the ends of the slip.
+
+Set optional decimal USD rates per million tokens under `Receipts__OpenAI__Rates__<model>__Input` and `Receipts__OpenAI__Rates__<model>__Output` (or Gemini). Configure both values separately for each model, including verification. Model IDs may contain dots, so JSON configuration may be simpler. The `averio.receipts.provider.estimated_cost` counter is omitted when rates or usage are missing. Estimates exclude discounts, caching adjustments and unreported usage. Reconcile with invoices. The `averio.receipts.review.price_changes` histogram counts changed gross prices for linked saved items at successful posting, excluding allocated discounts and replay. Missing review state yields no observation.
+
+For line-level benchmarking, add an ordered `rows` array to each private manifest sample. Each entry supplies kind (Item, Deposit or Discount), exact printed description and signed decimal amount, with optional quantity. Example entry `{"kind":"Item","description":"CHEESE","amount":"4770","quantity":"1.562"}`. Exclude subtotal and payment lines. A labelled row mismatch or extra row fails the gate even when the total matches. Compare runs using distinct output files and identical labels. The tool rejects cross-provider fallback. Legacy samples without rows only measure the header fields.
 
 Configure the same S3 bucket and region on the Worker for nightly cleanup. A cleanup-only Worker can use `Receipts__Enabled=false` and omit the Gemini settings. Deploy the new API before updating the Worker to the version that removes extraction polling.
 
@@ -146,7 +173,7 @@ Collect Meter **Averio.Receipts** from both API and worker using a .NET Meter-co
 - `averio.receipts.queue.age`: age from initial upload to each claimed attempt, including retries. It measures claimed work, not the age of unclaimed jobs during a worker outage.
 - `averio.receipts.confirmations`: posted/replay; only committed new confirmations count as posted.
 - `averio.receipts.cleanup`: deleted/retry outcomes.
-- `averio.receipts.provider.tokens`: prompt, candidate and thought tokens when supplied by Gemini, including invalid-extraction responses that contain usage metadata. Missing metadata/HTTP failures may still have provider charges; reconcile against provider billing.
+- `averio.receipts.provider.tokens`: input, output and additional reasoning tokens when reported by the selected provider, including invalid-extraction responses that contain usage metadata. Missing metadata/HTTP failures may still have provider charges; reconcile against provider billing.
 
 Start by investigating a sustained increase in failed attempts/cleanup retries, queue age over two minutes, and confirmation replay spikes. Monitor worker/container health separately: an idle or stopped worker cannot emit queue-age observations. Establish thresholds from the benchmark rather than claiming an unmeasured SLA. Record model-specific token prices separately; do not hard-code estimated dollar cost as an invoice.
 
@@ -160,7 +187,7 @@ Create a private JSON array (keep it and photos outside Git):
 [{"id":"hu-01","language":"hu","image":"images/hu-01.jpg","date":"2026-10-30","currency":"HUF","total":"12345"}]
 ```
 
-Expand it to the full corpus. Set `Receipts__Gemini__ApiKey` and `Receipts__Gemini__Model` securely, then deliberately run:
+Expand it to the full corpus. Configure a single provider as above and unset `Receipts__Extraction__FallbackProvider`, then deliberately run:
 
 ```sh
 dotnet run --project tools/Averio.ReceiptBenchmark -- --live /private/manifest.json /private/results.json
@@ -187,7 +214,7 @@ The browser suggests a portrait view, checks for a footer barcode, estimates the
 
 The API compares signed purchase rows against each running subtotal and the payable total. Repeated blocks, possible subtotals and inconsistent quantity extensions are review hints. The suggested amount is an exact multiplication, never a balancing difference. Check the printed row before accepting it. No ledger entry is made during extraction.
 
-Suspicious readings can trigger one additional provider call per processing attempt, with at most two overlapping detail views for long images. The API shares its existing deadline and upload quota. This costs additional tokens. Set Receipts__Gemini__FallbackModel on the API to a separately evaluated model to use it only for this pass. If unset, the configured primary model handles both passes. A conflicting response leaves the first draft available for review.
+Suspicious readings can trigger one additional provider call per processing attempt, with two to five overlapping detail views covering the full length for long images. The API shares its existing deadline and upload quota. This costs additional tokens. Set Receipts__Gemini__FallbackModel on the API to a separately evaluated model to use it only for this pass. If unset, the configured primary model handles both passes. A conflicting response leaves the first draft available for review.
 
 Monitor the Averio.Receipts meter. Group averio.receipts.provider.tokens by pass and kind and apply the configured model's input, output and thinking rates. Compare averio.receipts.reconciliation outcomes (clean, recovered, review, reread_failed, no_budget) against scan volume. Recovery counts measure reconciliation, not verified recognition accuracy. Compare line pairs and actual corrections against the labelled benchmark before enabling a more expensive model. Never use merchant names, images or receipt text as metric tags.
 
