@@ -63,6 +63,53 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
     private static string Key(ReceiptLine line) => string.Concat(line.Description.Normalize(System.Text.NormalizationForm.FormD)
         .Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
+    // The failed draft may have moved the subtotal into its last item and
+    // lost rows in the middle. It can corroborate the independently balanced
+    // reread only if every remaining price occurs in order, including a
+    // skipped duplicate at the start of the shift. Never infer a new price.
+    private static bool ConfirmsShift(ReceiptLine[] old, ReceiptLine[] products, string? subtotal)
+    {
+        if (old.Length < 6 || old.Length > products.Length || old.Length * 4 < products.Length * 3
+            || old[^1].Amount != subtotal || old[^1].Kind != "Item" || products.Count(l => l.Quantity != null) < 2)
+            return false;
+        var next = 0;
+        var shifted = false;
+        for (var i = 0; i < old.Length - 1; i++)
+        {
+            if (next >= products.Length) return false;
+            if (!shifted && old[i].Amount != products[next].Amount)
+            {
+                if (next == 0 || products[next].Amount != products[next-1].Amount) return false;
+                shifted = true;
+            }
+            while (next < products.Length && products[next].Amount != old[i].Amount) next++;
+            if (next >= products.Length) return false;
+            next++;
+        }
+        return shifted && next == products.Length;
+    }
+
+    // Longest ordered sequence of identical labels. Do not shift category
+    // suggestions onto the next item when either reading skips a product.
+    private static List<(int Old, int New)> Align(ReceiptLine[] old, ReceiptLine[] products)
+    {
+        static string Identity(ReceiptLine l) => l.Kind + ":" + Key(l);
+        var a = old.Select(Identity).ToArray();
+        var b = products.Select(Identity).ToArray();
+        var length = new int[a.Length + 1, b.Length + 1];
+        for (var i = a.Length - 1; i >= 0; i--)
+            for (var j = b.Length - 1; j >= 0; j--)
+                length[i,j] = a[i] == b[j] ? 1 + length[i+1,j+1] : Math.Max(length[i+1,j], length[i,j+1]);
+        var pairs = new List<(int, int)>();
+        for (int i = 0, j = 0; i < a.Length && j < b.Length;)
+        {
+            if (a[i] == b[j]) pairs.Add((i++, j++));
+            else if (length[i+1,j] >= length[i,j+1]) i++;
+            else j++;
+        }
+        return pairs;
+    }
+
     internal ReceiptDraft? Recover(ReceiptDraft first, Action<string, int>? conflict = null)
     {
         ReceiptDraft? Reject(string reason, int row = 0)
@@ -164,27 +211,28 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
             return Reject("subtotal_changed");
 
         var products = candidate.Lines.TakeWhile(l => l.Kind != "Subtotal").ToArray();
-        // Keep the original category hints only for the same printed product.
-        // Match in order, never by position. Extra observations require independent
-        // quantity evidence as well as both the printed subtotal and total.
-        var next = 0;
-        var matches = 0;
-        foreach (var old in first.Lines.Where(l => l.Kind is "Item" or "Deposit"))
+        var original = first.Lines.Where(l => l.Kind is "Item" or "Deposit").ToArray();
+        var pairs = Align(original, products);
+        var matched = pairs.Select(pair => pair.Old).ToHashSet();
+        var gross = candidate.Lines[subtotalIndex].Amount;
+        var mismatch = -1;
+        for (var i = 0; i < original.Length; i++)
         {
-            var index = Array.FindIndex(products, next, l => l.Kind == old.Kind && Key(l) == Key(old));
-            if (index < 0)
-            {
-                if (old.Kind == "Item" && old.Amount == Amounts(candidate, "Subtotal").Single()) continue;
-                return Reject("product_alignment", matches + 1);
-            }
-            next = index + 1;
-            matches++;
+            if (matched.Contains(i) || original[i].Kind == "Item" && original[i].Amount == gross) continue;
+            if (original[i].Kind == "Deposit") return Reject("product_alignment", i + 1);
+            if (mismatch < 0) mismatch = i;
+        }
+        if (mismatch >= 0 && !ConfirmsShift(original, products, gross))
+            return Reject("product_alignment", mismatch + 1);
+        if (pairs.Count < 3 || pairs.Count * 4 < products.Length * 3)
+            return Reject("product_coverage");
+        foreach (var (oldIndex, index) in pairs)
+        {
+            var old = original[oldIndex];
             candidate.Lines[index] = products[index] with {
                 SuggestedDescription = old.SuggestedDescription, SuggestedCategoryId = old.SuggestedCategoryId
             };
         }
-        if (matches < 3 || matches * 4 < products.Length * 3)
-            return Reject("product_coverage");
         var evidence = first.Lines.Where(l => l.Kind is "Payment" or "Tax" or "Other").ToArray();
         if (candidate.Lines.Length + evidence.Length > 300) return Reject("line_limit");
         var result = candidate with { Lines = [..candidate.Lines, ..evidence] };

@@ -90,6 +90,34 @@ internal static class ReceiptChecks
             .SequenceEqual(ReceiptDraftValidation.Validate(complete).Lines.Select(l => (l.Description, l.Amount, l.Kind))),
             "recover shifted product column with unreadable subtotal");
         Check(!ReceiptReconciliation.Suspicious(ReceiptDraftValidation.Validate(resolved)), "recovered draft reconciles");
+        // 18 products, 74,818 Ft. One transcription omits a middle row
+        // and spells the second description differently. All visible end
+        // prices, including the subtotal on the book, match the report.
+        var shorter = drift with { Lines = drift.Lines.Where((_, i) => i != 8).ToArray() };
+        shorter.Lines[1] = shorter.Lines[1] with { Description = "Pastry B 200g",
+            SuggestedDescription = "Old name", SuggestedCategoryId = Guid.NewGuid() };
+        shorter.Lines[14] = shorter.Lines[14] with { SuggestedDescription = "Pasta" };
+        var snapshot = ReceiptDraftValidation.Validate(shorter);
+        Check(snapshot.Lines.Where(l => l.Kind == "Item").Sum(l => decimal.Parse(l.Amount!,
+            System.Globalization.CultureInfo.InvariantCulture)) == 74818
+            && snapshot.Lines[17].Amount == "39113.00", "reproduce 18-row subtotal on last product");
+        var shorterRetry = new StubHttp(shorter) { Second = JsonSerializer.Serialize(transcript) };
+        var restored = await new GeminiReceiptExtractor(new HttpClient(shorterRetry),
+            Options.Create(new GeminiReceiptOptions { ApiKey = "test", Model = "primary" })).ExtractAsync(bytes.ToArray(), default);
+        Check(shorterRetry.Calls == 2 && restored.Lines.Select(l => (l.Description, l.Amount, l.Kind))
+            .SequenceEqual(ReceiptDraftValidation.Validate(complete).Lines.Select(l => (l.Description, l.Amount, l.Kind))),
+            "accept verified prices despite second product label variation");
+        Check(restored.Lines[1].SuggestedCategoryId == null && restored.Lines[1].SuggestedDescription == null
+            && restored.Lines[15].SuggestedDescription == "Pasta", "only copy suggestions on exact matches after gaps");
+        var inconsistent = snapshot with { Lines = [..snapshot.Lines] };
+        inconsistent.Lines[17] = inconsistent.Lines[17] with { Amount = "39114.00" };
+        Check(transcript.Recover(inconsistent) == null, "label mismatch with conflicting final price");
+        inconsistent.Lines[17] = snapshot.Lines[17];
+        inconsistent.Lines[7] = inconsistent.Lines[7] with { Amount = "0.01" };
+        Check(transcript.Recover(inconsistent) == null, "label mismatch without ordered price evidence");
+        var unrelated = snapshot with { Lines = snapshot.Lines.Select(l => l.Kind == "Item"
+            ? l with { Description = "Unrelated" } : l).ToArray() };
+        Check(transcript.Recover(unrelated) == null, "prices alone cannot establish product identity");
         var unverified = firstPass with { Lines = [..firstPass.Lines] };
         unverified.Lines[18] = unverified.Lines[18] with { Amount = "39112.00" };
         Check(noSubtotal.Recover(unverified) == null, "never invent a missing subtotal");
