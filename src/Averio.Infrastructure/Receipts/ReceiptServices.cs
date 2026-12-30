@@ -18,10 +18,10 @@ public static class ReceiptServices
         services.AddOptions<ReceiptStorageOptions>().Bind(config.GetSection("Receipts:Storage"))
             .Validate(x => !config.GetValue<bool>("Receipts:Enabled") || (!string.IsNullOrWhiteSpace(x.Bucket)
                 && !string.IsNullOrWhiteSpace(x.Region)), "Enabled receipts require a private S3 bucket and region.").ValidateOnStart();
-        services.AddOptions<GeminiReceiptOptions>().Bind(config.GetSection("Receipts:Gemini"))
-            .Validate(x => !config.GetValue<bool>("Receipts:Enabled") || (!string.IsNullOrWhiteSpace(x.ApiKey)
-                && System.Text.RegularExpressions.Regex.IsMatch(x.Model, "^[a-zA-Z0-9.-]{1,100}$")),
-                "Enabled receipts require a Gemini API key and explicitly selected model.").ValidateOnStart();
+        services.AddOptions<GeminiReceiptOptions>().Bind(config.GetSection("Receipts:Gemini"));
+        services.AddOptions<ReceiptRouting>().Bind(config.GetSection("Receipts"))
+            .Validate(x => !config.GetValue<bool>("Receipts:Enabled") || x.Valid(),
+                "Invalid receipt provider, model, credentials, rates or stage deadlines.").ValidateOnStart();
         services.AddScoped<IReceiptRepository, ReceiptRepository>();
         services.AddScoped<IReceiptCategoryRuleStore, ReceiptCategoryRuleStore>();
         services.AddScoped<ReceiptCategorization>();
@@ -38,7 +38,8 @@ public static class ReceiptServices
         }));
         services.AddScoped<IReceiptDocumentStore, S3ReceiptDocumentStore>();
         services.AddHttpClient<IReceiptExtractor, GeminiReceiptExtractor>(ReceiptTimeouts.ConfigureProviderClient)
-            .RedactLoggedHeaders(["x-goog-api-key"]);
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+            .RedactLoggedHeaders(["x-goog-api-key", "Authorization"]);
         return services;
     }
 }

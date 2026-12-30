@@ -193,14 +193,14 @@ public sealed class ReceiptRepository(AverioDbContext db, ReceiptOptions? option
             .MinAsync(scan => scan.Status == ReceiptScanStatus.Queued ? (DateTimeOffset?)scan.NextAttemptAt : scan.LeaseUntil, ct);
 
     public async Task<bool> FinishAsync(Guid id, Guid token, DateTimeOffset now, string? draft,
-        string? failure, bool transient, CancellationToken ct)
+        string? failure, bool transient, CancellationToken ct, DateTimeOffset? retryAt = null)
         => await db.Set<ReceiptScan>().Where(x => x.Id == id && x.Status == ReceiptScanStatus.Processing
                 && x.LeaseToken == token && x.LeaseUntil > now && x.ExpiresAt > now
                 && db.HouseholdMembers.Any(m => m.Id == x.HouseholdMemberId && m.HouseholdId == x.HouseholdId && m.LeftAtUtc == null))
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, x => draft != null ? ReceiptScanStatus.Ready
                     : transient && x.Attempts < ReceiptOptions.MaxAttempts ? ReceiptScanStatus.Queued : ReceiptScanStatus.Failed)
                 .SetProperty(x => x.DraftJson, draft).SetProperty(x => x.FailureCode, failure)
-                .SetProperty(x => x.NextAttemptAt, now.AddMinutes(1))
+                .SetProperty(x => x.NextAttemptAt, retryAt ?? now.AddMinutes(1))
                 .SetProperty(x => x.LeaseToken, (Guid?)null).SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null)
                 .SetProperty(x => x.Version, Guid.NewGuid()).SetProperty(x => x.UpdatedAt, now), ct) == 1;
     private IQueryable<ReceiptScan> Expired(DateTimeOffset now) => db.Set<ReceiptScan>().Where(x => x.DocumentDeletedAt == null

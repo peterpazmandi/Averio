@@ -77,9 +77,11 @@ public sealed class PostReceiptHandler(ICurrentUser user, IHouseholdRepository h
         }
         // Compare-and-set also fences worker expiry/discard outside the household
         // lock. Failure rolls back ledger, aggregates, activity and allowance writes.
+        var changes = ReceiptMetrics.PriceChanges(scan.DraftJson, scan.ReviewJson);
         if (!await receipts.PostAsync(scan.Id, expectedVersion, id, fingerprint, clock.GetUtcNow(), ct, member.Id, editorToken, expectedReviewVersion))
             throw new ConflictException("receipt_changed", "Error_ReceiptChanged");
         await tx.CommitAsync(ct);
+        if (changes is int count) ReceiptMetrics.PriceCorrections.Record(count);
         ReceiptMetrics.Confirmations.Add(1, new KeyValuePair<string, object?>("outcome", "posted"));
         return id;
     }

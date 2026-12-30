@@ -240,7 +240,7 @@ internal static class ReceiptWorkerChecks
             return Task.FromResult<DateTimeOffset?>(null);
         }
 
-        public Task<bool> FinishAsync(Guid id, Guid token, DateTimeOffset now, string? draft, string? failure, bool transient, CancellationToken ct)
+        public Task<bool> FinishAsync(Guid id, Guid token, DateTimeOffset now, string? draft, string? failure, bool transient, CancellationToken ct, DateTimeOffset? retryAt = null)
         {
             FinishedDraft = draft;
             if (expectFailure ? draft is not null || failure != "processing_failed" || !transient : draft is null || failure is not null)

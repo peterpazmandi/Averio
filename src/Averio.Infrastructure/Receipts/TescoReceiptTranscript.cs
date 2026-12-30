@@ -216,8 +216,9 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
                     candidate.Lines[i] = line = line with { Quantity = matching[0].Quantity };
                     repaired = true;
                 }
-                var extended = decimal.Parse(line.Quantity!, CultureInfo.InvariantCulture)
-                    * decimal.Parse(line.UnitPrice!, CultureInfo.InvariantCulture);
+                var extended = ReceiptReconciliation.Extension(decimal.Parse(line.Quantity!, CultureInfo.InvariantCulture),
+                    decimal.Parse(line.UnitPrice!, CultureInfo.InvariantCulture), "HUF",
+                    decimal.TryParse(line.Amount, NumberStyles.Number, CultureInfo.InvariantCulture, out var lineTotal) ? lineTotal : null);
                 if (extended != decimal.Round(extended, 2)) return Reject("fractional_extension", positions[i]);
                 var expected = extended.ToString("0.00", CultureInfo.InvariantCulture);
                 if (line.Amount != expected)

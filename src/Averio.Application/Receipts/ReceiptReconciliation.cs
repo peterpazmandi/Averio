@@ -22,8 +22,9 @@ public static class ReceiptReconciliation
 
         static string Label(ReceiptLine line) => string.Concat(line.Description.Where(char.IsLetterOrDigit)).ToUpperInvariant();
         static bool Product(ReceiptLine line) => line.Kind == "Item";
-        static bool Extended(ReceiptLine line) => line.Quantity != null && line.UnitPrice != null
-            && Read(line.Quantity, 4) * Read(line.UnitPrice, 4) == Read(line.Amount);
+        bool Extended(ReceiptLine line) => Read(line.Quantity, 4) is decimal q
+            && Read(line.UnitPrice, 4) is decimal unit && Read(line.Amount) is decimal amount
+            && Extension(q, unit, first.Currency, amount) == amount;
         static IEnumerable<(string, string, string?)> Evidence(ReceiptDraft draft) => draft.Lines
             .Where(l => l.Kind is not ("Item" or "Subtotal")).Select(l => (l.Kind, Label(l), l.Amount));
         static string?[] Subtotals(ReceiptDraft draft) => draft.Lines.Where(l => l.Kind == "Subtotal")
@@ -93,6 +94,15 @@ public static class ReceiptReconciliation
             && amount is >= 0 and <= 999999999999.99m ? amount : null);
     }
 
+    // HUF weight labels on whole-forint receipts extend to the nearest forint.
+    // Preserve explicit fractional prices and piece quantities.
+    public static decimal Extension(decimal quantity, decimal unit, string? currency, decimal? printed)
+    {
+        var raw = quantity * unit;
+        return currency == "HUF" && quantity % 1 != 0 && printed is { } amount && amount % 1 == 0
+            ? decimal.Round(raw, 0, MidpointRounding.AwayFromZero) : raw;
+    }
+
     internal static void Check(ReceiptLine[] lines, List<string> warnings, string? currency)
     {
         decimal? running = 0;
@@ -124,7 +134,7 @@ public static class ReceiptReconciliation
                     lines[i] = lines[i] with { PriceCheck = "possibleSubtotal" };
                 if (quantity > 0 && unit >= 0)
                 {
-                    var expected = quantity.Value * unit.Value;
+                    var expected = Extension(quantity.Value, unit.Value, currency, amount);
                     if (expected != amount && decimal.Round(expected, 2) == expected && expected <= 999999999999.99m)
                         lines[i] = lines[i] with { PriceCheck = "quantityMismatch",
                             SuggestedAmount = expected.ToString("0.00", CultureInfo.InvariantCulture) };

@@ -23,8 +23,11 @@ internal static class ReceiptChecks
         products[28] = new("PÖLÖSKEI XXL ALMA", "3198", "Item", Quantity: "2", UnitPrice: "1599");
         products[29] = new("Syrup", "1599", "Item");
         for (var i = 1; i <= 22; i++) products[i] = products[i] with { Quantity = "2", UnitPrice = "400" };
+        products[59] = new("Cheese", "4770", "Item", Quantity: "1.562", UnitPrice: "3054");
+        products[60] = new("Service fee", "399", "Item");
+        products[61] = new("Minimum basket fee", "750", "Item");
         products[63] = products[63] with { Amount = (65000 - products.Take(63).Sum(l => int.Parse(l.Amount!))).ToString() };
-        var reductions = Enumerable.Range(1, 16).Select(i => new ReceiptLine($"CC {i}", i == 16 ? "-385" : "-300", "Discount")).ToArray();
+        var reductions = Enumerable.Range(1, 16).Select(i => new ReceiptLine($"CC {i}", i == 16 ? "-750" : i == 15 ? "-215" : "-280", "Discount")).ToArray();
         var rows = new List<TescoRow>();
         foreach (var line in products)
         {
@@ -46,6 +49,8 @@ internal static class ReceiptChecks
             Options.Create(new GeminiReceiptOptions { ApiKey = "test", Model = "primary" })).ExtractAsync(jpeg, default);
         Check(handler.Calls == 2 && result.Lines.Count(l => l.Kind == "Item") == 63
             && result.Lines[25] is { Kind: "Deposit", Amount: "600.00", Quantity: "12" }
+            && result.Lines[59].Amount == "4770.00" && result.Lines[60].Amount == "399.00"
+            && result.Lines[61].Amount == "750.00" && result.Lines.Last().Amount == "-750.00"
             && result.Lines[27] is { Amount: "499.00", Quantity: null }
             && result.Lines[28] is { Amount: "3198.00", Quantity: "2", UnitPrice: "1599.00" }
             && !ReceiptReconciliation.Suspicious(ReceiptDraftValidation.Validate(result)), "long Tesco drink and syrup prices");
@@ -57,6 +62,92 @@ internal static class ReceiptChecks
         Check(transcript.Recover(first) == null, "never replace conflicting unit price");
         physical[0] = new("Multiplier", "DB", "1000", "0.75");
         Check(transcript.Recover(first) != null, "deposit multipliers are separate from product multipliers");
+    }
+
+    private sealed class ScriptedProvider(Func<HttpRequestMessage, int, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            return Task.FromResult(respond(request, ++Calls));
+        }
+    }
+
+    private static async Task CheckRouting()
+    {
+        var config = new ReceiptRouting {
+            Gemini = new() { Model = "first", ApiKey = "google-key" },
+            OpenAI = new() { Model = "second", ApiKey = "open-key", VerificationModel = "verify" },
+            Extraction = new() { FallbackProvider = "OpenAI" }
+        };
+        Check(config.Valid() && !new ReceiptRouting().Valid(), "explicit credentials for selected providers");
+        config.Extraction.FallbackProvider = "unknown";
+        Check(!config.Valid(), "reject unknown destination");
+        config.Extraction.FallbackProvider = "OpenAI";
+        var sample = new ReceiptDraft("shop", "2026-12-20", "HUF", "4770",
+            [new("Cheese", "4770", "Item", Quantity: "1.562", UnitPrice: "3054")], []);
+        var draftJson = JsonSerializer.Serialize(sample);
+        Check(ReceiptMetrics.PriceChanges(draftJson, """{"items":[{"receiptLineIndex":0,"amount":"4670","discountAmount":"-100"}]}""") == 0
+            && ReceiptMetrics.PriceChanges(draftJson, """{"items":[{"receiptLineIndex":0,"amount":"500"}]}""") == 1
+            && ReceiptMetrics.PriceChanges(draftJson, "{}") == null, "saved gross corrections only");
+        var wrong = sample with { Lines = [sample.Lines[0] with { Amount = "499" }] };
+        Check(ReceiptDraftValidation.Validate(wrong).Lines[0].SuggestedAmount == "4770.00", "whole HUF weight");
+        Check(ReceiptReconciliation.Extension(1.562m, 3054, "EUR", 4770) == 4770.348m
+            && ReceiptReconciliation.Extension(2, 1.25m, "HUF", 2) == 2.50m, "preserve non-weight precision");
+        var now = DateTimeOffset.UtcNow;
+        Check((ReceiptTimeouts.RetryAt(now, 1) - now).TotalSeconds is >= 5 and <= 8
+            && (ReceiptTimeouts.RetryAt(now, 2) - now).TotalSeconds is >= 10 and <= 13, "bounded exponential retry");
+        static HttpResponseMessage Response(ReceiptDraft draft, string status = "completed") =>
+            new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new {
+                status, usage = new { input_tokens = 20, output_tokens = 10 },
+                output = new[] { new { type = "message", role = "assistant",
+                    content = new[] { new { type = "output_text", text = JsonSerializer.Serialize(draft) } } } }
+            })) };
+        GeminiReceiptExtractor Create(ScriptedProvider handler) => new(new HttpClient(handler),
+            Options.Create(config.Gemini), configuration: Options.Create(config));
+        config.OpenAI.Model = "bad/path";
+        Check(!config.Valid(), "reject unsafe model names");
+        config.OpenAI.Model = "second";
+        var transport = new ScriptedProvider((request, call) => {
+            if (call == 1)
+            {
+                Check(request.RequestUri!.Host == "generativelanguage.googleapis.com"
+                    && request.Headers.Authorization == null, "isolate primary credentials");
+                return new(HttpStatusCode.ServiceUnavailable);
+            }
+            Check(request.RequestUri!.AbsoluteUri == "https://api.openai.com/v1/responses"
+                && request.Headers.Authorization?.Parameter == "open-key"
+                && !request.Headers.Contains("x-goog-api-key"), "isolate failover credentials");
+            using var body = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var json = body.RootElement;
+            Check(!json.GetProperty("store").GetBoolean() && json.GetProperty("model").GetString() == "second"
+                && json.GetProperty("text").GetProperty("format").GetProperty("strict").GetBoolean()
+                && json.GetProperty("input")[0].GetProperty("content")[0].GetProperty("type").GetString() == "input_image",
+                "structured vision request");
+            return Response(wrong);
+        });
+        var result = ReceiptDraftValidation.Validate(await Create(transport).ExtractAsync([1], default));
+        Check(transport.Calls == 2 && result.Warnings.Contains("verification_incomplete"), "failover has no third call");
+        var rejected = new ScriptedProvider((_, _) => new(HttpStatusCode.Unauthorized));
+        await Reject<ReceiptExtractionException>(() => Create(rejected).ExtractAsync([1], default));
+        Check(rejected.Calls == 1, "no cross-provider retry on authorization error");
+        config.Extraction.PrimaryProvider = "OpenAI";
+        config.Extraction.FallbackProvider = null;
+        var incomplete = new ScriptedProvider((_, _) => Response(sample, "incomplete"));
+        await Reject<ReceiptExtractionException>(() => Create(incomplete).ExtractAsync([1], default));
+        using var bitmap = new SKBitmap(300, 2400);
+        bitmap.Erase(SKColors.White);
+        using var encoded = bitmap.Encode(SKEncodedImageFormat.Jpeg, 90);
+        Check(GeminiReceiptExtractor.DetailViews([1]).Count == 1, "invalid image has no detail views");
+        var verified = new ScriptedProvider((_, call) => Response(call == 1 ? wrong : sample));
+        var fixedPrice = await Create(verified).ExtractAsync(encoded.ToArray(), default);
+        Check(verified.Calls == 2 && fixedPrice.Lines[0].Amount == "4770" && !fixedPrice.VerificationIncomplete,
+            "OpenAI reread must agree with the arithmetic");
+        var stopped = new ScriptedProvider((_, _) => new(HttpStatusCode.ServiceUnavailable));
+        await Reject<ReceiptExtractionException>(() => Create(stopped).ExtractAsync([1], default));
+        Check(stopped.Calls == 1, "disabled failover");
+        Check(GeminiReceiptExtractor.DetailViews(encoded.ToArray()).Count == 5, "long receipt includes four details");
     }
 
     private static async Task CheckAccuracy()
@@ -284,6 +375,7 @@ internal static class ReceiptChecks
         await ReceiptWorkerChecks.RunAsync();
         ReceiptAmountChecks.Run();
         await CheckAccuracy();
+        await CheckRouting();
         var input = new ReceiptDraft("Bolt", "2026-10-26", "huf", "9000",
             [new("Élelmiszer", "10000", "Item"), new("Kedvezmény", "-1000", "Discount"), new("Kártya", "9000", "Payment")], []);
         var draft = ReceiptDraftValidation.Validate(input);

@@ -65,7 +65,9 @@ public sealed class ReceiptProcessor(IReceiptRepository receipts, IReceiptDocume
         log.LogDebug("Receipt result persistence started: ScanId={ScanId}", scan.Id);
         bool accepted;
         var finishedAt = clock.GetUtcNow();
-        try { accepted = await receipts.FinishAsync(scan.Id, scan.LeaseToken!.Value, finishedAt, draft, failure, transient, ct); }
+        var retryAt = transient && scan.Attempts < ReceiptOptions.MaxAttempts
+            ? ReceiptTimeouts.RetryAt(finishedAt, scan.Attempts) : (DateTimeOffset?)null;
+        try { accepted = await receipts.FinishAsync(scan.Id, scan.LeaseToken!.Value, finishedAt, draft, failure, transient, ct, retryAt); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
@@ -76,7 +78,7 @@ public sealed class ReceiptProcessor(IReceiptRepository receipts, IReceiptDocume
         ReceiptMetrics.Extractions.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
         ReceiptMetrics.ProcessingSeconds.Record(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds,
             new KeyValuePair<string, object?>("outcome", outcome));
-        log.LogInformation("Receipt processing completed: ScanId={ScanId}, Outcome={Outcome}, Attempt={Attempt}, ElapsedMs={ElapsedMs}, NextAttemptAt={NextAttemptAt}", scan.Id, outcome, scan.Attempts, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, outcome == "retry" ? finishedAt.AddMinutes(1) : (DateTimeOffset?)null);
+        log.LogInformation("Receipt processing completed: ScanId={ScanId}, Outcome={Outcome}, Attempt={Attempt}, ElapsedMs={ElapsedMs}, NextAttemptAt={NextAttemptAt}", scan.Id, outcome, scan.Attempts, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, outcome == "retry" ? retryAt : null);
         if (!accepted) log.LogWarning("Receipt result rejected by lease/status fence: ScanId={ScanId}", scan.Id);
         return true;
     }

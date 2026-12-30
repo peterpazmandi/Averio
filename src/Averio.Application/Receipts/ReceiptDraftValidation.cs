@@ -50,6 +50,7 @@ public static class ReceiptDraftValidation
             && purchases.Sum(x => Amount(x.Amount, "line_amount")!.Value) != total)
             warnings.Add("items_total_mismatch");
         // Keep discounts, taxes and payments as evidence, not additional ledger items.
+        if (draft.VerificationIncomplete) warnings.Add("verification_incomplete");
         warnings.Add("review_required");
         return new(draft.Merchant?.Trim(), date, currency, Format(total), lines, warnings.Distinct().ToArray());
     }

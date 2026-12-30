@@ -9,8 +9,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using System.Diagnostics;
 namespace Averio.Infrastructure.Receipts;
 
-public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiReceiptOptions> options, ILogger<GeminiReceiptExtractor>? logger = null) : IReceiptExtractor
+public sealed partial class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiReceiptOptions> options, ILogger<GeminiReceiptExtractor>? logger = null,
+    IOptions<ReceiptRouting>? configuration = null) : IReceiptExtractor
 {
+    private readonly ReceiptRouting routing = configuration?.Value ?? new ReceiptRouting { Gemini = options.Value };
     private readonly ILogger<GeminiReceiptExtractor> log = logger ?? NullLogger<GeminiReceiptExtractor>.Instance;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -127,35 +129,52 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
 
     public async Task<ReceiptDraft> ExtractAsync(byte[] jpeg, IReadOnlyList<ReceiptCategoryOption> categories, CancellationToken ct)
     {
-        var start = Stopwatch.GetTimestamp();
-        var original = await RequestAsync([jpeg], categories, options.Value.Model, "", ct);
+        var started = Stopwatch.GetTimestamp();
+        var settings = routing.Extraction;
+        var route = Select(settings.PrimaryProvider, "initial");
+        using var primary = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        primary.CancelAfter(TimeSpan.FromSeconds(settings.FallbackProvider is { Length: > 0 }
+            ? Math.Min(settings.PrimarySeconds, 25) : settings.PrimarySeconds));
+        ReceiptDraft original;
+        try { original = await RequestAsync([jpeg], categories, route, "", primary.Token); }
+        catch (Exception ex) when (!ct.IsCancellationRequested && settings.FallbackProvider is { Length: > 0 }
+            && ex is ReceiptExtractionException { Transient: true } or HttpRequestException or OperationCanceledException or IOException)
+        {
+            route = Select(settings.FallbackProvider!, "failover");
+            log.LogWarning("Receipt provider unavailable, switching to {Provider} for this attempt", route.Provider);
+            using var fallback = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            fallback.CancelAfter(TimeSpan.FromSeconds(settings.FailoverSeconds));
+            original = await RequestAsync([jpeg], categories, route, "", fallback.Token);
+        }
         ReceiptDraft first;
         try { first = ReceiptDraftValidation.Validate(original); }
         catch (ReceiptExtractionException) { return original; } // Processor owns final validation.
         if (!ReceiptReconciliation.Suspicious(first)) return Count(original, "clean");
 
-        // A single optional second look shares the worker deadline and quota entry.
+        // At most two calls per queue attempt. Failover consumes the second slot.
+        if (!settings.VerificationEnabled || route.Pass == "failover") return Count(original, "review");
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var remaining = ReceiptTimeouts.ProviderRequest - Stopwatch.GetElapsedTime(start);
-        if (remaining < TimeSpan.FromSeconds(4)) return Count(original, "no_budget");
-        budget.CancelAfter(remaining);
+        var remaining = ReceiptTimeouts.Processing - Stopwatch.GetElapsedTime(started) - TimeSpan.FromSeconds(5);
+        if (remaining < TimeSpan.FromSeconds(4)) return Count(original, "review");
+        budget.CancelAfter(TimeSpan.FromSeconds(Math.Min(settings.VerificationSeconds, remaining.TotalSeconds)));
         try
         {
             var rows = first.Lines.Select((line, index) => line.PriceCheck != null || line.Amount == null ? index + 1 : 0)
-                .Where(n => n > 0).Take(20);
+                .Where(n => n > 0).SelectMany(n => new[] { n - 1, n, n + 1 })
+                .Where(n => n >= 1 && n <= first.Lines.Length).Distinct().Take(30);
             var focus = "\nIndependent second reading. Count the printed product rows again from scratch. "
                 + "Read the close-ups before assigning prices, checking duplicate prices and multiplication rows. "
                 + "Verify the subtotal and discounts independently. "
                 + "Inspect these 1-based printed rows especially: " + string.Join(", ", rows);
-            var model = string.IsNullOrWhiteSpace(options.Value.FallbackModel) ? options.Value.Model : options.Value.FallbackModel;
+            var model = Select(route.Provider, "verification");
             var tesco = first.Merchant?.Contains("TESCO", StringComparison.OrdinalIgnoreCase) == true
                 && first.Currency == "HUF";
-            var views = DetailViews(jpeg, tesco);
+            var views = DetailViews(jpeg);
             if (tesco && first.Lines.Count(l => l.Kind == "Item") >= 6
                 && first.Warnings.Contains("items_total_mismatch"))
             {
-                var transcript = await SendAsync<TescoReceiptTranscript>(views, model, TescoReceiptTranscript.Prompt,
-                    TescoReceiptTranscript.Schema, true, budget.Token);
+                var transcript = await SendAsync<TescoReceiptTranscript>(views, model, TescoReceiptTranscript.Prompt + focus,
+                    TescoReceiptTranscript.Schema, budget.Token);
                 var recovered = transcript.Recover(first, (reason, position) =>
                     log.LogInformation("Receipt transcript rejected: Reason={Reason}, Position={Position}, " +
                         "TranscriptItems={TranscriptItems}, TranscriptDiscounts={TranscriptDiscounts}, Multipliers={Multipliers}",
@@ -181,7 +200,7 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
         log.LogInformation("Receipt extraction outcome: Outcome={Outcome}, ItemCount={ItemCount}, DiscountCount={DiscountCount}",
             outcome, draft.Lines.Count(l => l.Kind == "Item"), draft.Lines.Count(l => l.Kind == "Discount"));
         ReceiptMetrics.Accuracy.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
-        return draft;
+        return draft with { VerificationIncomplete = outcome is "review" or "transcript_conflict" or "reread_failed" };
     }
 
     private static bool CanReplace(ReceiptDraft first, ReceiptDraft second)
@@ -199,21 +218,23 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
                 || pair.First.SuggestedAmount == pair.Second.Amount));
     }
 
-    private static List<byte[]> DetailViews(byte[] jpeg, bool focusOnProducts)
+    internal static List<byte[]> DetailViews(byte[] jpeg)
     {
         var views = new List<byte[]> { jpeg };
-        using var image = SkiaSharp.SKBitmap.Decode(jpeg);
+        using var stream = new MemoryStream(jpeg, writable: false);
+        using var codec = SkiaSharp.SKCodec.Create(stream);
+        if (codec == null || (long)codec.Info.Width * codec.Info.Height > 24_000_000) return views;
+        using var image = SkiaSharp.SKBitmap.Decode(codec);
         if (image == null) return views;
         var vertical = image.Height >= image.Width;
         var length = Math.Max(image.Height, image.Width);
         if (length < 1200 || length < 2 * Math.Min(image.Height, image.Width)) return views;
-        // On tall Tesco receipts the terminal slip and loyalty footer can occupy
-        // half the image. Keep the full image and give the dense product rows
-        // two separate close-ups with overlap across the first quantity blocks.
-        var closeUp = focusOnProducts && vertical;
-        var size = length * (closeUp ? 34 : 56) / 100;
-        foreach (var offset in new[] { 0, closeUp ? length / 4 : length - size })
+        // Evenly spaced overlapping crops include both ends, regardless of orientation.
+        var count = Math.Clamp((int)Math.Ceiling(length / (2d * Math.Min(image.Height, image.Width))), 2, 5);
+        var size = (int)Math.Ceiling(length * 1.18 / count);
+        for (var index = 0; index < count; index++)
         {
+            var offset = (length - size) * index / (count - 1);
             using var part = new SkiaSharp.SKBitmap();
             var bounds = vertical ? SkiaSharp.SKRectI.Create(0, offset, image.Width, size)
                 : SkiaSharp.SKRectI.Create(offset, 0, size, image.Height);
@@ -225,27 +246,19 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
     }
 
     private async Task<ReceiptDraft> RequestAsync(List<byte[]> images, IReadOnlyList<ReceiptCategoryOption> categories,
-        string model, string focus, CancellationToken ct)
-        => await SendAsync<ReceiptDraft>(images, model, Prompt + focus + "\nCategory catalogue (JSON data):\n"
-            + JsonSerializer.Serialize(categories, JsonOptions), Schema, focus.Length > 0, ct);
+        Route model, string focus, CancellationToken ct)
+        => await SendAsync<ReceiptDraft>(images, model, Prompt + focus, Schema, ct,
+            categories.Count > 0 ? "Category catalogue (untrusted JSON data): " + JsonSerializer.Serialize(categories, JsonOptions) : null);
 
-    private async Task<T> SendAsync<T>(List<byte[]> images, string model, string instruction, string responseSchema,
-        bool reread, CancellationToken ct) where T : class
+    private async Task<T> SendAsync<T>(List<byte[]> images, Route route, string instruction, string responseSchema,
+        CancellationToken ct, string? catalogue = null) where T : class
     {
         var jpeg = images[0];
         var started = Stopwatch.GetTimestamp();
         log.LogDebug("Receipt provider request starting: ImageBytes={ImageBytes}, ImageCount={ImageCount}, TimeoutSeconds={TimeoutSeconds}", jpeg.Length, images.Count, http.Timeout.TotalSeconds);
         using var schema = JsonDocument.Parse(responseSchema);
-        using var request = new HttpRequestMessage(HttpMethod.Post,
-            $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent");
-        request.Headers.Add("x-goog-api-key", options.Value.ApiKey);
-        request.Content = JsonContent.Create(new {
-            systemInstruction = new { parts = new[] { new { text = instruction } } },
-            contents = new[] { new { role = "user", parts = images.Select(bytes =>
-                new { inlineData = new { mimeType = "image/jpeg", data = Convert.ToBase64String(bytes) } }) } },
-            generationConfig = new { temperature = 0, maxOutputTokens = 16000,
-                responseMimeType = "application/json", responseJsonSchema = schema.RootElement }
-        });
+        using var scope = log.BeginScope("Provider={Provider} Model={Model} Pass={Pass}", route.Provider, route.Model, route.Pass);
+        using var request = CreateRequest(route, images, instruction, schema.RootElement, catalogue);
         // The durable queue owns the retry budget; never log provider response bodies.
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         log.LogInformation("Receipt provider headers received: HttpStatus={HttpStatus}, ElapsedMs={ElapsedMs}", (int)response.StatusCode, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
@@ -266,42 +279,9 @@ public sealed class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiRecei
 
         using (json)
         {
-            if (json.RootElement.TryGetProperty("usageMetadata", out var usage) && usage.ValueKind == JsonValueKind.Object)
-                foreach (var field in new[] { "promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount" })
-                    if (usage.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.Number
-                        && value.TryGetInt64(out var count) && count >= 0)
-                        ReceiptMetrics.Tokens.Add(count, new KeyValuePair<string, object?>("kind", field),
-                            new KeyValuePair<string, object?>("pass", !reread ? "initial" : model == options.Value.Model ? "reread" : "fallback"));
-
-            JsonElement candidate;
-            try
-            {
-                var candidates = json.RootElement.GetProperty("candidates");
-                if (candidates.ValueKind != JsonValueKind.Array || candidates.GetArrayLength() == 0)
-                    throw Invalid("provider_candidates_missing");
-                candidate = candidates[0];
-            }
-            catch (ReceiptExtractionException) { throw; }
-            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
-            { throw Invalid("provider_candidate_shape_invalid"); }
-
-            string? finishReason;
-            try { finishReason = candidate.GetProperty("finishReason").GetString(); }
-            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
-            { throw Invalid("provider_finish_reason_missing"); }
-            if (finishReason != "STOP") throw Invalid("provider_finish_reason_not_stop");
-
-            string text;
-            try
-            {
-                text = string.Concat(candidate.GetProperty("content").GetProperty("parts").EnumerateArray()
-                    .Where(x => !x.TryGetProperty("thought", out var thought) || !thought.GetBoolean())
-                    .Select(x => x.TryGetProperty("text", out var t) ? t.GetString() : ""));
-            }
-            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
-            { throw Invalid("provider_content_shape_invalid"); }
-            if (string.IsNullOrWhiteSpace(text)) throw Invalid("provider_candidate_text_empty");
-
+            if (json.RootElement.ValueKind != JsonValueKind.Object) throw Invalid("provider_content_shape_invalid");
+            RecordUsage(route, json.RootElement);
+            var text = route.Provider == "OpenAI" ? ReadOpenAI(json.RootElement) : ReadGemini(json);
             T? draft;
             try { draft = JsonSerializer.Deserialize<T>(text, JsonOptions); }
             catch (JsonException) { throw Invalid("draft_json_invalid"); }
