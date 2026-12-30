@@ -10,6 +10,55 @@ using SkiaSharp;
 
 internal static class ReceiptChecks
 {
+    private static async Task CheckLongTesco(byte[] jpeg)
+    {
+        // Visible rows are taken from the report. Hidden products and reductions
+        // are synthetic. Counts in the API log exclude the PET deposit.
+        var products = Enumerable.Range(1, 64).Select(i => new ReceiptLine($"Product {i}", "800", "Item")).ToArray();
+        products[0] = new("Produce", "750", "Item", Quantity: "0.75", UnitPrice: "1000");
+        products[24] = new("Cola", "3116", "Item", Quantity: "4", UnitPrice: "779");
+        products[25] = new("PET", "600", "Deposit", Quantity: "12", UnitPrice: "50");
+        products[26] = new("Fanta", "1558", "Item", Quantity: "2", UnitPrice: "779");
+        products[27] = new("MARK.SARK.GY.L.2 LVV", "499", "Item");
+        products[28] = new("PÖLÖSKEI XXL ALMA", "3198", "Item", Quantity: "2", UnitPrice: "1599");
+        products[29] = new("Syrup", "1599", "Item");
+        for (var i = 1; i <= 22; i++) products[i] = products[i] with { Quantity = "2", UnitPrice = "400" };
+        products[63] = products[63] with { Amount = (65000 - products.Take(63).Sum(l => int.Parse(l.Amount!))).ToString() };
+        var reductions = Enumerable.Range(1, 16).Select(i => new ReceiptLine($"CC {i}", i == 16 ? "-385" : "-300", "Discount")).ToArray();
+        var rows = new List<TescoRow>();
+        foreach (var line in products)
+        {
+            if (line.Quantity != null) rows.Add(new("Multiplier", "DB", line.UnitPrice, line.Quantity));
+            rows.Add(new(line.Kind, line.Description, line.Amount, null));
+        }
+        rows[0] = new("Multiplier", "KG", "1 000 Ft/kg", "0,750 kg *");
+        rows.Add(new("Subtotal", "Subtotal", "65000", null));
+        rows.AddRange(reductions.Select(l => new TescoRow(l.Kind, l.Description, l.Amount, null)));
+        var transcript = new TescoReceiptTranscript("2026.12.29", "60115", rows.ToArray());
+        var firstRows = products.Where((_, i) => i != 45 && i != 46).ToArray();
+        firstRows[27] = firstRows[27] with { Amount = "3198", Quantity = "2", UnitPrice = "1599" };
+        firstRows[28] = firstRows[28] with { Amount = "1599", Quantity = null, UnitPrice = null };
+        firstRows[61] = firstRows[61] with { Amount = (68386 - firstRows.Take(61).Sum(l => int.Parse(l.Amount!))).ToString() };
+        var draft = new ReceiptDraft("TESCO", "2026-12-29", "HUF", "60115",
+            [..firstRows, new("Subtotal", "65000", "Subtotal"), ..reductions], []);
+        var handler = new StubHttp(draft) { Second = JsonSerializer.Serialize(transcript) };
+        var result = await new GeminiReceiptExtractor(new HttpClient(handler),
+            Options.Create(new GeminiReceiptOptions { ApiKey = "test", Model = "primary" })).ExtractAsync(jpeg, default);
+        Check(handler.Calls == 2 && result.Lines.Count(l => l.Kind == "Item") == 63
+            && result.Lines[25] is { Kind: "Deposit", Amount: "600.00", Quantity: "12" }
+            && result.Lines[27] is { Amount: "499.00", Quantity: null }
+            && result.Lines[28] is { Amount: "3198.00", Quantity: "2", UnitPrice: "1599.00" }
+            && !ReceiptReconciliation.Suspicious(ReceiptDraftValidation.Validate(result)), "long Tesco drink and syrup prices");
+        var first = ReceiptDraftValidation.Validate(draft);
+        var physical = transcript.Rows!;
+        physical[0] = new("Multiplier", "Quantity", "1000", "?");
+        Check(transcript.Recover(first)?.Lines[0].Quantity == "0.75", "reuse independently verified quantity");
+        physical[0] = physical[0] with { Amount = "1100" };
+        Check(transcript.Recover(first) == null, "never replace conflicting unit price");
+        physical[0] = new("Multiplier", "DB", "1000", "0.75");
+        Check(transcript.Recover(first) != null, "deposit multipliers are separate from product multipliers");
+    }
+
     private static async Task CheckAccuracy()
     {
         static ReceiptLine Row(int value, int i) => new($"Row {i}", value.ToString(), value < 0 ? "Discount" : "Item");
@@ -214,6 +263,7 @@ internal static class ReceiptChecks
             Check(!ReceiptReconciliation.RecoversProductRows(observed, ReceiptDraftValidation.Validate(conflict)),
                 "reject unrelated product, wrong subtotal or changed discount/payment");
         }
+        await CheckLongTesco(bytes.ToArray());
         var missing = folded with { Lines = [..folded.Lines] };
         missing.Lines[2] = missing.Lines[2] with { Amount = null };
         foreach (var second in new[] { JsonSerializer.Serialize(folded), "invalid", JsonSerializer.Serialize(side) })

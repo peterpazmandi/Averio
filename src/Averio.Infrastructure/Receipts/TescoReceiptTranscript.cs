@@ -15,8 +15,10 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
         Transcribe each physical printed row ONCE, top to bottom from NYUGTA to ÖSSZESEN.
         Follow the sloping baseline across each fold. Each right-hand A00/B00/C00/D00 tax code ends
         a separate row. Keep duplicate prices even on consecutive rows. Copy descriptions verbatim.
-        A DB * ... Ft/DB row is a separate Multiplier row with quantity and unit price in amount.
-        Use "DB" as description on Multiplier rows. Copy the following product separately.
+        A DB * ... Ft/DB or kg * ... Ft/kg row is a separate Multiplier row with quantity and unit price in amount.
+        Quantity is numeric only, e.g. 0,750 kg becomes "0.750". A multiplier may precede a deposit.
+        Each drink has its own VAT-coded price. A multiplier below that price belongs to the NEXT row.
+        Use the printed unit as description on Multiplier rows. Copy the following product separately.
         Never combine it with a product. For an Item or Deposit copy only the price next to its VAT code.
         Never use the unit price as the extended price. Include the last item above RÉSZÖSSZEG.
         The final product ends with a tax code. The amount ending in Ft on the following
@@ -110,6 +112,28 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
         return pairs;
     }
 
+    // Strip printed unit markers without treating mismatched units as equivalent.
+    private static TescoRow NormalizeMultiplier(TescoRow row)
+    {
+        if (row.Quantity is not { Length: <= 64 } || row.Amount is not { Length: <= 64 }) return row;
+        var quantity = row.Quantity.Trim();
+        if (quantity.EndsWith('*') || quantity.EndsWith('×') || quantity.EndsWith('x') || quantity.EndsWith('X'))
+            quantity = quantity[..^1].TrimEnd();
+        var price = row.Amount.Trim();
+        if (quantity.EndsWith("kg", StringComparison.OrdinalIgnoreCase))
+        {
+            if (price.EndsWith("db", StringComparison.OrdinalIgnoreCase)) return row;
+            quantity = quantity[..^2].TrimEnd();
+            if (price.EndsWith("kg", StringComparison.OrdinalIgnoreCase))
+            {
+                var prefix = price[..^2].TrimEnd();
+                if (!prefix.EndsWith('/')) return row;
+                price = prefix[..^1].TrimEnd();
+            }
+        }
+        return row with { Quantity = quantity, Amount = price };
+    }
+
     internal ReceiptDraft? Recover(ReceiptDraft first, Action<string, int>? conflict = null)
     {
         ReceiptDraft? Reject(string reason, int row = 0)
@@ -141,11 +165,11 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
             {
                 if (subtotal || pending != null || row.Quantity == null || row.Amount == null)
                     return Reject("invalid_multiplier", index + 1);
-                pending = row;
+                pending = NormalizeMultiplier(row);
                 continue;
             }
             if (string.IsNullOrWhiteSpace(row.Description)) return Reject("missing_description", index + 1);
-            if (pending != null && row.Kind != "Item") return Reject("orphan_multiplier", index + 1);
+            if (pending != null && row.Kind is not ("Item" or "Deposit")) return Reject("orphan_multiplier", index + 1);
             if (subtotal && row.Kind != "Discount" || !subtotal && row.Kind is not ("Item" or "Deposit" or "Subtotal"))
                 return Reject("row_order", index + 1);
             positions.Add(index + 1);
@@ -178,10 +202,22 @@ internal sealed record TescoReceiptTranscript(string? FooterDate, string? Total,
             {
                 // The multiplier immediately precedes the product. Report its
                 // physical position so the two numeric fields can be distinguished.
-                if (line.Quantity == null) return Reject("invalid_quantity", positions[i] - 1);
                 if (line.UnitPrice == null) return Reject("invalid_unit_price", positions[i] - 1);
-                var extended = decimal.Parse(line.Quantity, CultureInfo.InvariantCulture)
-                    * decimal.Parse(line.UnitPrice, CultureInfo.InvariantCulture);
+                if (line.Quantity == null)
+                {
+                    // Reuse a single unreadable observation only for a unique
+                    // product with the same unit price and printed line amount.
+                    // Never overwrite conflicting numeric evidence.
+                    var matching = first.Lines.Where(l => l.Kind == line.Kind && Key(l) == Key(line)).ToArray();
+                    if (lines[i].Quantity!.Any(char.IsDigit) || matching.Length != 1 || matching[0].Quantity == null
+                        || line.Amount == null || matching[0].Amount != line.Amount || matching[0].UnitPrice != line.UnitPrice
+                        || matching[0].PriceCheck != null || repaired)
+                        return Reject("invalid_quantity", positions[i] - 1);
+                    candidate.Lines[i] = line = line with { Quantity = matching[0].Quantity };
+                    repaired = true;
+                }
+                var extended = decimal.Parse(line.Quantity!, CultureInfo.InvariantCulture)
+                    * decimal.Parse(line.UnitPrice!, CultureInfo.InvariantCulture);
                 if (extended != decimal.Round(extended, 2)) return Reject("fractional_extension", positions[i]);
                 var expected = extended.ToString("0.00", CultureInfo.InvariantCulture);
                 if (line.Amount != expected)
