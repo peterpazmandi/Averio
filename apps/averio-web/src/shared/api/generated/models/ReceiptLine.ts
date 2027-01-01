@@ -43,6 +43,22 @@ export interface ReceiptLine {
      * 
      */
     categorySuggestionSource?: string | null;
+    /**
+     * 
+     */
+    quantity?: string | null;
+    /**
+     * 
+     */
+    unitPrice?: string | null;
+    /**
+     * 
+     */
+    priceCheck?: string | null;
+    /**
+     * 
+     */
+    suggestedAmount?: string | null;
 }
 
 /**
@@ -71,6 +87,10 @@ export function ReceiptLineFromJSONTyped(json: any, ignoreDiscriminator: boolean
         'suggestedDescription': json['suggestedDescription'] === undefined ? undefined : json['suggestedDescription'] === null ? null : json['suggestedDescription'],
         'suggestedCategoryId': json['suggestedCategoryId'] === undefined ? undefined : json['suggestedCategoryId'] === null ? null : json['suggestedCategoryId'],
         'categorySuggestionSource': json['categorySuggestionSource'] === undefined ? undefined : json['categorySuggestionSource'] === null ? null : json['categorySuggestionSource'],
+        'quantity': json['quantity'] === undefined ? undefined : json['quantity'] === null ? null : json['quantity'],
+        'unitPrice': json['unitPrice'] === undefined ? undefined : json['unitPrice'] === null ? null : json['unitPrice'],
+        'priceCheck': json['priceCheck'] === undefined ? undefined : json['priceCheck'] === null ? null : json['priceCheck'],
+        'suggestedAmount': json['suggestedAmount'] === undefined ? undefined : json['suggestedAmount'] === null ? null : json['suggestedAmount'],
     };
 }
 
@@ -91,6 +111,10 @@ export function ReceiptLineToJSONTyped(value?: ReceiptLine | null, ignoreDiscrim
         'suggestedDescription': value['suggestedDescription'],
         'suggestedCategoryId': value['suggestedCategoryId'],
         'categorySuggestionSource': value['categorySuggestionSource'],
+        'quantity': value['quantity'],
+        'unitPrice': value['unitPrice'],
+        'priceCheck': value['priceCheck'],
+        'suggestedAmount': value['suggestedAmount'],
     };
 }
 

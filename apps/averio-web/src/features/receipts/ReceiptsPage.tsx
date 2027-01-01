@@ -1,3 +1,4 @@
+import { preparePhoto } from './receiptPhoto';
 import { ReceiptPhotoViewer } from './ReceiptPhotoViewer';
 import { ReceiptProgress } from './ReceiptProgress';
 import { receiptInboxRows, receiptPageSize } from './receiptInbox';
@@ -32,6 +33,20 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
     const input = useRef<HTMLInputElement>(null);
     const camera = useRef<HTMLInputElement>(null);
     const [selection, setSelection] = useState<{ file: File; operationId: string } | null>(null);
+    const [adjustments, setAdjustments] = useState({ turns: 0, trim: true, brighten: true, original: false });
+    const [preview, setPreview] = useState<{ file: File; info?: Awaited<ReturnType<typeof preparePhoto>>['info'] } | null>(null);
+    useEffect(() => {
+        if (!selection || adjustments.original) return;
+        let active = true;
+        preparePhoto(selection.file, adjustments.turns, adjustments.trim, adjustments.brighten)
+            .then(result => { if (active) setPreview(result); })
+            .catch(() => { if (active) setPreview({ file: selection.file }); });
+        return () => { active = false; };
+    }, [selection, adjustments]);
+    function changePhoto(next: typeof adjustments) {
+        setPreview(next.original && selection ? { file: selection.file } : null);
+        setAdjustments(next);
+    }
     const [fileError, setFileError] = useState('');
     const [notice, setNotice] = useState('');
     const [reviewLoadError, setReviewLoadError] = useState('');
@@ -202,12 +217,13 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
         setCaptureOpen(true);
         setRecentId(null);
         upload.reset(); setFileError(''); setNotice('');
-        if (!['image/jpeg', 'image/png'].includes(file.type) || file.size === 0 || file.size > (capabilities.data?.maxUploadBytes ?? 10485760)) {
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size === 0 || file.size > (capabilities.data?.maxUploadBytes ?? 10485760)) {
             receiptLog('photo.rejected', { bytes: file.size }, 'warn');
             setSelection(null); setFileError(t('receipts.fileInvalid')); return;
         }
         const operationId = crypto.randomUUID();
         receiptLog('photo.selected', { operationId, bytes: file.size });
+        changePhoto({ turns: 0, trim: true, brighten: true, original: false });
         setSelection({ file, operationId });
     }
     async function openReview(scan: ReceiptScanResult, existingToken?: string) {
@@ -293,9 +309,9 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
             {capabilities.isPending && <p role="status">{t('common.status.loading')}</p>}
             {capabilities.isError && <p role="alert">{capabilities.error.message} <AverioButton onClick={() => void capabilities.refetch()}>{t('receipts.retry')}</AverioButton></p>}
             {capabilities.isSuccess && !capabilities.data.enabled && <p role="status">{t('receipts.disabled')}</p>}
-                <input ref={input} type="file" accept="image/jpeg,image/png" hidden aria-label={t('receipts.chooseFile')}
+                <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label={t('receipts.chooseFile')}
                     disabled={!canStartUpload || scanBusy} onChange={event => choose(event.target.files?.[0])} />
-            <input ref={camera} type="file" accept="image/jpeg,image/png" capture="environment" hidden aria-label={t('receipts.takePhoto')}
+            <input ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden aria-label={t('receipts.takePhoto')}
                 disabled={!canStartUpload || scanBusy} onChange={event => choose(event.target.files?.[0])} />
             <div className="grid gap-2 sm:grid-cols-2">
                 <AverioButton variant={selection ? 'secondary' : 'primary'} disabled={!canStartUpload || scanBusy} onClick={() => camera.current?.click()}>{t('receipts.takePhoto')}</AverioButton>
@@ -304,10 +320,24 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
             <p className="text-xs text-slate-600 dark:text-slate-300">{t('receipts.formats')}</p>
             {selection && <div className="grid gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 dark:border-emerald-900 dark:bg-emerald-950/20">
                 {scanStatus && <ReceiptProgress status={scanStatus} />}
-                <SelectedReceipt file={selection.file} status={scanStatus} />
+                {preview ? <SelectedReceipt file={preview.file} status={scanStatus} /> : <p role="status">{t('receipts.preparing')}</p>}
+                {!accepted && !upload.isError && !scanBusy && <>
+                    {preview && !adjustments.original && (!preview.info || preview.info.warning) &&
+                        <p role="status" className="text-sm text-amber-900 dark:text-amber-200">{t('receipts.photoWarning')}</p>}
+                    <div className="flex flex-wrap gap-2">
+                        {!adjustments.original && preview?.info && <>
+                            <AverioButton onClick={() => changePhoto({ ...adjustments, turns: (adjustments.turns+1)%4 })}>{t('receipts.turnPhoto')}</AverioButton>
+                            {preview.info.crop && <AverioButton aria-pressed={adjustments.trim} onClick={() => changePhoto({ ...adjustments, trim: !adjustments.trim })}>{t(adjustments.trim ? 'receipts.fullFrame' : 'receipts.trimPhoto')}</AverioButton>}
+                            {preview.info.enhance && <AverioButton aria-pressed={adjustments.brighten} onClick={() => changePhoto({ ...adjustments, brighten: !adjustments.brighten })}>{t(adjustments.brighten ? 'receipts.naturalLight' : 'receipts.lightPhoto')}</AverioButton>}
+                        </>}
+                        <AverioButton onClick={() => changePhoto({ ...adjustments, original: !adjustments.original })}>{t(adjustments.original ? 'receipts.adjustPhoto' : 'receipts.originalPhoto')}</AverioButton>
+                        <AverioButton onClick={() => { if (camera.current) { camera.current.value = ''; camera.current.click(); } }}>{t('receipts.retake')}</AverioButton>
+                    </div>
+                    <p className="text-xs">{t('receipts.uploadPreview')}</p>
+                </>}
                 <div className="flex flex-wrap gap-2">
-                    {!accepted && <AverioButton variant="primary" disabled={!canSubmitUpload || scanBusy}
-                        onClick={() => upload.mutate(selection)}>{t(upload.isPending ? 'receipts.uploading' : upload.isError ? 'receipts.retryUpload' : 'receipts.upload')}</AverioButton>}
+                    {!accepted && <AverioButton variant="primary" disabled={!preview || !canSubmitUpload || scanBusy}
+                        onClick={() => preview && upload.mutate({ ...selection, file: preview.file })}>{t(upload.isPending ? 'receipts.uploading' : upload.isError ? 'receipts.retryUpload' : 'receipts.upload')}</AverioButton>}
                     <AverioButton disabled={scanBusy} onClick={() => { setRecentId(null); setSelection(null); upload.reset(); if (input.current) input.current.value = ''; if (camera.current) camera.current.value = ''; }}>{t('receipts.removePhoto')}</AverioButton>
                 </div>
             </div>}
@@ -360,6 +390,8 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
                 {scan.status === 'Ready' && <p className={scan.sharedForReview ? 'text-xs font-semibold text-emerald-700 dark:text-emerald-300' : 'text-xs text-slate-600 dark:text-slate-300'}>
                     {t(scan.sharedForReview ? 'receipts.reviewShared' : 'receipts.reviewPrivate')}
                 </p>}
+                {scan.status === 'Ready' && scan.draft?.warnings.includes('verification_incomplete') &&
+                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-950 dark:bg-amber-950/50 dark:text-amber-100">{t('receipts.warnings.verification_incomplete')}</p>}
                 {scan.status === 'Ready' && scan.draft && <ReceiptReviewOverview userId={userId} householdId={householdId} scan={scan} />}
                 {scan.status === 'Failed' && <div className="grid gap-2">
                     <p className="text-sm">{t(scan.failureCode === 'upload_interrupted' ? 'receipts.uploadInterrupted'
@@ -448,7 +480,7 @@ function SelectedReceipt({ file, status }: { file: File; status: string | null }
         return () => URL.revokeObjectURL(url);
     }, [file]);
     return <div className="flex min-w-0 items-center gap-3">
-        <img ref={preview} alt={t('receipts.selectedPhoto')} className="h-24 w-20 shrink-0 rounded-lg bg-white object-contain" />
+        <img ref={preview} alt={t('receipts.selectedPhoto')} className="max-h-80 w-1/2 shrink-0 rounded-lg bg-white object-contain" />
         <div className="min-w-0"><p className="font-semibold">{t(status ? 'receipts.status.' + status : 'receipts.readyToScan')}</p><p className="break-all text-sm text-slate-600 dark:text-slate-300">{file.name}</p></div>
     </div>;
 }
@@ -457,7 +489,7 @@ function ReceiptEvidence({ householdId, scan, onMatch }: { householdId: string; 
     const { t } = useTranslation();
     return <div className="grid gap-3">
         {scan.possibleDuplicate && <p role="alert" className="text-sm text-amber-900 dark:text-amber-200">{t('receipts.duplicate')} <AverioButton onClick={onMatch}>{t('receipts.viewMatch')}</AverioButton></p>}
-        <ul className="space-y-1 text-sm text-amber-900 dark:text-amber-200">{scan.draft?.warnings.filter(warning => warning !== 'review_required').map(warning => <li key={warning}>{t('receipts.warnings.' + warning, { defaultValue: t('receipts.warnings.review_required') })}</li>)}</ul>
+        <ul className="space-y-1 text-sm text-amber-900 dark:text-amber-200">{scan.draft?.warnings.filter(warning => warning !== 'review_required' && warning !== 'verification_incomplete').map(warning => <li key={warning}>{t('receipts.warnings.' + warning, { defaultValue: t('receipts.warnings.review_required') })}</li>)}</ul>
         {scan.imageAvailable && <details className="rounded-xl border border-slate-200 dark:border-slate-700 lg:hidden">
             <summary className="min-h-11 cursor-pointer px-3 py-2.5 font-semibold">{t('receipts.viewPhoto')}</summary>
             <div className="grid gap-2 px-3 pb-3"><ReceiptPhoto householdId={householdId} scan={scan} /></div>

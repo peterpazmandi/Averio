@@ -65,7 +65,7 @@ try {
                 lines: [{ description: 'FOOD APPLES', suggestedDescription: manualCategory && !manualDiscount ? 'Apples' : 'Food Apples', suggestedCategoryId: manualCategory && !manualDiscount ? null : 'food', categorySuggestionSource: dark ? 'HouseholdRule' : 'Model', amount: manualDiscount ? '8.00' : '10.00', kind: 'Item' },
                     ...(manualDiscount ? [{ description: 'Second item', amount: '2.00', kind: 'Item' }] : []),
                     { description: manualDiscount ? 'Coupon' : 'Food Apples Discount', amount: '-1.00', kind: 'Discount' },
-                    { description: 'Card', amount: '9.00', kind: 'Payment' }], warnings: ['review_required', 'date_missing'] } });
+                    { description: 'Card', amount: '9.00', kind: 'Payment' }], warnings: ['review_required', 'date_missing', 'verification_incomplete'] } });
         const queued = () => ({ ...ready(), id: 'new-scan', status: discarded ? 'Discarded' : 'Queued', draft: null, postedTransactionId: null });
         await page.route('**/api/v1/**', async route => {
             const req = route.request(), pathname = new URL(req.url()).pathname;
@@ -135,6 +135,7 @@ try {
         }
         await page.getByRole('button', { name: copy.review, exact: true }).click();
         const reviewDialog = page.getByRole('dialog', { name: copy.review, exact: true });
+        await reviewDialog.getByText(copy.warnings.verification_incomplete, { exact: true }).waitFor({ state: 'visible' });
         const shortcuts = reviewDialog.getByRole('navigation', { name: mobile ? copy.ux.mobileSections : copy.review });
         for (const [label, heading] of [[copy.ux.jumpItems, copy.itemsStep], [copy.ux.jumpTotal, copy.confirmStep], [copy.ux.jumpDetails, copy.detailsStep]]) {
             await shortcuts.getByRole('button', { name: label, exact: true }).click();
@@ -363,6 +364,40 @@ try {
         assert.equal(posts[1].transaction.items[0].amount, '9', 'Leading-zero/comma item amounts must use the same canonical API format.');
         if (hasWallet) assert.equal(posts[1].transaction.items[0].personalMoneyAmount, '0.5', 'Personal Money allocations must use canonical decimal strings too.');
         await page.screenshot({ path: path.join(artifacts, `inbox-${language}-${dark}-${width}.png`), fullPage: true });
+        if (hasWallet) {
+            // Sideways synthetic receipt with a dark background and a footer barcode.
+            const data = await page.evaluate(() => {
+                const canvas = document.createElement('canvas');
+                canvas.width = 900;
+                canvas.height = 500;
+                const c = canvas.getContext('2d');
+                c.fillStyle = '#222';
+                c.fillRect(0,0,900,500);
+                c.translate(900,0);
+                c.rotate(Math.PI/2);
+                c.fillStyle = '#999';
+                c.fillRect(120,50,260,800);
+                c.fillStyle = '#111';
+                for (let y=100;y<650;y+=22) c.fillText('Test receipt                   12.50',155,y);
+                for (let x=160;x<340;x+=4) c.fillRect(x,735,2,45);
+                return canvas.toDataURL().split(',')[1];
+            });
+            await page.locator('input[type="file"]').first().setInputFiles({
+                name: 'sideways.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64'),
+            });
+            const dimensions = () => page.getByAltText(copy.selectedPhoto).evaluate(async img => {
+                await img.decode();
+                return [img.naturalWidth,img.naturalHeight];
+            });
+            await page.getByRole('button', { name: copy.fullFrame, exact: true }).waitFor();
+            const [w,h] = await dimensions();
+            assert.ok(w >= 260 && w < 500 && h >= 800 && h < 900);
+            await page.getByRole('button', { name: copy.turnPhoto, exact: true }).click();
+            assert.deepEqual(await dimensions(), [h,w]);
+            await page.getByRole('button', { name: copy.originalPhoto, exact: true }).click();
+            assert.deepEqual(await dimensions(), [900,500]);
+            await page.getByRole('button', { name: copy.removePhoto, exact: true }).click();
+        }
         await page.locator('input[type="file"]').first().setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: png });
         await page.getByAltText(copy.selectedPhoto).waitFor();
         await page.getByRole('button', { name: copy.removePhoto, exact: true }).click();

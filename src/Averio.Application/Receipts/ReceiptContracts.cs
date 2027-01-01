@@ -21,9 +21,14 @@ public sealed class ReceiptOptions
 }
 // Exact decimal strings. Observations, not trusted ledger inputs.
 public sealed record ReceiptLine(string Description, string? Amount, string Kind, string? SuggestedDescription = null,
-    Guid? SuggestedCategoryId = null, string? CategorySuggestionSource = null);
+    Guid? SuggestedCategoryId = null, string? CategorySuggestionSource = null, string? Quantity = null, string? UnitPrice = null,
+    string? PriceCheck = null, string? SuggestedAmount = null);
 public sealed record ReceiptDraft(string? Merchant, string? Date, string? Currency,
-    string? Total, ReceiptLine[] Lines, string[] Warnings);
+    string? Total, ReceiptLine[] Lines, string[] Warnings)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool VerificationIncomplete { get; init; }
+}
 public sealed record ReceiptScanResult(Guid Id, string Status, Guid Version, int Attempts,
     DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, string? FailureCode, ReceiptDraft? Draft,
     Guid? PostedTransactionId = null, bool ImageAvailable = false, bool PossibleDuplicate = false, Guid? MatchingReceiptId = null,
@@ -84,7 +89,7 @@ public interface IReceiptRepository
         string? reviewJson, Guid? reviewVersion, DateTimeOffset now, CancellationToken ct);
     Task<ReceiptScan?> ClaimAsync(DateTimeOffset now, CancellationToken ct);
     Task<DateTimeOffset?> NextProcessingAtAsync(DateTimeOffset now, CancellationToken ct);
-    Task<bool> FinishAsync(Guid id, Guid token, DateTimeOffset now, string? draft, string? failure, bool transient, CancellationToken ct);
+    Task<bool> FinishAsync(Guid id, Guid token, DateTimeOffset now, string? draft, string? failure, bool transient, CancellationToken ct, DateTimeOffset? retryAt = null);
     Task<IReadOnlyList<ReceiptScan>> CleanupCandidatesAsync(DateTimeOffset now, CancellationToken ct);
     Task<bool> ExpireAsync(Guid id, DateTimeOffset now, CancellationToken ct);
     Task DeferCleanupAsync(Guid id, DateTimeOffset retryAt, CancellationToken ct);

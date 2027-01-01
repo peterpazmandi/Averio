@@ -643,7 +643,7 @@ export function TransactionEditor({
         return reasons.length ? [{ key: item.key, index, name: item.description || t('transactionManagement.itemDescription'), reasons }] : [];
     }) : [];
     const summary = receiptReviewSummary(items, checkedItems, receiptCurrency, reviewedTotal,
-        !!resolvedAccountId && !!occurredOn && receiptCurrency === currency, discountReview);
+        !!resolvedAccountId && !!occurredOn && receiptCurrency === currency, discountReview, receiptDraft);
     const reviewCorrectionsComplete = !!receiptDraft && summary.readyToRecord;
     const receiptValid = receiptDraft
         ? reviewConfirmed && reviewCorrectionsComplete
@@ -993,6 +993,8 @@ export function TransactionEditor({
                         ? formatDecimalAmount(normalizeReceiptAmount(reviewedTotal)!, receiptCurrency, language) : reviewedTotal || '—'}</span>
                     {mobileReceipt && receiptPhotoAction}
                 </div>
+                {receiptDraft.warnings.includes('verification_incomplete') &&
+                    <p role="status" className="text-sm font-medium text-amber-900 dark:text-amber-200">{t('receipts.warnings.verification_incomplete')}</p>}
                 <p className="text-xs min-[601px]:text-sm">{formatDateInput(occurredOn, language) || t('receipts.ux.checkDate')} · {account?.name || t('receipts.ux.chooseAccount')}</p>
                 <p className="text-xs text-slate-600 dark:text-slate-300">
                     {suggestibleItems.length > 0 ? t('receipts.guide.suggestions') + ' ' + suggestibleItems.length
@@ -1096,6 +1098,7 @@ export function TransactionEditor({
                     const sheetOpen = !!receiptDraft && mobileReceipt && receiptItemKey === item.key;
                     const checkSignature = itemCheckSignature(item);
                     const checked = !expanded && !sheetOpen && receiptItemChecked(items[index], receiptCurrency, checkedItems);
+                    const source = item.receiptLineIndex === undefined ? undefined : receiptDraft?.lines[item.receiptLineIndex];
                     const ItemContainer = reviewLayout ? AverioCard : 'div';
                     function markItemChecked() {
                         setCheckedItems(current => ({ ...current, [item.key]: checkSignature }));
@@ -1106,6 +1109,8 @@ export function TransactionEditor({
                                 onCommit={description => updateItem(item.key, { description })} placeholder={t('transactionManagement.itemDescriptionPlaceholder')} /> : <AverioInput id={item.key + '-description'} required value={item.description} maxLength={160} disabled={busy}
                                 onChange={e => updateItem(item.key, { description: e.target.value })} placeholder={t('transactionManagement.itemDescriptionPlaceholder')} />}
                                 {item.originalDescription && <p className="mt-1 break-words text-xs text-slate-600 dark:text-slate-300">{t('receipts.originalLine', { description: item.originalDescription })}</p>}
+                                {source?.quantity && source.unitPrice && <p className="text-sm">{source.quantity} × {source.unitPrice} {receiptCurrency}</p>}
+                                {source?.priceCheck && <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">{t('receipts.' + source.priceCheck)}</p>}
                                 {item.originalAmount && normalizeReceiptAmount(item.originalAmount) !== receiptReviewedGross(item) && <p className="text-xs text-slate-600 dark:text-slate-300">{t('receipts.printedPrice', { amount: item.originalAmount })}</p>}
                                 {item.discountAmount && <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">{t('receipts.discountApplied', { gross: receiptReviewedGross(item) ?? '—', discount: item.discountAmount })}</p>}
                             </div>
@@ -1182,7 +1187,7 @@ export function TransactionEditor({
                                 <p className="truncate text-xs font-semibold text-emerald-800 dark:text-emerald-200">
                                     {t('personalMoney.itemChargeAmount')}: {formatDecimalAmount(scaledToAmount(amountToScaled(personalAmount(item)) ?? 0n), currency, language)}
                                 </p>}
-                            {optionalChecks.has(item.key) && <p className="text-xs text-sky-800 dark:text-sky-200">{t('receipts.guide.suggested')}</p>}
+                            {source?.priceCheck && !receiptItemChecked(items[index], receiptCurrency, checkedItems) ? <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">{t('receipts.' + source.priceCheck)}</p> : optionalChecks.has(item.key) && <p className="text-xs text-sky-800 dark:text-sky-200">{t('receipts.guide.suggested')}</p>}
                             {checked && <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">{t('receipts.ux.checked')}</p>}
                             {invalid && (!validReviewedItem(item) || !item.description.trim()) && <p className="text-xs text-amber-800 dark:text-amber-200">{t('receipts.ux.checkItem')}</p>}
                         </div>

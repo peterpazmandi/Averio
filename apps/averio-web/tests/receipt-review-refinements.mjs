@@ -24,7 +24,7 @@ export async function verifyReviewRefinements(browser, url, copy) {
             return { id, version: 'v1', status: 'Ready', attempts: 1, createdAt: i === 0 ? '2026-12-26T09:00:00Z' : '2026-12-26T08:00:00Z',
                 expiresAt: '2027-01-02T08:00:00Z', canManage: true, imageAvailable: false,
                 draft: { merchant: 'Shop', date: '2026-12-26', currency: 'HUF', total: states[id].data.reviewedTotal, warnings: [],
-                    lines: [{ kind: 'Item', description: 'Bread loaf', amount: '100' }, { kind: 'Item', description: 'Milk', amount: '50' },
+                    lines: [{ kind: 'Item', description: 'Bread loaf', amount: '100', priceCheck: 'quantityMismatch', suggestedAmount: '150' }, { kind: 'Item', description: 'Milk', amount: '50' },
                         { kind: 'Discount', description: 'Bread loaf discount', amount: discount }] } };
         });
         await page.route('**/api/v1/**', route => {
@@ -60,6 +60,8 @@ export async function verifyReviewRefinements(browser, url, copy) {
             const card = page.locator('[data-receipt-item]').first();
             await card.getByRole('button', { name: copy.ux.edit, exact: true }).click();
             const editor = width <= 600 ? page.getByRole('dialog', { name: copy.ux.editItem, exact: true }) : card;
+            await editor.getByText(copy.quantityMismatch, { exact: true }).waitFor();
+            assert.equal(await editor.getByRole('button', { name: /use calculated price/i }).count(), 0);
             await editor.locator('input[id$="-amount"]').fill('190');
             await page.keyboard.press('Tab');
             await editor.getByRole('button', { name: copy.ux.done, exact: true }).click();
