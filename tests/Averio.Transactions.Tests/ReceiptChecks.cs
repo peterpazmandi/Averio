@@ -79,7 +79,7 @@ internal static class ReceiptChecks
         var config = new ReceiptRouting {
             Gemini = new() { Model = "first", ApiKey = "google-key" },
             OpenAI = new() { Model = "second", ApiKey = "open-key", VerificationModel = "verify" },
-            Extraction = new() { FallbackProvider = "OpenAI" }
+            Extraction = new() { TranscriptionFirst = false, FallbackProvider = "OpenAI" }
         };
         Check(config.Valid() && !new ReceiptRouting().Valid(), "explicit credentials for selected providers");
         config.Extraction.FallbackProvider = "unknown";
@@ -376,6 +376,7 @@ internal static class ReceiptChecks
         ReceiptAmountChecks.Run();
         await CheckAccuracy();
         await CheckRouting();
+        await PhysicalReceiptChecks.RunAsync();
         var input = new ReceiptDraft("Bolt", "2026-10-26", "huf", "9000",
             [new("Élelmiszer", "10000", "Item"), new("Kedvezmény", "-1000", "Discount"), new("Kártya", "9000", "Payment")], []);
         var draft = ReceiptDraftValidation.Validate(input);
@@ -429,6 +430,9 @@ internal static class ReceiptChecks
         var normalizer = new ReceiptImageNormalizer();
         using var bitmap = new SKBitmap(64, 48);
         bitmap.Erase(SKColors.White);
+        using var webp = bitmap.Encode(SKEncodedImageFormat.Webp, 95);
+        using var normalizedWebp = SKCodec.Create(new MemoryStream(await normalizer.NormalizeAsync(new MemoryStream(webp.ToArray()), default)));
+        Check(normalizedWebp.EncodedFormat == SKEncodedImageFormat.Jpeg && normalizedWebp.Info.Width == 64, "WebP normalized without resizing");
         using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
         var jpeg = await normalizer.NormalizeAsync(new MemoryStream(png.ToArray()), default);
         using var codec = SKCodec.Create(new MemoryStream(jpeg));

@@ -5,13 +5,15 @@ namespace Averio.Infrastructure.Receipts;
 public sealed class ReceiptRouting
 {
     public ReceiptExtractionSettings Extraction { get; set; } = new();
-    public ReceiptModelSettings OpenAI { get; set; } = new();
-    public GeminiReceiptOptions Gemini { get; set; } = new();
+    public ReceiptModelSettings OpenAI { get; set; } = new() { Model = "gpt-5.4-mini" };
+    public GeminiReceiptOptions Gemini { get; set; } = new() { Model = "gemini-3.5-flash-lite" };
 
     public bool Valid()
     {
         var settings = Extraction;
-        return ValidProvider(settings.PrimaryProvider)
+        return OpenAI.ImageDetail is "original" or "high" or "auto"
+            && Gemini.MediaResolution is "MEDIA_RESOLUTION_ULTRA_HIGH" or "MEDIA_RESOLUTION_HIGH" or "auto"
+            && ValidProvider(settings.PrimaryProvider)
             && (string.IsNullOrEmpty(settings.FallbackProvider)
                 || settings.FallbackProvider != settings.PrimaryProvider && ValidProvider(settings.FallbackProvider))
             && settings.PrimarySeconds is >= 5 and <= 50
@@ -38,6 +40,8 @@ public sealed class ReceiptExtractionSettings
 {
     public string PrimaryProvider { get; set; } = "Gemini";
     public string? FallbackProvider { get; set; }
+    public bool TranscriptionFirst { get; set; } = true;
+    public bool EnrichmentEnabled { get; set; } = true;
     public bool VerificationEnabled { get; set; } = true;
     public int PrimarySeconds { get; set; } = 50;
     public int VerificationSeconds { get; set; } = 40;
@@ -46,6 +50,7 @@ public sealed class ReceiptExtractionSettings
 
 public class ReceiptModelSettings
 {
+    public string ImageDetail { get; set; } = "original";
     public string ApiKey { get; set; } = "";
     public string Model { get; set; } = "";
     public string? VerificationModel { get; set; }

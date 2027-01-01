@@ -217,7 +217,7 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
         setCaptureOpen(true);
         setRecentId(null);
         upload.reset(); setFileError(''); setNotice('');
-        if (!['image/jpeg', 'image/png'].includes(file.type) || file.size === 0 || file.size > (capabilities.data?.maxUploadBytes ?? 10485760)) {
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size === 0 || file.size > (capabilities.data?.maxUploadBytes ?? 10485760)) {
             receiptLog('photo.rejected', { bytes: file.size }, 'warn');
             setSelection(null); setFileError(t('receipts.fileInvalid')); return;
         }
@@ -309,9 +309,9 @@ export function ReceiptsPage({ userId, householdId }: { userId: string; househol
             {capabilities.isPending && <p role="status">{t('common.status.loading')}</p>}
             {capabilities.isError && <p role="alert">{capabilities.error.message} <AverioButton onClick={() => void capabilities.refetch()}>{t('receipts.retry')}</AverioButton></p>}
             {capabilities.isSuccess && !capabilities.data.enabled && <p role="status">{t('receipts.disabled')}</p>}
-                <input ref={input} type="file" accept="image/jpeg,image/png" hidden aria-label={t('receipts.chooseFile')}
+                <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label={t('receipts.chooseFile')}
                     disabled={!canStartUpload || scanBusy} onChange={event => choose(event.target.files?.[0])} />
-            <input ref={camera} type="file" accept="image/jpeg,image/png" capture="environment" hidden aria-label={t('receipts.takePhoto')}
+            <input ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden aria-label={t('receipts.takePhoto')}
                 disabled={!canStartUpload || scanBusy} onChange={event => choose(event.target.files?.[0])} />
             <div className="grid gap-2 sm:grid-cols-2">
                 <AverioButton variant={selection ? 'secondary' : 'primary'} disabled={!canStartUpload || scanBusy} onClick={() => camera.current?.click()}>{t('receipts.takePhoto')}</AverioButton>

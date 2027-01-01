@@ -17,7 +17,7 @@ public sealed class ReceiptImageNormalizer : IReceiptImageNormalizer
         }
         using var data = SKData.CreateCopy(source.ToArray());
         using var codec = SKCodec.Create(data);
-        if (codec is null || codec.EncodedFormat is not (SKEncodedImageFormat.Jpeg or SKEncodedImageFormat.Png)
+        if (codec is null || codec.EncodedFormat is not (SKEncodedImageFormat.Jpeg or SKEncodedImageFormat.Png or SKEncodedImageFormat.Webp)
             || codec.Info.Width < 32 || codec.Info.Height < 32 || codec.Info.Width > 12000 || codec.Info.Height > 12000
             || (long)codec.Info.Width * codec.Info.Height > 24_000_000 || codec.FrameCount > 1) throw Invalid();
         var w = codec.Info.Width;

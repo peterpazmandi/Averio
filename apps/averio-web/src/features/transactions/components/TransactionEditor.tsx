@@ -1099,8 +1099,6 @@ export function TransactionEditor({
                     const checkSignature = itemCheckSignature(item);
                     const checked = !expanded && !sheetOpen && receiptItemChecked(items[index], receiptCurrency, checkedItems);
                     const source = item.receiptLineIndex === undefined ? undefined : receiptDraft?.lines[item.receiptLineIndex];
-                    const proposed = source?.suggestedAmount && !item.discountAmount
-                        && normalizeReceiptAmount(source.suggestedAmount) !== receiptReviewedGross(item) ? source.suggestedAmount : null;
                     const ItemContainer = reviewLayout ? AverioCard : 'div';
                     function markItemChecked() {
                         setCheckedItems(current => ({ ...current, [item.key]: checkSignature }));
@@ -1113,9 +1111,6 @@ export function TransactionEditor({
                                 {item.originalDescription && <p className="mt-1 break-words text-xs text-slate-600 dark:text-slate-300">{t('receipts.originalLine', { description: item.originalDescription })}</p>}
                                 {source?.quantity && source.unitPrice && <p className="text-sm">{source.quantity} × {source.unitPrice} {receiptCurrency}</p>}
                                 {source?.priceCheck && <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">{t('receipts.' + source.priceCheck)}</p>}
-                                {proposed && <AverioButton disabled={busy} onClick={() => updateItem(item.key, { amount: proposed })}>
-                                    {t('receipts.usePrice', { amount: proposed })}
-                                </AverioButton>}
                                 {item.originalAmount && normalizeReceiptAmount(item.originalAmount) !== receiptReviewedGross(item) && <p className="text-xs text-slate-600 dark:text-slate-300">{t('receipts.printedPrice', { amount: item.originalAmount })}</p>}
                                 {item.discountAmount && <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">{t('receipts.discountApplied', { gross: receiptReviewedGross(item) ?? '—', discount: item.discountAmount })}</p>}
                             </div>

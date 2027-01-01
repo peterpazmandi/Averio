@@ -12,7 +12,7 @@ namespace Averio.Infrastructure.Receipts;
 public sealed partial class GeminiReceiptExtractor(HttpClient http, IOptions<GeminiReceiptOptions> options, ILogger<GeminiReceiptExtractor>? logger = null,
     IOptions<ReceiptRouting>? configuration = null) : IReceiptExtractor
 {
-    private readonly ReceiptRouting routing = configuration?.Value ?? new ReceiptRouting { Gemini = options.Value };
+    private readonly ReceiptRouting routing = configuration?.Value ?? new ReceiptRouting { Gemini = options.Value, Extraction = new() { TranscriptionFirst = false } };
     private readonly ILogger<GeminiReceiptExtractor> log = logger ?? NullLogger<GeminiReceiptExtractor>.Instance;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -129,6 +129,7 @@ public sealed partial class GeminiReceiptExtractor(HttpClient http, IOptions<Gem
 
     public async Task<ReceiptDraft> ExtractAsync(byte[] jpeg, IReadOnlyList<ReceiptCategoryOption> categories, CancellationToken ct)
     {
+        if (routing.Extraction.TranscriptionFirst) return await ExtractPhysical(jpeg, categories, ct);
         var started = Stopwatch.GetTimestamp();
         var settings = routing.Extraction;
         var route = Select(settings.PrimaryProvider, "initial");
@@ -253,12 +254,17 @@ public sealed partial class GeminiReceiptExtractor(HttpClient http, IOptions<Gem
     private async Task<T> SendAsync<T>(List<byte[]> images, Route route, string instruction, string responseSchema,
         CancellationToken ct, string? catalogue = null) where T : class
     {
-        var jpeg = images[0];
-        var started = Stopwatch.GetTimestamp();
-        log.LogDebug("Receipt provider request starting: ImageBytes={ImageBytes}, ImageCount={ImageCount}, TimeoutSeconds={TimeoutSeconds}", jpeg.Length, images.Count, http.Timeout.TotalSeconds);
         using var schema = JsonDocument.Parse(responseSchema);
-        using var scope = log.BeginScope("Provider={Provider} Model={Model} Pass={Pass}", route.Provider, route.Model, route.Pass);
         using var request = CreateRequest(route, images, instruction, schema.RootElement, catalogue);
+        var text = await ReadProviderAsync(request, route, ct);
+        try { return JsonSerializer.Deserialize<T>(text, JsonOptions) ?? throw Invalid("draft_deserialized_null"); }
+        catch (JsonException) { throw Invalid("draft_json_invalid"); }
+    }
+
+    private async Task<string> ReadProviderAsync(HttpRequestMessage request, Route route, CancellationToken ct)
+    {
+        var started = Stopwatch.GetTimestamp();
+        using var scope = log.BeginScope("Provider={Provider} Model={Model} Pass={Pass}", route.Provider, route.Model, route.Pass);
         // The durable queue owns the retry budget; never log provider response bodies.
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         log.LogInformation("Receipt provider headers received: HttpStatus={HttpStatus}, ElapsedMs={ElapsedMs}", (int)response.StatusCode, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
@@ -282,16 +288,8 @@ public sealed partial class GeminiReceiptExtractor(HttpClient http, IOptions<Gem
             if (json.RootElement.ValueKind != JsonValueKind.Object) throw Invalid("provider_content_shape_invalid");
             RecordUsage(route, json.RootElement);
             var text = route.Provider == "OpenAI" ? ReadOpenAI(json.RootElement) : ReadGemini(json);
-            T? draft;
-            try { draft = JsonSerializer.Deserialize<T>(text, JsonOptions); }
-            catch (JsonException) { throw Invalid("draft_json_invalid"); }
-            if (draft is null) throw Invalid("draft_deserialized_null");
-
-            // Normalize once in ReceiptProcessor, where every extraction provider
-            // crosses the same trust boundary. Revalidating normalized observations
-            // would erase evidence such as the date_uncertain warning.
             log.LogInformation("Receipt provider response parsed: ResponseBytes={ResponseBytes}, ElapsedMs={ElapsedMs}", limited.Length, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-            return draft;
+            return text;
         }
     }
     private static ReceiptExtractionException Invalid(string reason) => new("invalid_extraction", false, reason);

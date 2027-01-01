@@ -7,5 +7,6 @@ public sealed class ReceiptStorageOptions
 }
 public sealed class GeminiReceiptOptions : ReceiptModelSettings
 {
+    public string MediaResolution { get; set; } = "MEDIA_RESOLUTION_ULTRA_HIGH";
     public string? FallbackModel { get; set; }
 }
